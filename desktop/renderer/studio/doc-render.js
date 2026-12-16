@@ -296,6 +296,8 @@ function dictationHtml(section, layout, showAnswers) {
   return Array.from({ length: n }, (_, i) => `<div class="ex-item st-item st-dict-line"><span class="item-num">${style === "running" ? "" : i + 1}</span><div class="item-text">${line("full")}${showAnswers && style !== "running" ? `<span class="teacher-ans-pill">✓ ${esc(s[i]?.text || "")}</span>` : ""}</div></div>`).join("");
 }
 
+const sideMargins = layout => [4, 8].includes(layout.inset) ? ` style="padding-inline:${layout.inset}mm"` : "";
+
 /** The student paper. options: { showAnswers, layout } */
 export function renderStudentPaper(doc, options = {}) {
   const layout = docLayout(doc, options);
@@ -320,9 +322,10 @@ export function renderStudentPaper(doc, options = {}) {
       const cols = !picGrid && testPartColumns(section, { textSize: layout.textSize, withExample: !!example });
       body += picGrid ? `<div class="st-pic-items">${example}${questions}</div>` : section.task === "R-SENT" ? `<div class="st-sent-row">${example}${questions}</div>` : cols ? `${example}<div class="st-cols">${questions}</div>` : example + questions;
     }
-    return `<section class="ex-block st-sec st-${esc(section.skill)}">${partHead(section, i, layout)}${body}</section>`;
+    const newPage = i > 0 && Array.isArray(layout.partBreaks) && layout.partBreaks.includes(i);
+    return `<section class="ex-block st-sec st-${esc(section.skill)}"${newPage ? ' data-new-page' : ''}>${partHead(section, i, layout)}${body}</section>`;
   }).join("");
-  return `<div class="worksheet studio-sheet density-${esc(layout.density)} text-${textSizeKey(layout.textSize)}">${headerFor(doc, layout)}${parts}</div>`;
+  return `<div class="worksheet studio-sheet density-${esc(layout.density)} text-${textSizeKey(layout.textSize)}"${sideMargins(layout)}>${headerFor(doc, layout)}${parts}</div>`;
 }
 
 const WRITING_RUBRIC = [["Task", "All the points are there; the reader understands."], ["Vocabulary", "Uses unit words correctly."], ["Language", "Sentences, grammar, spelling and punctuation."]];
@@ -360,7 +363,7 @@ export function renderTeacherPack(doc, options = {}) {
     }
     return `${h}</section>`;
   }).join("");
-  return `<div class="worksheet answer-key-sheet studio-sheet density-${esc(layout.density)} text-${textSizeKey(layout.textSize)}">${headerFor(doc, layout, { teacher: true })}${worksheetSectionHtml("Marking scheme")}${scheme}${worksheetSectionHtml("Answer key & scripts")}<div class="key-grid st-key-grid">${parts}</div></div>`;
+  return `<div class="worksheet answer-key-sheet studio-sheet density-${esc(layout.density)} text-${textSizeKey(layout.textSize)}"${sideMargins(layout)}>${headerFor(doc, layout, { teacher: true })}${worksheetSectionHtml("Marking scheme")}${scheme}${worksheetSectionHtml("Answer key & scripts")}<div class="key-grid st-key-grid">${parts}</div></div>`;
 }
 
 /** Wall strips for a running dictation, big print, to cut out. */
@@ -371,6 +374,7 @@ export function renderRunningStrips(doc) {
 }
 
 export const STUDIO_PRINT_CSS = `
+.studio-sheet + .studio-sheet, .studio-sheet .st-sec[data-new-page] { break-before: page; }
 /* A part may run on to the next page — no half-empty pages before a long part. What belongs together stays
    together: a question, a text, a word box, a matching list, picture cards, and a heading with what follows. */
 .studio-sheet .ex-block, .studio-sheet .key-block { break-inside: auto; page-break-inside: auto; }

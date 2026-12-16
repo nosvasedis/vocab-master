@@ -629,7 +629,7 @@ function renderPaper() {
   dc.sheetSeg?.set(dc.sheet);
   $("dcPageCtl").classList.toggle("hidden", !has);
   if (!has) { paper.clear(); $("dcProblems").innerHTML = ""; return; }
-  $("dcPageCtl").innerHTML = pageControlsHtml(dc.doc.meta.layout || {});
+  $("dcPageCtl").innerHTML = pageControlsHtml(dc.doc.meta.layout || {}, { strips: dc.sheet === "strips" });
   const setPage = (change) => {
     if (!dc.doc) return;
     dc.doc.meta.layout = { ...(dc.doc.meta.layout || {}), ...change };

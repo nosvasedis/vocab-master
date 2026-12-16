@@ -9,7 +9,7 @@ import { balancedPositions, binaryBalance } from "./answer-balance.js";
 import { fitWordBox, countExtraWords, repeatedAnswers, withExtraWords } from "./word-box.js";
 import { containsForm } from "./word-scope.js";
 import { scriptKeys, isMark, numberedScript } from "./listening-sync.js";
-import { gapFitProblem, passageGapSentence } from "./gap-fit.js";
+import { gapFitProblem, passageGapSentence, standardiseBlanks, maskSingleAnswer } from "./gap-fit.js";
 
 /** Letters for options, matching meanings and order boxes: enough for the longest part (12 questions + the example). */
 export const LETTERS = "abcdefghijklmnopqrstuvwxyz";
@@ -51,6 +51,15 @@ export function normalizeItem(raw, task, { levelId, picFor, greekFor } = {}) {
     item.options = options;
     item.answerIndex = idx;
     item.answer = options[idx] ?? answer;
+    if (["V-MC", "V-COLLOC", "V-FAMMC", "G-MC"].includes(task)) {
+      item.prompt = standardiseBlanks(item.prompt);
+      if (!raw?.byTeacher) item.prompt = maskSingleAnswer(item.prompt, item.answer);
+      if (!/_{3,}/.test(item.prompt)) {
+        // A space immediately before the final stop marks a lost final blank.
+        item.prompt = item.prompt.replace(/\s+([.!?])$/, " ________$1");
+        if (!/_{3,}/.test(item.prompt)) problems.push("the sentence needs a ________ gap for the answer");
+      }
+    }
     if (t.needs?.includes("pictures") && picFor) {
       const pics = options.map((o) => picFor(o));
       if (pics.every(Boolean)) item.optionPics = pics;

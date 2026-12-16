@@ -1046,6 +1046,12 @@
 
 /* Page controls under a test or dictation paper: text size, spacing, examples */
 .page-ctl-wrap { display: flex; justify-content: center; }
+.tb-paper .paper { padding: 13mm 14mm 15mm; }
+.part-breaks { color:var(--text-2); font-size:12px; }
+.part-breaks summary { cursor:pointer; font-weight:650; }
+.part-breaks label { display:inline-flex; align-items:center; margin:4px; }
+.part-breaks[open] { flex-basis:100%; padding-top:8px; border-top:1px solid var(--border); }
+.part-breaks[open] summary { margin-bottom:6px; }
 .page-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 14px; background: color-mix(in srgb, var(--surface) 90%, transparent); box-shadow: var(--shadow-xs); }
 .page-ctl-l { display: inline-flex; align-items: center; gap: 5px; font: 700 11.5px/1 var(--font-ui); color: var(--text-3); }
 .page-ctl-l:not(:first-child) { margin-left: 6px; }

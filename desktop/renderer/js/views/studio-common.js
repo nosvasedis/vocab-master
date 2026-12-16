@@ -144,6 +144,7 @@ export const pageTag = (w) => (w?.page ? `<span class="wc-pg" title="${w.section
 const PAPER_EXTRA = `:host { all: initial; display: block; color: #000; } .worksheet { max-width: none; }
 .teacher-ans-pill { display: inline-flex; align-items: center; margin-left: 6px; padding: 0 8px; height: 20px; border-radius: 99px; font: 600 9pt/20px "Segoe UI", sans-serif; color: #057a55; background: #e6f8f1; vertical-align: 1px; }
 .st-playing { background: #fff6d6; border-radius: 6px; }
+.studio-sheet + .studio-sheet, .studio-sheet .st-sec[data-new-page] { border-top: 2px dashed #a79ced; padding-top: 5mm; margin-top: 5mm; }
 .pe-flash-sec { animation: pe-flash-sec 1.6s ease-out; border-radius: 6px; }
 @keyframes pe-flash-sec { 0% { background: #e0f2fe; box-shadow: 0 0 0 3px #38bdf8; } 100% { background: transparent; box-shadow: 0 0 0 3px transparent; } }`;
 export function createPaper(host) {
@@ -700,16 +701,27 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
 
 /* ── Page controls under a paper: text size, spacing, (tests) examples ── */
 /** layout: the doc's meta.layout. examples: show the "Examples" switch (tests). */
-export function pageControlsHtml(layout = {}, { examples = false } = {}) {
+export function pageControlsHtml(layout = {}, { examples = false, parts = 0, strips = false } = {}) {
   return `<div class="page-ctl">
     <span class="page-ctl-l">${icon("zoom-in", "i-xs")}Text size</span>${segHtml("textSize", Object.entries(TEXT_SIZES).map(([k, v]) => [k, `<span title="${esc(v.name)}">${esc(v.label)}</span>`]), textSizeKey(layout.textSize))}
     <span class="page-ctl-l">${icon("layers", "i-xs")}Spacing</span>${segHtml("density", SPACINGS, layout.density || "standard")}
     ${examples ? `<label class="switch sm" data-tip="The solved question 0 at the start of each part" data-tip-pos="bottom"><input type="checkbox" data-page-examples ${layout.examples !== false ? "checked" : ""} /><span class="track"></span><span class="sw-text">Examples</span></label>` : ""}
+    ${strips ? "" : `<label class="page-ctl-l">Side margins <select class="select sm" data-inset style="width:auto" title="Print and PDF">${[0,4,8].map(n => `<option value="${n}" ${n === layout.inset ? "selected" : ""}>${14+n} mm</option>`).join("")}</select></label>`}
+    ${parts > 1 ? `<details class="part-breaks"><summary>Page breaks</summary>
+      Start on a new page in print &amp; PDF
+      ${Array.from({ length: parts - 1 }, (_, i) => `<label><input type="checkbox" data-break="${i+1}" ${Array.isArray(layout.partBreaks) && layout.partBreaks.includes(i+1) ? "checked" : ""}>Part ${i+2}</label>`).join("")}</details>` : ""}
     <button type="button" class="btn btn-ghost btn-sm" data-page-header data-tip="Choose what the top of the paper shows" data-tip-pos="bottom">${icon("sliders", "i-sm")}Header</button>
   </div>`;
 }
 /** Wire the page controls: onChange({ textSize | density | examples }); onHeader() opens the header switches. */
 export function wirePageControls(host, onChange, onHeader) {
+  host.querySelector("[data-inset]")?.addEventListener("change", e => onChange({ inset: Number(e.target.value) }));
+  host.querySelectorAll("[data-break]").forEach(box => box.addEventListener("change", () => {
+    onChange({ partBreaks: [...host.querySelectorAll("[data-break]:checked")].map(b => Number(b.dataset.break)) });
+    const details = host.querySelector(".part-breaks");
+    if (details) details.open = true;
+    host.querySelector(`[data-break="${box.dataset.break}"]`)?.focus({ preventScroll: true });
+  }));
   host.querySelector("[data-page-header]")?.addEventListener("click", () => onHeader?.());
   host.querySelectorAll("[data-segmented]").forEach((root) => segmentedCtl(root, { value: root.querySelector(".active")?.dataset.value, onChange: (v) => onChange({ [root.dataset.seg]: v }) }));
   host.querySelector("[data-page-examples]")?.addEventListener("change", (e) => onChange({ examples: e.target.checked }));

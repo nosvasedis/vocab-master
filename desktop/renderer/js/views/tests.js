@@ -1538,11 +1538,11 @@ function renderPaper() {
   $("tsPageCtl").classList.toggle("hidden", !has);
   if (!has) { paper.clear(); $("tsProblems").innerHTML = ""; $("tsListen").innerHTML = ""; return; }
   // Text size, spacing and examples belong to this test (and become the next test's starting point).
-  $("tsPageCtl").innerHTML = pageControlsHtml(ts.doc.meta.layout || {}, { examples: ts.sheet !== "teacher" });
+  $("tsPageCtl").innerHTML = pageControlsHtml(ts.doc.meta.layout || {}, { examples: ts.sheet !== "teacher", parts: ts.sheet === "teacher" ? 0 : ts.doc.sections.length });
   const setPage = (change) => {
     if (!ts.doc) return;
     ts.doc.meta.layout = { ...(ts.doc.meta.layout || {}), ...change };
-    ts.spec.page = { ...(ts.spec.page || {}), ...change };
+    if (!("partBreaks" in change)) ts.spec.page = { ...(ts.spec.page || {}), ...change };
     // The test's Examples switch sets every part: a part's own example switch (Step 5) follows it again.
     if ("examples" in change) ts.doc.sections.forEach((s) => { delete s.showExample; });
     savePrefs();

@@ -553,6 +553,23 @@
 .zoom-ctl span { min-width: 46px; text-align: center; font-size: 12px; font-weight: 700; color: var(--text-2); }
 .edit-hint { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-3); }
 .paper-stage { display: flex; justify-content: center; padding: 6px 0 20px; }
+#pageSettings label, #pageBreaks { display:flex; align-items:center; gap:8px; font-size:13px; margin:9px 0; }
+#pageSettings select { margin-left:auto; width:115px; }
+#pageSettings summary { cursor:pointer; font-size:13px; font-weight:650; padding:4px 0; color:var(--text-2); }
+#pageSettings details { border-top:1px solid var(--border); padding-top:8px; margin-top:10px; }
+#pageSettings input, .part-breaks input { accent-color:var(--brand); }
+#pageBreaks strong { width:100%; font-size:12px; color:var(--text-2); }
+#pageLinks:not(:empty) { display:flex; flex-wrap:wrap; gap:4px; margin:9px 0 12px; }
+#pageLinks button { min-width:30px; padding:4px 8px; }
+#zoomLabel { min-width:54px; }
+#pageSettings [hidden] { display:none; }
+#pageBreaks { flex-wrap:wrap; }
+#pageBreaks label, .part-breaks label { margin:0; gap:5px; border:1px solid var(--border); border-radius:9px; padding:6px 9px; cursor:pointer; }
+#pageBreaks label:has(:checked), .part-breaks label:has(:checked) { color:var(--brand); border-color:currentColor; background:color-mix(in srgb, currentColor 7%, transparent); }
+#pageFeedback[data-warning="true"] { color:var(--danger); }
+#paperStage { overflow-x:auto; justify-content:safe center; }
+#paperStage #paper { flex:none; padding:0; box-shadow:none; background:transparent; }
+.paper-toolbar { flex-wrap:wrap; }
 .paper {
   width: 210mm; min-height: 297mm;
   padding: 15mm;

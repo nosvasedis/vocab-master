@@ -166,3 +166,13 @@ test("header wording: the teacher's words replace a line on the paper, only wher
   assert.match(html, /<div class="ws-book">PP1<\/div>/);
   assert.match(html, /<div class="ws-unit">Our first unit<\/div>/);
 });
+
+test("test paper margins and manual breaks apply to the requested parts only", () => {
+  const doc = docWith("V-MC", { inset: 4, partBreaks: [0, 1] });
+  doc.sections.push({ ...doc.sections[0], id: "p2" });
+  assert.equal(renderStudentPaper(doc).match(/data-new-page/g)?.length, 1);
+  assert.match(renderStudentPaper(doc), /padding-inline:4mm/);
+  assert.match(renderTeacherPack(doc), /padding-inline:4mm/);
+  assert.doesNotMatch(renderTeacherPack(doc), /data-new-page/);
+  assert.match(STUDIO_PRINT_CSS, /studio-sheet \+ .studio-sheet.*break-before: page/);
+});

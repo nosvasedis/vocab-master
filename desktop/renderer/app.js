@@ -31,7 +31,7 @@ import { PAPER_PARTS_CSS, gapsText } from "./studio/paper-parts.js";
 import { wsItemView, wsItemHtml, wsItemClass, wsPicLineHtml, itemHint, splitClue, WS_HELP, WS_CHOICE_TYPES } from "./studio/ws-paper.js";
 import { fitChoiceLetters } from "./studio/doc-model.js";
 import { RELATION_TYPES, repairRelationExercise, relationRoom, lineProblem, repairLine } from "./studio/ws-checks.js";
-import { sentenceRulesBlock } from "./studio/gap-fit.js";
+import { sentenceRulesBlock, standardiseBlanks } from "./studio/gap-fit.js";
 
 const STORAGE_KEY = "lingo_maker_api_key";
 const HISTORY_KEY = "lingo_maker_signatures";
@@ -1051,6 +1051,9 @@ function hintTextRevealsAnswer(hint, answer) {
 
 function sanitizeExercisePrompt(prompt, answer, typeId) {
   if (!prompt) return prompt;
+  if (["D01", "D02", "D04", "D14", "D17", "D23", "L01", "L05"].includes(typeId)) {
+    prompt = standardiseBlanks(prompt);
+  }
   if (typeId === "D25") {
     const result = prompt.replace(/\s*\(([^)]*)\)/g, (full, inner) => {
       const trimmed = inner.trim();
@@ -4338,6 +4341,12 @@ The other lines of this exercise (never repeat one of them): ${JSON.stringify(ot
 /* ─── Print export ─── */
 const WORKSHEET_PRINT_CSS = `
 @page { size: A4; margin: 13mm 14mm 15mm; }
+.ws-page { display: flow-root; box-sizing: border-box; }
+.ws-page + .ws-page { break-before: page; }
+.ws-page .worksheet { display: flow-root; max-width: none; overflow-wrap: anywhere; }
+.ws-page .worksheet > :last-child { margin-bottom: 0; }
+.ws-page .ex-block { break-inside: auto; }
+.ws-page .word-bank, .ws-page .word-list, .ws-page .match-defs { break-inside: avoid; break-after: avoid; }
 ${TEXT_SIZE_CSS}
 html, body { margin: 0; padding: 0; background: #fff; color: #111; }
 .worksheet {
@@ -4504,11 +4513,11 @@ function openWorksheetPrint(data, sheet, options = {}) {
   if (typeof window === "undefined" || typeof document === "undefined") return;
   const title = sheet === "lingo" ? "Lingo Launcher" : sheet === "answer" ? "Answer Key" : "Dictation";
   const renderOpts = { ...options, showAnswers: false };
-  const html = sheet === "lingo"
+  const html = options.pagesHtml || (sheet === "lingo"
     ? renderLingoLauncher(data, renderOpts)
     : sheet === "answer"
       ? renderAnswerKey(data, renderOpts)
-      : renderDictation(data, renderOpts);
+      : renderDictation(data, renderOpts));
   const printDoc = buildWorksheetPrintDocument(html, title, options.fontCss || "");
 
   let iframe = document.getElementById("worksheet-print-frame");
@@ -4806,8 +4815,10 @@ function wsDocxRuns(k, ex, it, levelId) {
   if (view.clue) return [...(view.text ? txt(view.text, { color: "444444" }) : []), ...(view.jumble ? [run(`   [${view.jumble}]`, { bold: true, size: 19, color: "555555" })] : []), run("   "), ...box];
   const text = stripLeadingItemNumber(String(view.text || ""));
   const marked = (s) => (view.wrong ? s.split(/(\[[^\]]+\])/).filter(Boolean).flatMap((part) => (/^\[[^\]]+\]$/.test(part) ? [run(part, { bold: true })] : txt(part))) : txt(s));
-  const [first, ...rest] = text.split(/_{3,}/);
-  const runs = rest.length ? [...marked(first), ...box, ...marked(rest.join("________"))] : [...marked(text), run("   "), ...box];
+  const gap = text.match(/_{3,}/);
+  const runs = !gap ? [...marked(text), run("   "), ...box]
+    : view.writeIn ? [...marked(text.slice(0, gap.index)), ...box, ...marked(text.slice(gap.index + gap[0].length))]
+    : marked(text);
   if (view.stem) runs.push(run(`  ${view.stem}`, { display: true, bold: true }));
   return runs;
 }

@@ -248,10 +248,18 @@ function setAiState(next = "auto", message = "") {
 window.addEventListener("chatgpt-state", () => { if (getProvider() === "chatgpt" && $("aiDot")) setAiState(aiState); });
 
 /* ── Units, new unit, games ──────────────────────────────────────── */
+function loadWorksheet(data) {
+  state.data = normalizeWorksheetExercises(JSON.parse(JSON.stringify(data)));
+  const meta = state.data.meta || {};
+  const { lingo, dictation, answer, header } = meta.layout || {};
+  Object.assign(state.preview, { layout: { lingo, dictation, answer }, header: header || {},
+    density: meta.density || "standard", textSize: meta.textSize || "standard", showAnswers: false });
+}
+
 /** Open a complete unit ({ form, data, plan }) in the preview and save it (used by the desktop self-test). */
 function openUnit({ form, data, plan }) {
   applyForm(form, plan);
-  state.data = normalizeWorksheetExercises(JSON.parse(JSON.stringify(data)));
+  loadWorksheet(data);
   state.plan = plan;
   state.sessionId = null;
   try {
@@ -269,7 +277,7 @@ function registerWorksheets() {
       const s = getSavedSession(id);
       if (!s) return false;
       applyForm(s.form || {}, s.plan || null);
-      state.data = normalizeWorksheetExercises(JSON.parse(JSON.stringify(s.data)));
+      loadWorksheet(s.data);
       state.plan = s.plan || state.plan;
       state.sessionId = s.id;
       emit("setup", "words", "level", "data");
@@ -281,7 +289,7 @@ function registerWorksheets() {
       if (!s || state.sessionId !== id) return false;
       const view = state.view;
       applyForm(s.form || {}, s.plan || null);
-      state.data = normalizeWorksheetExercises(JSON.parse(JSON.stringify(s.data)));
+      loadWorksheet(s.data);
       state.plan = s.plan || state.plan;
       state.view = view;
       emit("setup", "words", "level", "data");
@@ -442,6 +450,12 @@ function wire() {
   $("flowNext").addEventListener("click", flowNext);
   $("flowBack").addEventListener("click", flowBack);
 
+  function printCurrent() {
+    const id = { tests: "tsPrint", dictation: "dcPrint" }[state.view];
+    if (!id) return printSheet();
+    if (!$(id) || $(id).disabled) return toast("Open or create a paper first.", "warn");
+    $(id).click();
+  }
   window.addEventListener("keydown", (e) => {
     if (e.defaultPrevented || isArcadeOpen() || isProjectorOpen() || isLessonOpen()) return;
     const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
@@ -450,7 +464,7 @@ function wire() {
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === "b") { e.preventDefault(); toggleSidebarPin(); return; }
     if (mod && e.key.toLowerCase() === "n") { e.preventDefault(); newUnit(); return; }
-    if (mod && e.key.toLowerCase() === "p") { e.preventDefault(); printSheet(); return; }
+    if (mod && e.key.toLowerCase() === "p") { e.preventDefault(); printCurrent(); return; }
     if (mod && e.key === "Enter") { e.preventDefault(); flowNext(); return; }
     if (e.altKey && /^[1-4]$/.test(e.key)) { e.preventDefault(); go(FLOW[Number(e.key) - 1]); return; }
     if (e.key === "?" && !typing) { e.preventDefault(); openHelp(); }
@@ -459,7 +473,7 @@ function wire() {
   const d = desktop();
   d?.onMenu?.((action) => {
     if (action === "new") newUnit();
-    if (action === "print") printSheet();
+    if (action === "print") printCurrent();
   });
   d?.onDownloadDone?.(({ state: st, filename, path: savedAt }) => {
     if (st === "completed") toast(`Saved ${filename}.`, "ok", { actions: savedAt && d.showItemInFolder ? [{ label: "Show in folder", run: () => d.showItemInFolder(savedAt) }] : [] });
@@ -509,7 +523,7 @@ async function boot() {
     loadDraft();
     if (state.sessionId) {
       const s = getSavedSession(state.sessionId);
-      if (s) state.data = normalizeWorksheetExercises(JSON.parse(JSON.stringify(s.data)));
+      if (s) loadWorksheet(s.data);
       else state.sessionId = null;
     }
     registerWorksheets();

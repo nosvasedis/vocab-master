@@ -22,6 +22,7 @@ import { listField, wireLists, listValues } from "../list-field.js";
 import { exerciseWords, wordCoverage } from "../../studio/quality-check.js";
 import { openWordFinder, closeWordFinder } from "../word-finder.js";
 import { wsSheetsOf } from "../../studio/worksheet-tasks.js";
+import { paginateWorksheet, printSettings } from "../../studio/worksheet-pages.js";
 
 let sheetSeg;
 let densitySeg;
@@ -47,14 +48,16 @@ function syncSheetSwitch() {
 const PAPER_CSS = WORKSHEET_PRINT_CSS.replace(/@page[^}]*}/, "").replace(/html,\s*body\s*{[^}]*}/, "") + `
 :host { all: initial; display: block; color: #000; }
 .worksheet { max-width: none; }
+.preview-page { position:relative; box-sizing:border-box; width:210mm; min-height:297mm; padding:13mm 14mm 15mm; background:white; box-shadow:0 2px 6px #10132a26; scroll-margin-top:145px; }
+.preview-page + .preview-page { margin-top:18px; }
+.preview-page::after { content:attr(data-page); position:absolute; bottom:6mm; right:14mm; color:#65708a; font:10pt "Segoe UI",sans-serif; }
 .teacher-ans-pill {
   display: inline-flex; align-items: center; margin-left: 6px; padding: 0 8px; height: 20px;
   border-radius: 99px; font: 600 9pt/20px "Segoe UI", sans-serif; color: #057a55; background: #e6f8f1;
   vertical-align: 1px;
 }
 .editable, .editable-vocab { cursor: pointer; border-radius: 6px; transition: background 140ms, box-shadow 140ms; }
-.ex-item.editable { margin-left: -6px; margin-right: -6px; padding: 1px 6px; }
-.ex-head.editable-head { cursor: pointer; border-radius: 8px; margin-left: -6px; margin-right: -6px; padding: 2px 6px; transition: background 140ms, box-shadow 140ms; }
+.ex-head.editable-head { cursor: pointer; border-radius: 8px; transition: background 140ms, box-shadow 140ms; }
 .ex-head.editable-head:hover, .ex-head.editable-head:focus-visible { outline: none; background: #f1efff; box-shadow: 0 0 0 1.5px #b7aefc; }
 .editable:hover, .editable-vocab:hover { background: #f1efff; box-shadow: 0 0 0 1.5px #b7aefc; }
 .editable:focus-visible, .editable-vocab:focus-visible { outline: none; background: #f1efff; box-shadow: 0 0 0 2px #5b4cf5; }
@@ -76,17 +79,35 @@ td.editable-vocab:hover { box-shadow: inset 0 0 0 2px #b7aefc; }
 
 export function initPreview() {
   shadow = $("paper").attachShadow({ mode: "open" });
+  for (let i = 1; i <= 20; i++) $("pageTarget").add(new Option(String(i), String(i)));
+  $("pageSettings").addEventListener("change", () => {
+    if (!state.data) return;
+    const meta = state.data.meta;
+    meta.printPages ??= {};
+    meta.printPages[state.preview.sheet] = {
+      target: Number($("pageTarget").value), inset: Number($("pageInset").value),
+      split: $("pageSplit").checked,
+      breaks: [...$("pageBreaks").querySelectorAll(":checked")].map(cb => Number(cb.value)),
+    };
+    saveLayout();
+  });
+  $("pageReset").addEventListener("click", () => {
+    if (!state.data) return;
+    delete state.data.meta.printPages?.[state.preview.sheet];
+    renderLayoutControls();
+    saveLayout();
+  });
   sheetSeg = segmented($("sheetSeg"), {
     value: state.preview.sheet,
     onChange: (v) => { state.preview.sheet = v; emit("preview"); renderLayoutControls(); renderPaper(); },
   });
   densitySeg = segmented($("densitySeg"), {
     value: state.preview.density,
-    onChange: (v) => { state.preview.density = v; emit("preview"); renderPaper(); },
+    onChange: (v) => { state.preview.density = v; saveLayout(); },
   });
   textSizeSeg = segmented($("textSizeSeg"), {
     value: state.preview.textSize || "standard",
-    onChange: (v) => { state.preview.textSize = v; emit("preview"); renderPaper(); },
+    onChange: (v) => { state.preview.textSize = v; saveLayout(); },
   });
   $("optAnswers").addEventListener("change", (e) => { state.preview.showAnswers = e.target.checked; emit("preview"); renderPaper(); });
   // Word coverage: a word on the sheets is found there; a word on neither sheet (or the button) opens "Put words on the sheets".
@@ -109,13 +130,12 @@ export function initPreview() {
       titles: [["Lingo title", "Lingo Launcher"], ["Dictation title", "Dictation"], ["Key title", "Answer Key"]],
       kinds: [["Lingo subtitle", "Vocabulary study sheet"], ["Dictation subtitle", "Vocabulary test"], ["Key subtitle", "Teacher’s copy"]],
     }),
-    onChange: (header) => { state.preview.header = header; emit("preview"); renderPaper(); },
+    onChange: (header) => { state.preview.header = header; saveLayout(); },
   }));
   document.querySelectorAll("[data-layout]").forEach((cb) => cb.addEventListener("change", () => {
     const sheet = state.preview.sheet;
     state.preview.layout[sheet] = { ...sheetLayout(sheet), [cb.dataset.layout]: cb.checked };
-    emit("preview");
-    renderPaper();
+    saveLayout();
   }));
   $("picStyle").innerHTML = Object.entries(PICTURE_STYLES).map(([id, s]) => `<option value="${id}">${esc(s.label)}</option>`).join("");
   $("picStyle").addEventListener("change", async (e) => {
@@ -128,6 +148,15 @@ export function initPreview() {
   $("schoolNote").addEventListener("click", (e) => { if (e.target.closest("[data-open-settings]")) actions.openSettings({ focusKey: false }); });
   $("zoomIn").addEventListener("click", () => setZoom(+0.1));
   $("zoomOut").addEventListener("click", () => setZoom(-0.1));
+  $("zoomLabel").addEventListener("click", () => {
+    state.preview.zoom = "fit";
+    emit("preview");
+    applyZoom();
+  });
+  $("pageLinks").addEventListener("click", e => {
+    const link = e.target.closest("[data-jump]");
+    if (link) shadow.querySelectorAll(".preview-page")[Number(link.dataset.jump)]?.scrollIntoView({ block: "start" });
+  });
   new ResizeObserver(() => applyZoom()).observe($("paperStage"));
 
   shadow.addEventListener("click", onPaperActivate);
@@ -138,7 +167,10 @@ export function initPreview() {
     shadow.querySelectorAll(".pe-bar").forEach((b) => b.remove());
     item.insertAdjacentHTML("beforeend", `<div class="pe-bar"><button type="button" data-pe-act="edit">✎ Edit</button><button type="button" class="magic" data-pe-act="remake" title="Lingo writes this line again">✨ Remake</button><button type="button" data-pe-act="add" title="Add a new line after this one">＋ Add after</button><button type="button" class="danger" data-pe-act="delete" title="Delete this line — the exercise renumbers">🗑 Delete</button></div>`);
   });
-  shadow.addEventListener("mouseleave", () => shadow.querySelectorAll(".pe-bar").forEach((b) => b.remove()), true);
+  shadow.addEventListener("mouseout", e => {
+    const item = e.target.closest?.(".ex-item.editable");
+    if (item && !item.contains(e.relatedTarget)) item.querySelector(".pe-bar")?.remove();
+  });
   shadow.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") onPaperActivate(e);
   });
@@ -195,6 +227,15 @@ const LAYOUT_ROWS = { lingo: ["studentHeader", "scoreBoxes", "greekHelp", "foote
 function renderLayoutControls() {
   const sheet = state.preview.sheet;
   const layout = sheetLayout(sheet);
+  const settings = printSettings(state.data?.meta?.printPages?.[sheet]);
+  $("pageTarget").value = settings.target;
+  $("pageInset").value = settings.inset;
+  $("pageSplit").checked = settings.split;
+  $("splitRow").hidden = sheet === "answer";
+  const exercises = sheet === "lingo" ? state.data?.lingoLauncher?.practice : sheet === "dictation" ? state.data?.dictation?.exercises : [];
+  const choices = (exercises || []).map((ex, i) => i || sheet === "lingo"
+    ? `<label><input type="checkbox" value="${i}" ${settings.breaks.includes(i) ? "checked" : ""}>Ex. ${esc(ex.number ?? i + 1)}</label>` : "").join("");
+  $("pageBreaks").innerHTML = choices ? '<strong>Start on a new page</strong>' + choices : "";
   $("layoutFor").textContent = `· ${SHEET_NAME[sheet]}`;
   $("picStyle").value = prefs.pictureStyle || "emoji";
   $("picHint").textContent = `${PICTURE_STYLES[prefs.pictureStyle || "emoji"].hint} — all sheets, Word files and games.`;
@@ -211,21 +252,51 @@ function renderOpts() {
 }
 
 function syncMeta() {
-  if (!state.data?.meta) return;
+  if (!state.data) return;
+  state.data.meta ??= {};
   state.data.meta.layout = layoutPayload();
   state.data.meta.includeStudentHeader = !!sheetLayout("lingo").studentHeader;
   state.data.meta.density = state.preview.density;
   state.data.meta.textSize = state.preview.textSize || "standard";
 }
 
+function saveLayout() {
+  renderPaper();
+  persistSession();
+  emit("preview");
+}
+
+function paperPages(sheet, showAnswers = false) {
+  const options = { ...renderOpts(), showAnswers };
+  const render = { lingo: renderLingoLauncher, dictation: renderDictation, answer: renderAnswerKey }[sheet];
+  return paginateWorksheet(render(state.data, options), WORKSHEET_PRINT_CSS, state.data.meta?.printPages?.[sheet]);
+}
+
 function renderPaper() {
   if (!state.data) return;
   syncMeta();
   const sheet = state.preview.sheet;
-  const html = sheet === "lingo" ? renderLingoLauncher(state.data, renderOpts())
-    : sheet === "dictation" ? renderDictation(state.data, renderOpts())
-      : renderAnswerKey(state.data, renderOpts());
-  shadow.innerHTML = `<style>${PAPER_CSS}</style>${html}`;
+  const result = paperPages(sheet, state.preview.showAnswers);
+  shadow.innerHTML = `<style>${PAPER_CSS}</style>${result.html}`;
+  shadow.querySelectorAll(".ws-page").forEach((page, i) => {
+    const wrap = document.createElement("div");
+    wrap.className = "preview-page";
+    wrap.dataset.page = `${i + 1} / ${result.count}`;
+    page.replaceWith(wrap);
+    wrap.append(page);
+  });
+  const { target } = printSettings(state.data.meta?.printPages?.[sheet]);
+  $("pageTotal").textContent = plural(result.count, "page");
+  $("pageLinks").innerHTML = result.count > 1 ? Array.from({ length: result.count }, (_, i) =>
+    `<button type="button" class="btn btn-soft btn-sm" data-jump="${i}" title="Go to page ${i+1}" aria-label="Go to page ${i+1}">${i+1}</button>`).join("") : "";
+  $("pageFeedback").dataset.warning = String(result.oversized || !!target && result.count !== target);
+  $("pageFeedback").textContent = result.oversized ? "A block is taller than A4. Printing may add pages. Try smaller text."
+    : target && result.count > target ? "Needs more pages. Check forced breaks, margins or spacing."
+    : target && result.count < target ? "Too few separate items for that many pages."
+    : `${SHEET_NAME[sheet]} · ${result.scale}% print scale. Word flows separately.`;
+  if (document.fonts.status === "loading") document.fonts.ready.then(() => {
+    if (state.view === "preview" && state.preview.sheet === sheet) renderPaper();
+  });
   $("editHint").classList.toggle("hidden", sheet === "answer");
   if (sheet !== "answer") decorateEditable(sheet);
   const p = $("paper");
@@ -245,7 +316,8 @@ function decorateEditable(sheet) {
     });
   }
   const list = sheet === "lingo" ? state.data.lingoLauncher.practice : state.data.dictation.exercises;
-  shadow.querySelectorAll(".ex-block").forEach((block, exIndex) => {
+  shadow.querySelectorAll(".ex-block").forEach((block) => {
+    const exIndex = Number(block.dataset.exercise);
     if (!list[exIndex]) return;
     // The heading opens the exercise's own settings (task line, letter help, mixing).
     const head = block.querySelector(".ex-head");
@@ -256,7 +328,8 @@ function decorateEditable(sheet) {
       head.title = "Click for this exercise's settings: instructions, letter help, mix the options";
       head.dataset.ex = String(exIndex);
     }
-    block.querySelectorAll(".ex-item").forEach((item, itemIndex) => {
+    block.querySelectorAll(".ex-item").forEach((item) => {
+      const itemIndex = Number(item.dataset.line);
       item.classList.add("editable");
       item.tabIndex = 0;
       item.setAttribute("role", "button");
@@ -1270,10 +1343,9 @@ function savedToast(filePath, label) {
 
 /** Standalone A4 document for PDF export, with the worksheet fonts embedded. */
 async function pdfHtml(sheet) {
-  const opts = { showAnswers: false, density: state.preview.density, textSize: state.preview.textSize, layout: layoutPayload() };
-  const body = sheet === "lingo" ? renderLingoLauncher(state.data, opts)
-    : sheet === "dictation" ? renderDictation(state.data, opts) : renderAnswerKey(state.data, opts);
-  return inlinePictures(buildWorksheetPrintDocument(body, SHEET_NAME[sheet], await worksheetFontCss()));
+  const fonts = await worksheetFontCss();
+  await document.fonts.ready;
+  return inlinePictures(buildWorksheetPrintDocument(paperPages(sheet).html, SHEET_NAME[sheet], fonts));
 }
 
 /** Footer text for PDF pages (page numbers are added by the PDF renderer), or "" when switched off. */
@@ -1338,7 +1410,10 @@ export async function printSheet(sheet = state.preview.sheet) {
   if (!state.data) { toast("Generate or open a unit first.", "warn"); return; }
   try {
     play("print");
-    openWorksheetPrint(state.data, sheet, { density: state.preview.density, textSize: state.preview.textSize, layout: layoutPayload(), fontCss: await worksheetFontCss() });
+    if (!papers().includes(sheet)) sheet = papers()[0];
+    const fontCss = await worksheetFontCss();
+    await document.fonts.ready;
+    openWorksheetPrint(state.data, sheet, { pagesHtml: paperPages(sheet).html, fontCss });
   } catch (e) {
     toast(e.message || String(e), "error");
   }

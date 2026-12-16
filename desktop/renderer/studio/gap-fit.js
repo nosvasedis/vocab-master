@@ -11,6 +11,23 @@
  * Only sure, mechanical mistakes are flagged — a sentence that is merely plain is not a problem. */
 
 const GAP = /_{3,}/;
+
+/** Some generated blanks use full-width marks, spaces or just one underscore.
+ * Preserve deliberate lengths, including the teacher's short and long lines. */
+export function standardiseBlanks(text) {
+  return String(text ?? "").replace(/＿/g, "_")
+    .replace(/(?<![\w])_(?:[ \t]+_)+(?![\w])/g, "________")
+    .replace(/(?<![\w])_{1,2}(?![\w])/g, "________");
+}
+
+/** Recover a single unambiguous answer left in a generated gap sentence. */
+export function maskSingleAnswer(text, answer) {
+  if (!answer || GAP.test(text)) return text;
+  const escaped = String(answer).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!escaped) return text;
+  const word = new RegExp(`(?<![\\p{L}\\p{N}'’-])${escaped}(?![\\p{L}\\p{N}'’-])`, "giu");
+  return text.match(word)?.length === 1 ? text.replace(word, "________") : text;
+}
 const CHOICE = /\(([^()]*\/[^()]*)\)/;
 
 /** Words that start with a vowel letter but a consonant sound (a uniform, a European, a one-way street). */

@@ -6,7 +6,8 @@
  * and a line can have its own letters (item.reveal: "none" or the positions to show). */
 import { levelIndex, KNOBS } from "./tasks.js";
 import { letterHint, familyHint, revealHint, cleanReveal, revealFor } from "./doc-model.js";
-import { lineHtml, hintBoxHtml, isWriteIn, gapsHtml } from "./paper-parts.js";
+import { lineHtml, gapLineHtml, hintBoxHtml, isWriteIn, gapsHtml } from "./paper-parts.js";
+import { standardiseBlanks, maskSingleAnswer } from "./gap-fit.js";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const GAP = /_{3,}/;
@@ -99,6 +100,7 @@ const CHOICES = /\(([^()]*\/[^()]*)\)/;
 export const WS_CHOICE_TYPES = new Set(["D03", "D05", "D06", "D12", "D18", "D24", "L02", "L03", "L04"]);
 /** A word printed in capitals with its options under it (opposite, synonym). */
 const TARGET_TYPES = new Set(["D05", "D06", "L03", "L04"]);
+const SENTENCE_CHOICES = new Set(["D03", "D18", "D24", "L02"]);
 const WORD_CLASSES = ["noun", "verb", "adjective", "adverb"];
 
 /** "(x / y / z)" of a prompt: the text before and after, the options. */
@@ -164,6 +166,18 @@ export function wsItemView(ex, item, levelId) {
   if (WS_CHOICE_TYPES.has(t)) {
     const c = choiceSplit(prompt);
     if (c) {
+      if (SENTENCE_CHOICES.has(t)) {
+        c.before = standardiseBlanks(c.before);
+        c.after = standardiseBlanks(c.after);
+        // "(red / blue)." occupies the missing word even when only punctuation
+        // follows. Riddles and synonym prompts are complete without a blank.
+        if (!GAP.test(c.before + c.after) && /^[.!?…'"”’]*$/.test(c.after)) {
+          if (!item.byTeacher && /[.!?]$/.test(c.before)) c.before = maskSingleAnswer(c.before, answer);
+          if (!GAP.test(c.before)) c.before = c.before.replace(/([.!?…'"”’]*)$/, " ________$1").trim();
+          c.before += c.after;
+          c.after = "";
+        }
+      }
       const gap = GAP.test(c.before) || GAP.test(c.after);
       const mid = !gap && c.after.replace(/[.?!"”]/g, "").trim().length > 0;
       const target = TARGET_TYPES.has(t) && !gap && !mid;
@@ -222,7 +236,7 @@ export function wsItemHtml(view, item, { text = esc } = {}) {
   if (view.kind === "choice") {
     let body = "";
     if (view.target) body = `<span class="ws-target">${text(view.before)}</span>`;
-    else if (view.before || view.after) body = view.mid ? `${withGaps(view.before)} ${lineHtml("inline")} ${withGaps(view.after)}` : withGaps(`${view.before} ${view.after}`.trim());
+    else if (view.before || view.after) body = view.mid ? `${withGaps(view.before)} ${lineHtml("inline")} ${withGaps(view.after)}` : withGaps(`${view.before}${/^[.!?,]/.test(view.after) ? "" : " "}${view.after}`.trim());
     const opts = `<div class="st-options${view.stack ? " stack" : ""}">${view.options.map((o, i) => `<span class="st-opt"><b>${view.upper ? LETTERS[i].toUpperCase() : LETTERS[i]}</b><span>${text(o)}</span></span>`).join("")}</div>`;
     return `${body ? `<div>${body}</div>` : ""}${opts}`;
   }
@@ -245,7 +259,7 @@ export function wsItemHtml(view, item, { text = esc } = {}) {
   } else if (GAP.test(s)) {
     // The first gap takes the letter boxes; any other gap is a line.
     let first = true;
-    html = text(s).replace(GAPS, () => { const g = first && box ? box : lineHtml("inline"); first = false; return g; });
+    html = text(s).replace(GAPS, run => { const g = first && box ? box : gapLineHtml(run.length); first = false; return g; });
     html = number + marked(html);
   } else {
     html = `${number}${marked(text(s))} ${box || lineHtml()}`;

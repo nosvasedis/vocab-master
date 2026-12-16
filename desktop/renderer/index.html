@@ -600,7 +600,7 @@
                 <p class="edit-hint tb-hint" id="editHint"><svg class="i i-xs"><use href="#i-pencil"/></svg><span>Click to edit · hover a line for ✨ Remake</span></p>
                 <div class="zoom-ctl">
                   <button type="button" class="icon-btn sm" id="zoomOut" aria-label="Zoom out"><svg class="i i-sm"><use href="#i-zoom-out"/></svg></button>
-                  <span id="zoomLabel">100%</span>
+                  <button type="button" class="btn btn-ghost btn-sm" id="zoomLabel" title="Fit page width" aria-label="Fit page width">100%</button>
                   <button type="button" class="icon-btn sm" id="zoomIn" aria-label="Zoom in"><svg class="i i-sm"><use href="#i-zoom-in"/></svg></button>
                 </div>
               </div>
@@ -619,6 +619,22 @@
                   <button type="button" class="export-btn" id="btnDocx"><svg class="i"><use href="#i-word"/></svg><span>Word</span></button>
                   <button type="button" class="export-btn" id="btnPdf"><svg class="i"><use href="#i-pdf"/></svg><span>PDF</span></button>
                   <button type="button" class="export-btn" id="btnPrint"><svg class="i"><use href="#i-printer"/></svg><span>Print</span></button>
+                </div>
+              </div>
+
+              <div class="insp-card">
+                <div id="pageSettings">
+                  <div class="insp-title">A4 · Print &amp; PDF <span class="insp-for" id="pageTotal" aria-live="polite"></span></div>
+                  <label>Pages<select class="select sm" id="pageTarget"><option value="0">Auto</option></select></label>
+                  <p class="insp-note" id="pageFeedback" role="status"></p>
+                  <nav id="pageLinks" aria-label="Jump to page"></nav>
+                  <details>
+                    <summary>Margins &amp; page breaks</summary>
+                    <label>Side margins<select class="select sm" id="pageInset"><option value="0">14 mm</option><option value="4">18 mm</option><option value="8">22 mm</option></select></label>
+                    <label id="splitRow"><input type="checkbox" id="pageSplit">Allow breaks between questions</label>
+                    <div id="pageBreaks"></div>
+                    <button type="button" class="btn btn-ghost btn-sm" id="pageReset">Reset page settings</button>
+                  </details>
                 </div>
               </div>
 

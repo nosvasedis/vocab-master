@@ -45,7 +45,7 @@ export const state = {
   plan: null,
   data: null,
   sessionId: null,
-  preview: { sheet: "lingo", showAnswers: false, density: "standard", textSize: "standard", zoom: 1, layout: {}, header: {} },
+  preview: { sheet: "lingo", showAnswers: false, density: "standard", textSize: "standard", zoom: "fit", layout: {}, header: {} },
   busy: false,
 };
 
@@ -274,4 +274,5 @@ export function resetState() {
   state.cpp.pages = "";
   state.custom.pages = "";
   state.preview.sheet = "lingo";
+  Object.assign(state.preview, { layout: {}, header: {}, showAnswers: false, density: "standard", textSize: "standard" });
 }
