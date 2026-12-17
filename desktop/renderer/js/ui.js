@@ -277,3 +277,25 @@ export async function withBusy(btn, fn) {
   window.addEventListener("resize", hide);
   window.addEventListener("blur", hide);
 })();
+
+/**
+ * The sidebar's live line under a maker (Worksheets, Test Maker, Dictation): a small step bar, like the maker's own,
+ * and what is open there now ("Primary Path 1 · Unit 3"). step is the step on screen (-1 when the maker is not),
+ * done the steps with a tick.
+ */
+export function setNavProgress(nav, { count = 0, step = -1, done = [], text = "" } = {}) {
+  const btn = document.querySelector(`.sb-item[data-nav="${nav}"]`);
+  const box = btn?.querySelector(".sb-item-text");
+  if (!box) return;
+  let line = box.querySelector(".sb-live");
+  if (!line) {
+    line = document.createElement("small");
+    line.className = "sb-live";
+    line.setAttribute("aria-hidden", "true");
+    box.appendChild(line);
+  }
+  const bars = Array.from({ length: count }, (_, i) => `<i class="${i === step ? "on" : done.includes(i) ? "done" : ""}"></i>`).join("");
+  const html = `<span class="sb-live-t">${esc(text)}</span>${count ? `<span class="sb-prog">${bars}</span>` : ""}`;
+  if (line._html !== html) { line.innerHTML = html; line._html = html; }
+  line.hidden = !count && !text;
+}

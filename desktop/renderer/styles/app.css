@@ -166,7 +166,16 @@
 .sb-item-text span { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sb-item.active .sb-item-text span { font-weight: 700; }
 .sb-item-text small { display: none; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
-.sb-item[data-nav="worksheets"] .sb-item-text small { display: block; }
+/* A maker's live line: its step bar (like the maker's own) and what is open there now. */
+.sb-item-text small.sb-live { display: flex; flex-direction: column; gap: 5px; margin-top: 2px; }
+.sb-item-text small.sb-live[hidden] { display: none; }
+.sb-item .sb-item-text .sb-live .sb-live-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 500; color: var(--sb-text-3); }
+.sb-item.active .sb-item-text .sb-live .sb-live-t { color: color-mix(in oklab, currentColor 70%, transparent); }
+.sb-item-text .sb-live .sb-prog { display: flex; gap: 3px; margin-bottom: 1px; overflow: visible; }
+.sb-prog i { flex: 1; height: 3px; border-radius: 3px; background: color-mix(in oklab, var(--sb-text-3) 30%, transparent); transition: flex-grow var(--dur-slow) var(--ease-out), background var(--dur-slow) var(--ease-out); }
+.sb-prog i.done { background: color-mix(in oklab, var(--success) 75%, transparent); }
+.sb-prog i.on { flex-grow: 1.8; background: linear-gradient(90deg, var(--nav-tone), var(--nav-tone-2)); }
+.sb-item:not(.active) .sb-prog i.on { opacity: 0.7; }
 .sb-badge-ai {
   padding: 2px 6px;
   border-radius: 6px;

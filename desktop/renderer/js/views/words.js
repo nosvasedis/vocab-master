@@ -1,6 +1,6 @@
 /* Step 2 — Vocabulary studio: editable word rows, AI fill, bulk paste, freeform brief. */
 import {
-  CLASS_PROFILES, CPP_BOOKS, autofillVocabulary, lookupCoursebookWord, parseBulkVocabularyText, emojiHead, isJunkBankEmoji,
+  CLASS_PROFILES, CPP_BOOKS, EXERCISE_LABELS, autofillVocabulary, lookupCoursebookWord, parseBulkVocabularyText, emojiHead, isJunkBankEmoji,
 } from "../../app.js";
 import { $, esc, icon, plural, toast, openDialog, confirmDialog, segmented, el } from "../ui.js";
 import {
@@ -12,20 +12,28 @@ import { actions } from "../actions.js";
 import { loadPoolWords } from "./setup.js";
 import { speak } from "../../arcade/audio.js";
 import { emojiDrawableCheck } from "../pictures.js";
+import { WS_TASKS } from "../../studio/worksheet-tasks.js";
+import { lingoRequestText } from "../../studio/word-pool.js";
 
 let modeSeg;
 let filling = false;
 
-const FIELD_PLACEHOLDER = {
-  type: "n. / v. / adj.",
-  greek: "ελληνικά",
-  emojis: "🙂",
-  collocation: "a short natural phrase",
-  derivatives: "e.g. competition (n.) - διαγωνισμός",
-  synonyms: "same meaning",
-  antonyms: "opposite meaning",
+/** Step 2's columns, in the order the table shows them: the name on screen, what goes in it, and why it matters. */
+const COLS = {
+  type: { label: "Part of speech", head: "Type", ph: "n. / v.", why: "n., v., adj. beside the word" },
+  emojis: { label: "Picture", head: "Pic", ph: "🙂", why: "An emoji beside the word, and picture exercises" },
+  greek: { label: "Greek", head: "Greek", ph: "ελληνικά", why: "The meaning in Greek" },
+  collocation: { label: "Phrase", head: "Phrase", ph: "a short natural phrase", why: "A phrase that shows the word in use" },
+  derivatives: { label: "Word family", head: "Word family", ph: "e.g. competition (n.)", why: "Word families and word-building exercises" },
+  synonyms: { label: "Same meaning", head: "Same meaning", ph: "same meaning", why: "Same-meaning exercises" },
+  antonyms: { label: "Opposite", head: "Opposite", ph: "opposite meaning", why: "Opposite exercises" },
 };
-const FIELD_SHORT = { greek: "Greek", collocation: "Phrase", derivatives: "Family", synonyms: "Synonym", antonyms: "Opposite" };
+const COL_ORDER = ["type", "emojis", "greek", "collocation", "derivatives", "synonyms", "antonyms"];
+/** Each column's width in the table: [smallest px, share of the room left]. */
+const COL_W = { type: [70, 0], emojis: [54, 0], greek: [110, 1], collocation: [140, 1.4], derivatives: [150, 1.5], synonyms: [110, 1], antonyms: [110, 1] };
+const REL_KEYS = ["derivatives", "synonyms", "antonyms"];
+const colLabel = (k) => COLS[k]?.label || FIELD_LABELS[k] || k;
+const onCols = () => COL_ORDER.filter((k) => state.fields[k]);
 
 export function initWords() {
   modeSeg = segmented($("modeSeg"), {
@@ -33,7 +41,6 @@ export function initWords() {
     onChange: (v) => { state.inputMode = v; emit("words"); },
   });
 
-  $("fieldChips").innerHTML = FIELD_KEYS.map((k) => `<button type="button" class="chip" data-field="${k}">${icon("check")}${esc(FIELD_LABELS[k])}</button>`).join("");
   $("fieldChips").addEventListener("click", (e) => {
     const chip = e.target.closest("[data-field]");
     if (!chip) return;
@@ -44,6 +51,7 @@ export function initWords() {
 
   $("btnAddWord").addEventListener("click", () => addWordAndFocus());
   $("btnAiFill").addEventListener("click", () => fillWithAi(null));
+  $("btnBookFill").addEventListener("click", () => fillFromBook());
   $("btnBulk").addEventListener("click", openBulkPaste);
   $("btnSortWords").addEventListener("click", () => {
     const filled = filledWords();
@@ -53,13 +61,7 @@ export function initWords() {
     emit("words");
     toast("Sorted A–Z.", "ok", { ms: 2600, actions: [{ label: "Undo", run: () => { state.words = before; emit("words"); } }] });
   });
-  $("btnCleanWords").addEventListener("click", () => {
-    const n = state.words.length - filledWords().length;
-    if (!n) { toast("No empty rows to remove.", "info", { ms: 2200 }); return; }
-    state.words = filledWords();
-    emit("words");
-    toast(`Removed ${plural(n, "empty row")}.`, "ok", { ms: 2400 });
-  });
+  $("btnCleanWords").addEventListener("click", cleanEmptyRows);
   $("btnClearWords").addEventListener("click", async () => {
     if (!filledWords().length) return;
     const ok = await confirmDialog({ title: "Clear all words?", body: "Every word in this unit will be removed. You can undo straight after.", okLabel: "Clear words" });
@@ -75,11 +77,34 @@ export function initWords() {
     if (e.target.closest("[data-action=change-unit]")) actions.go("setup");
     if (e.target.closest("[data-action=reload-unit]")) { loadPoolWords({ reason: "Unit words loaded", force: true, dropOwn: true }); emit("words", "setup"); }
   });
+  // Lingo's check: its small buttons only do free things (turn a column on, show a word, tidy the list).
+  $("wordsChecks").addEventListener("click", (e) => {
+    const on = e.target.closest("[data-col-on]");
+    if (on) { state.fields[on.dataset.colOn] = true; emit("words", "fields"); return; }
+    const show = e.target.closest("[data-show-word]");
+    if (show) { focusWord(show.dataset.showWord, show.dataset.showField); return; }
+    if (e.target.closest("[data-clean]")) cleanEmptyRows();
+    if (e.target.closest("[data-go-plan]")) actions.go("exercises");
+    if (e.target.closest("[data-open-settings]")) actions.openSettings();
+  });
+  $("fillCost").addEventListener("click", (e) => { if (e.target.closest("[data-open-settings]")) actions.openSettings(); });
 
   wireList();
+  // The table squeezes into a stack of cards when its columns no longer fit side by side.
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => fitTable()).observe($("wordSheet"));
   on("words", renderWords);
-  on("fields", renderFieldChips);
-  on("level", renderStats);
+  on("wordsMeta", scheduleCheck);
+  on("fields", renderFieldList);
+  on("level", () => { renderStats(); renderCheck(); });
+  on("plan", () => { if (state.view === "words") { renderFieldList(); renderCheck(); } });
+}
+
+function cleanEmptyRows() {
+  const n = state.words.length - filledWords().length;
+  if (!n) { toast("No empty rows to remove.", "info", { ms: 2200 }); return; }
+  state.words = filledWords();
+  emit("words");
+  toast(`Removed ${plural(n, "empty row")}.`, "ok", { ms: 2400 });
 }
 
 /* ── Rendering ───────────────────────────────────────────────────── */
@@ -88,12 +113,16 @@ export function renderWords() {
   const structured = state.inputMode === "structured";
   $("structuredPane").classList.toggle("hidden", !structured);
   $("freeformPane").classList.toggle("hidden", structured);
+  $("wordsTools").classList.toggle("hidden", !structured);
+  $("wordsSide").classList.toggle("hidden", !structured);
+  $("wordsSide").closest(".wst-layout").classList.toggle("wst-solo", !structured);
   if (document.activeElement !== $("freeform")) $("freeform").value = state.freeform;
   $("freeformLevel").textContent = CLASS_PROFILES[state.profileId]?.label || "your class level";
   renderBanner();
-  renderFieldChips();
+  renderFieldList();
   renderList();
   renderStats();
+  renderCheck();
 }
 
 function renderBanner() {
@@ -106,66 +135,102 @@ function renderBanner() {
     <img class="lb-art" src="./assets/art/units/${esc(id)}-U${us.unit}.webp" alt="" loading="lazy" data-hide-on-error />
     <span class="book-cover lb-cover" style="--bk:${BOOK_COLORS[id]}">${esc(id.slice(-1))}</span>
     <div class="lb-text">
-      <strong>${esc(CPP_BOOKS[id].title)} · Unit ${us.unit}: ${esc(us.unitTitle)}</strong>
-      <span>${state.cpp.pages ? `Pages ${esc(state.cpp.pages)}` : `Full unit · p. ${us.sbStart}–${us.sbEnd}`} · official words with their Greek meanings — AI adds phrases &amp; word families.</span>
+      <strong>Unit ${us.unit} · ${esc(us.unitTitle)}</strong>
+      <span>${esc(CPP_BOOKS[id].title)} · ${state.cpp.pages ? `pages ${esc(state.cpp.pages)}` : `p. ${us.sbStart}–${us.sbEnd}`} · official words and their Greek</span>
     </div>
-    <button type="button" class="btn btn-ghost btn-sm" data-action="reload-unit">${icon("refresh", "i-sm")}${filledWords().length ? "Reset to unit words" : "Load unit words"}</button>
-    <button type="button" class="btn btn-secondary btn-sm" data-action="change-unit">${icon("book-open", "i-sm")}Change unit</button>`;
+    <button type="button" class="btn btn-ghost btn-sm" data-action="reload-unit" data-tip="Load the unit's official list again">${icon("refresh", "i-sm")}<span>${filledWords().length ? "Reset" : "Load words"}</span></button>
+    <button type="button" class="btn btn-ghost btn-sm" data-action="change-unit">${icon("book-open", "i-sm")}<span>Change</span></button>`;
 }
 
-function renderFieldChips() {
-  $("fieldChips").querySelectorAll("[data-field]").forEach((c) => c.classList.toggle("active", !!state.fields[c.dataset.field]));
+/** How many filled words have something in a column. */
+const filledIn = (k) => filledWords().filter((w) => String(w[k] || "").trim()).length;
+
+/** Exercises in Step 3's plan that read a column ({ antonyms: ["Opposite match"] }). */
+function planUses() {
+  const out = {};
+  for (const id of [...(state.plan?.dictationTypes || []), ...(state.plan?.lingoTypes || [])]) {
+    const need = WS_TASKS[id]?.needs;
+    if (need && COLS[need]) (out[need] ||= new Set()).add(EXERCISE_LABELS[id] || id);
+  }
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, [...v]]));
+}
+
+function renderFieldList() {
+  const n = filledWords().length;
+  const uses = planUses();
+  $("fieldChips").innerHTML = COL_ORDER.map((k) => {
+    const on = !!state.fields[k];
+    const have = filledIn(k);
+    const used = uses[k];
+    const pct = n ? Math.round((have / n) * 100) : 0;
+    return `<button type="button" class="fl-row${on ? " on" : ""}" data-field="${k}" role="switch" aria-checked="${on}">
+      <span class="fl-switch" aria-hidden="true"><i></i></span>
+      <span class="fl-text"><b>${esc(colLabel(k))}</b><small>${used ? `Step 3 uses it: ${esc(used.slice(0, 2).join(", "))}` : esc(COLS[k].why)}</small></span>
+      ${on && n ? `<span class="fl-count${have >= n ? " full" : ""}" title="${have} of ${n} words have it"><i style="--p:${pct}%"></i>${have}/${n}</span>` : ""}
+    </button>`;
+  }).join("");
+}
+
+/** The table's columns for the words: the CSS grid both the head and every row use. */
+function gridCols(cols) {
+  const parts = ["22px", "26px", "minmax(130px, 1.25fr)"];
+  for (const k of cols) {
+    const [min, fr] = COL_W[k];
+    parts.push(fr ? `minmax(${min}px, ${fr}fr)` : `${min}px`);
+  }
+  parts.push("auto");
+  return parts.join(" ");
+}
+const tableMin = (cols) => 22 + 26 + 130 + cols.reduce((n, k) => n + COL_W[k][0], 0) + 84 + (cols.length + 3) * 8 + 24;
+
+function fitTable() {
+  const sheet = $("wordSheet");
+  if (!sheet || !sheet.offsetWidth) return;
+  sheet.classList.toggle("stacked", sheet.offsetWidth < tableMin(onCols()));
 }
 
 function rowHtml(w, i) {
-  const f = state.fields;
-  const input = (k, extra = "") => `<input class="input wr-${k}" data-k="${k}" value="${esc(w[k])}" placeholder="${esc(FIELD_PLACEHOLDER[k])}" ${extra} autocomplete="off" spellcheck="false" />`;
-  const fieldCell = (k, wide = false) => f[k]
-    ? `<div class="wr-f ${k}${wide ? " wide" : ""}"><label>${esc(FIELD_SHORT[k])}</label>${input(k, k === "greek" ? 'lang="el"' : "")}</div>`
-    : "";
-  const meta = [f.type ? input("type") : "", f.emojis ? input("emojis") : ""].join("");
-  return `<article class="word-row" data-id="${esc(w.id)}" style="animation-delay:${Math.min(i, 20) * 18}ms">
+  const input = (k, extra = "") => {
+    const v = String(w[k] ?? "");
+    return `<input class="input wr-${k}${v.trim() ? "" : " is-empty"}" data-k="${k}" value="${esc(v)}" placeholder="${esc(COLS[k].ph)}" aria-label="${esc(colLabel(k))} of word ${i + 1}" ${extra} autocomplete="off" spellcheck="false" />`;
+  };
+  const cells = onCols().map((k) => `<div class="wr-f ${k}"><label>${esc(COLS[k].head)}</label>${input(k, k === "greek" ? 'lang="el"' : "")}</div>`).join("");
+  return `<article class="word-row" data-id="${esc(w.id)}" style="animation-delay:${Math.min(i, 20) * 14}ms">
     <div class="wr-grip" draggable="true" title="Drag to reorder (or Alt + ↑/↓)">${icon("grip", "i-sm")}</div>
     <div class="wr-num">${i + 1}</div>
-    <div class="wr-main">
-      <input class="input wr-english" data-k="english" value="${esc(w.english)}" placeholder="English word or phrase" autocomplete="off" spellcheck="false" />
-      ${meta ? `<div class="wr-meta">${meta}</div>` : ""}
-    </div>
-    <div class="wr-fields">${fieldCell("greek")}${fieldCell("collocation")}${fieldCell("derivatives", true)}${fieldCell("synonyms")}${fieldCell("antonyms")}</div>
+    <div class="wr-main"><input class="input wr-english" data-k="english" value="${esc(w.english)}" placeholder="English word or phrase" aria-label="Word ${i + 1}" autocomplete="off" spellcheck="false" /></div>
+    ${cells}
     <div class="wr-actions">
-      <div class="row">
-        <button type="button" class="icon-btn sm brand" data-act="fill" data-tip="Regenerate with AI" data-tip-pos="left" aria-label="Fill this word with AI">${icon("sparkles", "i-sm")}</button>
-        <button type="button" class="icon-btn sm" data-act="speak" data-tip="Pronounce" data-tip-pos="left" aria-label="Pronounce">${icon("volume", "i-sm")}</button>
-      </div>
-      <div class="row">
-        <button type="button" class="icon-btn sm danger" data-act="remove" data-tip="Remove" data-tip-pos="left" aria-label="Remove word">${icon("trash", "i-sm")}</button>
-      </div>
+      <button type="button" class="icon-btn sm" data-act="speak" data-tip="Pronounce" data-tip-pos="left" aria-label="Pronounce">${icon("volume", "i-sm")}</button>
+      <button type="button" class="icon-btn sm brand" data-act="fill" data-tip="Remake this word with Lingo · about 2 Lingo requests, more if Lingo has to ask again" data-tip-pos="left" aria-label="Remake this word with Lingo">${icon("sparkles", "i-sm")}</button>
+      <button type="button" class="icon-btn sm danger" data-act="remove" data-tip="Remove" data-tip-pos="left" aria-label="Remove word">${icon("trash", "i-sm")}</button>
     </div>
   </article>`;
 }
 
 function renderList() {
   if (!state.words.length) state.words.push(makeWord(), makeWord(), makeWord());
-  const list = $("wordList");
-  list.innerHTML = state.words.map(rowHtml).join("");
+  const cols = onCols();
+  const sheet = $("wordSheet");
+  sheet.style.setProperty("--wl-cols", gridCols(cols));
+  $("wordsHead").innerHTML = `<span></span><span>#</span><span>Word</span>${cols.map((k) => `<span>${esc(COLS[k].head)}</span>`).join("")}<span></span>`;
+  $("wordList").innerHTML = state.words.map(rowHtml).join("");
+  fitTable();
   markDuplicates();
 }
 
 function renderStats() {
   const n = filledWords().length;
   const target = WORD_TARGETS[state.profileId];
-  const dups = duplicateKeys().size;
+  if (state.inputMode !== "structured") { $("wordsStats").innerHTML = `<span class="badge brand">${icon("sparkles", "i-xs")}Lingo picks the words</span>`; return; }
   let meter = "";
-  if (target && state.inputMode === "structured") {
+  if (target) {
     const pct = Math.min(100, Math.round((n / target[1]) * 100));
     const cls = n > target[1] && !isOpenTarget(state.profileId) ? "over" : n >= target[0] ? "ok" : "";
     meter = `<span class="target-meter ${cls}" data-tip="${esc(`Recommended for ${CLASS_PROFILES[state.profileId].label}: ${targetText(state.profileId)} words`)}">
-      <span class="tm-bar"><i style="width:${pct}%"></i></span><span>${targetText(state.profileId)}</span></span>`;
+      <span class="tm-bar"><i style="width:${pct}%"></i></span><small>${targetText(state.profileId)} for ${esc(CLASS_PROFILES[state.profileId].label)}</small></span>`;
   }
-  $("wordsStats").innerHTML = state.inputMode === "structured"
-    ? `${dups ? `<span class="badge warning">${icon("alert", "i-xs")}${plural(dups, "duplicate")}</span>` : ""}
-       <span class="count-big">${n}</span><span>${n === 1 ? "word" : "words"}</span>${meter}`
-    : `<span class="badge brand">${icon("sparkles", "i-xs")}AI picks the words</span>`;
+  $("wordsStats").innerHTML = `<span class="ws-count"><b class="count-big">${n}</b><span>${n === 1 ? "word" : "words"}</span></span>${meter}`;
 }
 
 function markDuplicates() {
@@ -174,6 +239,125 @@ function markDuplicates() {
     const w = state.words.find((x) => x.id === row.dataset.id);
     row.classList.toggle("dup", !!w && dups.has(w.english.trim().toLowerCase()));
   });
+}
+
+/* ── Lingo's check: what the list still needs, in plain words, and what filling it costs ───────────────────── */
+let checkQueued = false;
+function scheduleCheck() {
+  if (checkQueued) return;
+  checkQueued = true;
+  requestAnimationFrame(() => { checkQueued = false; renderStats(); renderCheck(); renderCounts(); });
+}
+
+/** Only the column counts (typing must not redraw the switches under the pointer). */
+function renderCounts() {
+  const n = filledWords().length;
+  $("fieldChips").querySelectorAll(".fl-row").forEach((row) => {
+    const c = row.querySelector(".fl-count");
+    if (!c || !n) return;
+    const have = filledIn(row.dataset.field);
+    c.classList.toggle("full", have >= n);
+    c.lastChild.textContent = `${have}/${n}`;
+    c.querySelector("i")?.style.setProperty("--p", `${Math.round((have / n) * 100)}%`);
+  });
+}
+
+/**
+ * The coursebook entry for a Step 2 word. When the teacher already chose a Part of speech, only an entry of
+ * that part of speech counts (seal as n. must not get the verb's "σφραγίζω"); none → null, the field stays empty.
+ */
+function bookHit(w) {
+  return lookupCoursebookWord(w.english, bookTitle(), unitNumber(), { type: w.type.trim() });
+}
+
+/** Words the coursebook can give an empty Part of speech or Greek (free, instant). */
+function bookFillable() {
+  return filledWords().filter((w) => {
+    const needType = state.fields.type && !w.type.trim();
+    const needGreek = state.fields.greek && !w.greek.trim();
+    if (!needType && !needGreek) return false;
+    const hit = bookHit(w);
+    return !!hit && ((needType && hit.type) || (needGreek && hit.greek));
+  });
+}
+
+/** What Lingo would fill now: the words and how many empty fields. */
+function aiPlan() {
+  const suspect = suspectEmojiIds();
+  const words = filledWords().filter((w) => wordNeedsFill(w, suspect));
+  const fields = words.reduce((n, w) => n + FIELD_KEYS.filter((k) => state.fields[k] && (!String(w[k] || "").trim() || (k === "emojis" && suspect.has(w.id)))).length, 0);
+  return { words, fields, suspect };
+}
+
+function renderCheck() {
+  if (state.inputMode !== "structured") return;
+  const words = filledWords();
+  const n = words.length;
+  const items = [];
+  const add = (tone, html, act = "") => items.push(`<li class="wc-${tone}">${icon(tone === "ok" ? "check" : tone === "warn" ? "alert" : "info", "i-sm")}<span>${html}</span>${act}</li>`);
+  const target = WORD_TARGETS[state.profileId];
+  const cls = CLASS_PROFILES[state.profileId]?.label;
+  if (!n) add("info", "Add the unit's words, or load them in Step 1.");
+  else if (target && cls) {
+    if (n < target[0]) add("info", `<b>${n} ${n === 1 ? "word" : "words"}</b> — ${esc(cls)} units usually have ${targetText(state.profileId)}.`);
+    else if (n > target[1] && !isOpenTarget(state.profileId)) add("warn", `<b>${n} words</b> is a lot for ${esc(cls)} (${targetText(state.profileId)}). The sheets get long.`);
+    else add("ok", `<b>${n} words</b> — right for ${esc(cls)}.`);
+  }
+  const dups = duplicateKeys();
+  if (dups.size) {
+    const first = words.find((w) => dups.has(w.english.trim().toLowerCase()));
+    add("warn", `${dups.size === 1 ? "One word is" : `${dups.size} words are`} in the list twice.`, `<button type="button" class="wc-act" data-show-word="${esc(first?.id || "")}">Show</button>`);
+  }
+  const empty = state.words.length - n;
+  if (empty > 1) add("info", `${plural(empty, "empty row")} at the end.`, `<button type="button" class="wc-act" data-clean>Remove</button>`);
+  const { words: todo, fields, suspect } = aiPlan();
+  if (n) {
+    const missing = onCols().map((k) => [k, words.filter((w) => !String(w[k] || "").trim()).length]).filter(([, m]) => m);
+    for (const [k, m] of missing.slice(0, 4)) {
+      const first = words.find((w) => !String(w[k] || "").trim());
+      add("todo", `<b>${esc(colLabel(k))}</b> missing for ${m === n ? `all ${n} words` : plural(m, "word")}.`, m < n ? `<button type="button" class="wc-act" data-show-word="${esc(first.id)}" data-show-field="${k}">Show</button>` : "");
+    }
+    if (missing.length > 4) add("todo", `…and ${missing.length - 4} more ${missing.length - 4 === 1 ? "column" : "columns"}.`);
+    if (state.fields.emojis && suspect.size) add("todo", `${plural(suspect.size, "picture")} ${suspect.size === 1 ? "is" : "are"} generic or used twice.`);
+    // The plan in Step 3 reads a column that is off or empty: say which exercise, and offer the free part (turning it on).
+    const uses = planUses();
+    for (const k of REL_KEYS) {
+      if (!uses[k]) continue;
+      const names = esc(uses[k].slice(0, 2).join(", "));
+      if (!state.fields[k]) add("warn", `<b>${names}</b> in Step 3 needs the <b>${esc(colLabel(k))}</b> column.`, `<button type="button" class="wc-act" data-col-on="${k}">Turn on</button>`);
+      else if (!filledIn(k)) add("warn", `<b>${names}</b> in Step 3 needs at least one ${esc(colLabel(k).toLowerCase())}.`);
+    }
+    if (!missing.length && !suspect.size && !dups.size && !items.some((x) => x.startsWith('<li class="wc-warn'))) add("ok", "Every column is filled. Ready for the exercises.", `<button type="button" class="wc-act" data-go-plan>Step 3 ${icon("arrow-right", "i-xs")}</button>`);
+  }
+  $("wordsChecks").innerHTML = items.join("");
+
+  // The two ways to fill: the coursebook (free) first, then Lingo (paid, only on the button, with its cost).
+  const book = bookFillable();
+  $("btnBookFill").classList.toggle("hidden", !book.length || filling);
+  $("btnBookFill").querySelector("span").textContent = `${book.length === 1 ? "Meaning" : "Meanings"} from the coursebook · ${book.length}`;
+  const btn = $("btnAiFill");
+  const ready = isAiReady();
+  if (!filling) {
+    btn.disabled = !todo.length;
+    btn.querySelector("span").textContent = !n ? "Fill with Lingo" : todo.length ? `Fill ${plural(fields, "empty field")}` : "Nothing to fill";
+  }
+  $("fillCost").innerHTML = !todo.length
+    ? (n ? `Lingo checked the list: nothing is missing. ✨ on a row remakes one word.` : "")
+    : !ready
+      ? `Lingo needs an AI service. <button type="button" class="ex-crosslink" data-open-settings>Connect one in Settings</button>`
+      : `${plural(todo.length, "word")} · ${lingoRequestText(todo.length)}. Nothing is sent until you press. Your own text stays as it is.`;
+}
+
+/** Scroll to a word (and one of its fields) and put the cursor there. */
+function focusWord(id, field = "") {
+  const row = $("wordList").querySelector(`[data-id="${CSS.escape(id)}"]`);
+  if (!row) return;
+  row.scrollIntoView({ block: "center", behavior: "smooth" });
+  const inp = row.querySelector(field ? `[data-k="${field}"]` : ".wr-english");
+  setTimeout(() => inp?.focus({ preventScroll: true }), 250);
+  row.classList.remove("flash");
+  void row.offsetWidth;
+  row.classList.add("flash");
 }
 
 /* ── List interactions ───────────────────────────────────────────── */
@@ -208,6 +392,7 @@ function wireList() {
     const w = findWord(e.target.closest(".word-row"));
     if (!inp || !w) return;
     w[inp.dataset.k] = inp.value;
+    inp.classList.toggle("is-empty", !inp.value.trim());
     if (["derivatives", "synonyms", "antonyms"].includes(inp.dataset.k)) syncTaught(w, inp.dataset.k);
     if (inp.dataset.k === "english") { markDuplicates(); renderStats(); }
     emit("wordsMeta");
@@ -310,6 +495,28 @@ function wordNeedsFill(w, suspect = suspectEmojiIds()) {
   return FIELD_KEYS.some((k) => state.fields[k] && !String(w[k] || "").trim()) || (state.fields.emojis && suspect.has(w.id));
 }
 
+/** Put the coursebook's Part of speech / Greek into these words' empty fields (free). Returns how many it filled. */
+function bookInto(words) {
+  let n = 0;
+  words.forEach((w) => {
+    const hit = bookHit(w);
+    if (!hit) return;
+    if (state.fields.type && !w.type && hit.type) { w.type = hit.type; n++; }
+    if (state.fields.greek && !w.greek && hit.greek) { w.greek = hit.greek; n++; }
+  });
+  return n;
+}
+
+/** The free button: meanings from the coursebook only, no AI. */
+function fillFromBook() {
+  const words = bookFillable();
+  if (!words.length) return;
+  const before = state.words.map((w) => ({ ...w }));
+  const n = bookInto(words);
+  emit("words");
+  toast(`Filled ${plural(n, "field")} from the coursebook.`, "ok", { ms: 3200, actions: [{ label: "Undo", run: () => { state.words = before; emit("words"); } }] });
+}
+
 /**
  * Fill words with AI. `targets` null = every word with an empty enabled field.
  * `regenerate` rewrites the AI fields (Part of speech + Greek stay as sense locks).
@@ -322,18 +529,12 @@ export async function fillWithAi(targets, { regenerate = false } = {}) {
   const suspect = suspectEmojiIds();
   if (!regenerate) words = words.filter((w) => wordNeedsFill(w, suspect));
   if (!words.length) {
-    toast("Every visible field is already filled. Use ✨ on a row to rewrite it.", "info");
+    toast("Every column is already filled. Use ✨ on a row to remake one word.", "info");
     return;
   }
 
   // Free, instant: official coursebook meanings for empty Part of speech / Greek.
-  let fromBook = 0;
-  words.forEach((w) => {
-    const hit = lookupCoursebookWord(w.english, bookTitle(), unitNumber());
-    if (!hit) return;
-    if (!w.type && hit.type) { w.type = hit.type; fromBook++; }
-    if (!w.greek && hit.greek) { w.greek = hit.greek; fromBook++; }
-  });
+  const fromBook = bookInto(words);
 
   // Only ask the AI about words that still have something to generate.
   const lockedKeys = (w) => {
@@ -349,14 +550,14 @@ export async function fillWithAi(targets, { regenerate = false } = {}) {
   });
   if (!words.length) {
     emit("words");
-    toast(fromBook ? "Filled meanings from the coursebook." : "Nothing left to fill — turn on more fields (e.g. Collocation) first.", fromBook ? "ok" : "info");
+    toast(fromBook ? "Filled meanings from the coursebook." : "Nothing left to fill — turn on more columns (e.g. Phrase) first.", fromBook ? "ok" : "info");
     return;
   }
 
   const apiKey = getApiKey();
   if (!isAiReady()) {
     if (fromBook) emit("words");
-    toast(fromBook ? "Filled meanings from the coursebook. Connect an AI service in Settings for phrases and word families." : "Connect an AI service in Settings to fill words with AI.", "warn", {
+    toast(fromBook ? "Filled meanings from the coursebook. Connect an AI service in Settings for phrases and word families." : "Connect an AI service in Settings to fill words with Lingo.", "warn", {
       actions: [{ label: "Open settings", run: () => actions.openSettings() }],
     });
     return;
@@ -369,7 +570,8 @@ export async function fillWithAi(targets, { regenerate = false } = {}) {
   $("btnAiFill").classList.add("is-loading");
   $("btnAiFill").disabled = true;
   $("fillProgress").classList.remove("hidden");
-  $("fillTitle").textContent = `AI is writing details for ${plural(words.length, "word")}…`;
+  $("btnBookFill").classList.add("hidden");
+  $("fillTitle").textContent = `Lingo is writing for ${plural(words.length, "word")}…`;
   $("fillSub").textContent = "Phrases, emojis and word families matched to your class level.";
   actions.setAiState("busy");
   const started = Date.now();
@@ -412,10 +614,10 @@ export async function fillWithAi(targets, { regenerate = false } = {}) {
     // Fields the AI says have no genuine answer (e.g. an opposite of "pencil") stay empty on purpose.
     const gaps = Object.entries(items.unavailable || {});
     if (gaps.length) {
-      const list = gaps.slice(0, 3).map(([en, keys]) => `${en}: ${keys.map((k) => FIELD_LABELS[k].toLowerCase()).join(", ")}`).join(" · ");
-      toast(`AI filled ${plural(words.length, "word")}. No natural answer for ${list}${gaps.length > 3 ? ` (+${gaps.length - 3} more)` : ""}.`, "ok", { ms: 7000 });
+      const list = gaps.slice(0, 3).map(([en, keys]) => `${en}: ${keys.map((k) => colLabel(k).toLowerCase()).join(", ")}`).join(" · ");
+      toast(`Lingo filled ${plural(words.length, "word")}. No natural answer for ${list}${gaps.length > 3 ? ` (+${gaps.length - 3} more)` : ""}.`, "ok", { ms: 7000 });
     } else {
-      toast(`AI filled every field for ${plural(words.length, "word")}.`, "ok");
+      toast(`Lingo filled every field for ${plural(words.length, "word")}.`, "ok");
     }
   } catch (err) {
     actions.setAiState("error", err.message);
@@ -427,6 +629,7 @@ export async function fillWithAi(targets, { regenerate = false } = {}) {
     $("btnAiFill").classList.remove("is-loading");
     $("btnAiFill").disabled = false;
     $("fillProgress").classList.add("hidden");
+    renderCheck();
   }
 }
 

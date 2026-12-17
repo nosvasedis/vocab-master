@@ -244,33 +244,55 @@ function findEdge() {
   return candidates.find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } }) || null;
 }
 
-/* The browser prints to a new file next to the PDF; only a finished print replaces the old one, so a failed
- * export never leaves an earlier PDF of the same name to be handed back as if it were new. */
+/* The browser prints to a new file next to the PDF (a ".part.pdf"); the old PDF is not touched while it prints.
+ * The print counts only when the browser ended without an error (not killed, no time-out) and the new file is a
+ * whole PDF (isCompletePdf). Then commitPdfs moves it over the old one; anything else deletes the part file and
+ * fails, so an interrupted print never replaces a good PDF and is never reported as a success. */
 function printPdf(htmlFile, pdfFile) {
   const browser = findEdge();
   if (!browser) return Promise.reject(new Error("PDF needs Microsoft Edge or Chrome (set VM_BRIDGE_BROWSER). Export html or docx instead."));
   const profile = path.join(dataDir(), "pdf-browser");
   const part = path.join(path.dirname(pdfFile), `.${path.basename(pdfFile, ".pdf")}.${process.pid}-${Date.now().toString(36)}.part.pdf`);
-  const drop = () => { try { fs.rmSync(part, { force: true }); } catch { /* best effort */ } };
   return new Promise((resolve, reject) => {
     execFile(browser, ["--headless=new", "--disable-gpu", "--no-first-run", "--allow-file-access-from-files", `--user-data-dir=${profile}`,
       "--no-pdf-header-footer", "--virtual-time-budget=4000", `--print-to-pdf=${part}`, pathToFileURL(htmlFile).href],
-    { timeout: 90_000, windowsHide: true }, (err) => {
-      if (!isPdf(part)) { drop(); return reject(new Error(`PDF export failed${err ? `: ${err.message}` : ""}.`)); }
-      try { fs.renameSync(part, pdfFile); } catch (e) {
-        drop();
-        return reject(new Error(`PDF export could not replace ${pdfFile} (is it open in another program? Close it and export again): ${e.message}`));
-      }
-      resolve(pdfFile);
+    { timeout: Number(process.env.VM_BRIDGE_PDF_TIMEOUT_MS) || 90_000, windowsHide: true }, (err) => {
+      const why = err ? (err.killed || err.signal ? `the print was interrupted (${err.signal || "stopped"})` : err.message)
+        : isCompletePdf(part) ? "" : "the new PDF is incomplete";
+      if (why) { dropFile(part); return reject(new Error(`PDF export failed: ${why}. ${fs.existsSync(pdfFile) ? "The earlier PDF was left as it was." : "No PDF was written."}`)); }
+      resolve({ part, file: pdfFile });
     });
   });
 }
 
-function isPdf(file) {
+const dropFile = (file) => { try { fs.rmSync(file, { force: true }); } catch { /* best effort */ } };
+
+/** Moves checked prints over the old PDFs, only once every sheet printed. */
+function commitPdfs(prints) {
+  for (const [n, { part, file }] of prints.entries()) {
+    try { fs.renameSync(part, file); } catch (e) {
+      prints.slice(n).forEach((p) => dropFile(p.part));
+      throw new Error(`PDF export could not replace ${file} (is it open in another program? Close it and export again): ${e.message}`);
+    }
+  }
+}
+
+/**
+ * A whole PDF, not one cut off mid-write: "%PDF-" at the start, "%%EOF" at the end, a startxref that points
+ * inside the file at a cross-reference table or stream, and at least one page.
+ */
+export function isCompletePdf(file) {
   try {
-    if (fs.statSync(file).size < 5) return false;
-    const fd = fs.openSync(file, "r");
-    try { const head = Buffer.alloc(5); fs.readSync(fd, head, 0, 5, 0); return head.toString("latin1") === "%PDF-"; } finally { fs.closeSync(fd); }
+    const buf = fs.readFileSync(file);
+    if (buf.length < 64 || buf.subarray(0, 5).toString("latin1") !== "%PDF-") return false;
+    const tail = buf.subarray(Math.max(0, buf.length - 1024)).toString("latin1");
+    if (!/%%EOF\s*$/.test(tail)) return false;
+    const m = /startxref\s+(\d+)\s+%%EOF\s*$/.exec(tail);
+    const at = m ? Number(m[1]) : -1;
+    if (!(at > 0 && at < buf.length)) return false;
+    const there = buf.subarray(at, at + 32).toString("latin1");
+    if (!/^(xref\b|\d+\s+\d+\s+obj\b)/.test(there)) return false;
+    return /\/Type\s*\/Page(?![a-zA-Z])/.test(buf.toString("latin1"));
   } catch { return false; }
 }
 
@@ -497,7 +519,7 @@ export const TOOLS = [
         format: str('"pdf" (default), "docx" or "html".', { enum: ["pdf", "docx", "html"] }),
         sheets: { type: "array", items: { type: "string", enum: ["lingo", "dictation", "answer"] }, description: "Default: every sheet the worksheet has, plus the answer key." },
         folder: str("Optional folder for the files (default: Documents/Vocab Master Agent)."),
-        design: str(`Optional paper design for pdf/html (default: the worksheet's own, else classic). ${PAPER_THEMES.map((t) => `"${t.id}": ${t.name}, ${t.print === "bw" ? "black & white" : "colour"} printer, ${t.goodFor}`).join("; ")}. Word files keep the classic look.`, { enum: PAPER_THEMES.map((t) => t.id) }),
+        design: str(`Optional paper design for pdf/html (default: the worksheet's own, else classic = Clear Read). ${PAPER_THEMES.map((t) => `"${t.id}": ${t.name}, ${t.print === "bw" ? "black & white" : "colour"} printer, ${t.goodFor}`).join("; ")}. Word files keep the plain Clear Read look.`, { enum: PAPER_THEMES.map((t) => t.id) }),
       },
     },
     run: async ({ worksheetId, format = "pdf", sheets, folder, design }) => {
@@ -510,6 +532,8 @@ export const TOOLS = [
       fs.mkdirSync(dir, { recursive: true });
       const base = safeName(`${app.fileBaseName(data.meta)} ${entry.form.bookTitle ? `- ${entry.form.bookTitle}` : ""}`);
       const files = [];
+      const prints = []; // PDFs printed and checked, moved over the old ones only once every sheet printed
+      try {
       for (const sheet of want) {
         const file = path.join(dir, `${base} - ${SHEETS[sheet]}.${format}`);
         if (format === "docx") {
@@ -520,10 +544,15 @@ export const TOOLS = [
           const htmlFile = format === "html" ? file : path.join(dataDir(), "print", `${worksheetId}-${sheet}.html`);
           fs.mkdirSync(path.dirname(htmlFile), { recursive: true });
           fs.writeFileSync(htmlFile, html);
-          if (format === "pdf") await printPdf(htmlFile, file);
+          if (format === "pdf") prints.push(await printPdf(htmlFile, file));
         }
         files.push({ sheet: SHEETS[sheet], file });
       }
+      } catch (e) {
+        prints.forEach((p) => dropFile(p.part));
+        throw e;
+      }
+      commitPdfs(prints);
       return { worksheetId, format, files };
     },
   },

@@ -27,8 +27,15 @@ const page = (inner, defs = "", bg = "#fff") => `<svg viewBox="0 0 60 78" aria-h
 const DRAW = {
   classic: () => page(`<rect x="5" y="5" width="50" height="12" rx="2" fill="#fff" stroke="#111" stroke-width="1"/><rect x="5.5" y="5.5" width="2" height="11" fill="#111"/>${title(10, 13.4, "Dictation")}
     ${[22, 48].map((y) => `<rect x="5" y="${y}" width="15" height="5" rx="1.6" fill="#fff" stroke="#111" stroke-width=".8"/>${bar(22, y + 1.6, 26)}${rows(6, y + 10)}`).join("")}`),
-  clear: () => page(`<rect x="5" y="5" width="50" height="12" rx="3" fill="#fff" stroke="#111" stroke-width="1.5"/>${title(9, 13.4, "Dictation")}
-    ${[22, 49].map((y) => `<rect x="5" y="${y}" width="15" height="5" rx="1.6" fill="#fff" stroke="#111" stroke-width="1.2"/>${bar(22, y + 1.4, 26, 0.9, "#111", 2.2)}${ln(6.6, y + 7.4, 6.6, "#111", 0)}<line x1="6.6" y1="${y + 7.4}" x2="6.6" y2="${y + 24}" stroke="#111" stroke-width="1"/>${rows(9, y + 10, { step: 6.2, w: 0.9 })}`).join("")}`),
+  path: () => {
+    const face = (x, y, c) => `<circle cx="${x}" cy="${y}" r="1.5" fill="#fff" stroke="${c}" stroke-width=".5"/>`;
+    const stop = (y) => `<circle cx="8" cy="${y + 2.5}" r="2.6" fill="#ffd43b" stroke="#1f7a4a" stroke-width=".6"/><circle cx="8" cy="${y + 2.5}" r=".9" fill="#1f7a4a"/>
+      <rect x="12" y="${y}" width="13" height="5" rx="2.5" fill="#1f7a4a"/>${bar(27, y + 1.6, 15, 0.85, "#1b2320")}${face(46.5, y + 2.4, "#2b8a3e")}${face(50.2, y + 2.4, "#b26a00")}${face(53.9, y + 2.4, "#c2255c")}
+      ${rows(12, y + 10, { c: "#1f7a4a", numFill: "#eaf5ee", right: 54 })}`;
+    return page(`<rect x="5" y="5" width="50" height="12" rx="4" fill="url(#ptg-path)" stroke="#1f7a4a" stroke-width=".7"/><circle cx="11" cy="11" r="3" fill="#ffd43b"/><path d="M10 9.2v4M10.4 9.4h2.4l-.7 1 .7 1h-2.4z" fill="#1f5135" stroke="#1f5135" stroke-width=".4"/>${title(16, 13.2, "Dictation", { font: "Fredoka, Segoe UI, sans-serif", size: 5.6, weight: 600, fill: "#1f5135" })}
+      <line x1="8" y1="24" x2="8" y2="74" stroke="#1f7a4a" stroke-width=".7" stroke-dasharray=".1 1.6" stroke-linecap="round"/>${stop(22)}${stop(48)}`,
+    `<linearGradient id="ptg-path" x1="0" x2="1"><stop offset="0" stop-color="#eaf5ee"/><stop offset=".7" stop-color="#fff"/></linearGradient>`);
+  },
   inksaver: () => page(`<rect x="5" y="5" width="50" height="12" rx="1.6" fill="#fff" stroke="#555" stroke-width=".4"/>${title(9, 13.4, "Dictation", { weight: 600, fill: "#333" })}
     ${[22, 48].map((y) => `<rect x="5" y="${y}" width="12" height="4.6" rx="1.2" fill="#fff" stroke="#555" stroke-width=".4"/>${bar(19, y + 1.4, 28, 0.55)}${rows(6, y + 10, { c: "#555", w: 0.35 })}`).join("")}`),
   editorial: () => page(`${ln(5, 6, 55, "#111", 2)}${ln(5, 17, 55, "#111", 0.5)}${title(5, 14.2, "Dictation", { font: "Georgia, serif", size: 7, weight: 700 })}
@@ -122,7 +129,7 @@ export function mountPaperThemePicker(anchor, { get, classId, onPick }) {
     const t = paperTheme(current);
     card.innerHTML = `<div class="insp-title">${PALETTE}Paper design</div>
       <div class="ptp-groups">${group("bw", "Black &amp; white printer", "")}${group("color", "Colour printer", "c")}</div>
-      <p class="ptp-about" aria-live="polite"><b>${esc(t.name)}</b> · ${esc(t.blurb)}<small>${esc(t.goodFor)} · all three sheets, print &amp; PDF. Word files keep the classic look. New units start with your last choice.</small></p>`;
+      <p class="ptp-about" aria-live="polite"><b>${esc(t.name)}</b> · ${esc(t.blurb)}<small>${esc(t.goodFor)} · all three sheets, print &amp; PDF. Word files keep the plain Clear Read look. New units start with your last choice.</small></p>`;
   }
   card.addEventListener("click", (e) => {
     const b = e.target.closest("[data-paper-theme]");

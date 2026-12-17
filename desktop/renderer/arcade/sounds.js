@@ -2,8 +2,9 @@
    The engine (audio.js) renders each recipe once into an AudioBuffer, so playing a sound later
    costs one buffer source, even on a weak classroom PC. Recipes also run live as a fallback.
 
-   Palette: soft mallets and glass bells in C major / pentatonic, airy noise for motion,
-   warm low knocks instead of harsh buzzes. Interface sounds stay short (<150 ms) and quiet. */
+   Interface palette ("Paper & Tine"): wooden and paper touches with kalimba tines in D Lydian,
+   short (≤ 200 ms for every click) and quiet. Games and lessons: soft mallets and glass bells in
+   C major / pentatonic, airy noise for motion, warm low knocks instead of harsh buzzes. */
 
 export const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 // Note names → MIDI, e.g. N.C5 = 72.
@@ -30,6 +31,9 @@ export function noiseBuffer(c) {
 /** Voice kit bound to a context, an output node and a start time. All times are seconds from t0. */
 export function kit(c, out, t0) {
   const env = (g, t, { attack = 0.004, dur = 0.2, gain = 0.2, hold = 0 }) => {
+    // Silent until the note starts: a gain left at its default of 1 lets one sample through
+    // when a source starts between two samples, which is heard as a click.
+    g.gain.value = 0.0001;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(gain, t + attack);
     if (hold) g.gain.setValueAtTime(gain, t + attack + hold);
@@ -92,7 +96,8 @@ export function kit(c, out, t0) {
       const buf = noiseBuffer(c);
       src.buffer = buf;
       const fl = filter(type, f, q);
-      if (sweep) fl.frequency.exponentialRampToValueAtTime(Math.max(40, sweep), t + dur);
+      // Anchor the sweep at the sound's own start (a ramp without an anchor starts at time 0 and can click).
+      if (sweep) { fl.frequency.setValueAtTime(f, t); fl.frequency.exponentialRampToValueAtTime(Math.max(40, sweep), t + dur); }
       const g = c.createGain();
       env(g, t, { attack, dur, gain, hold });
       src.connect(fl);
@@ -105,6 +110,28 @@ export function kit(c, out, t0) {
     thump({ f = 160, to = 60, at = 0, dur = 0.16, gain = 0.2 }) {
       this.tone({ f, slide: to, at, dur, type: "sine", gain, attack: 0.002 });
     },
+    /** A kalimba tine: a pure note, a short inharmonic "clang" from the metal (bright 0–1) and a faint octave. */
+    tine({ f, at = 0, dur = 0.25, gain = 0.05, bright = 1 }) {
+      this.tone({ f, at, dur, type: "sine", gain, attack: 0.0015 });
+      this.tone({ f: f * 2.005, at, dur: dur * 0.4, type: "sine", gain: gain * 0.14, attack: 0.002 });
+      // The clang sits near 6× the note; skipped when it would be above what light quality can carry.
+      if (bright > 0 && f * 5.93 < 9500) this.tone({ f: f * 5.93, at, dur: Math.min(0.035, dur), type: "sine", gain: gain * 0.28 * bright, attack: 0.0008 });
+    },
+    /** A wooden / paper knock: a very short burst of noise through a narrow band (a pencil tip, a desk). */
+    wood({ f = 1800, at = 0, dur = 0.025, gain = 0.08, q = 6 }) {
+      this.noise({ at, dur, gain, type: "bandpass", f, q, attack: 0.0008 });
+    },
+    /** Paper fluttering: a few grains of noise whose band moves from f to `to` (a page turn, a riffle). */
+    flutter({ at = 0, dur = 0.14, gain = 0.04, f = 1500, to = 4500, grains = 4 }) {
+      const step = dur / grains;
+      for (let i = 0; i < grains; i++) {
+        const p = grains > 1 ? i / (grains - 1) : 0;
+        const fc = f * (to / f) ** p;
+        // Louder in the middle of the turn, like the page passing the ear.
+        const g = gain * (0.55 + 0.45 * Math.sin(Math.PI * (i + 0.5) / grains));
+        this.noise({ at: at + i * step, dur: Math.max(0.02, step * 0.9), gain: g, type: "bandpass", f: fc, sweep: fc * 1.35, q: 1.3, attack: 0.004 });
+      }
+    },
   };
 }
 
@@ -115,112 +142,158 @@ const arp = (k, notes, { step = 0.07, dur = 0.5, gain = 0.1, at = 0, bell = true
  * name → { bus: "ui" | "sfx", dur (s), wet (reverb 0–1), gap (min ms between plays), vary (± cents), play(kit) }
  */
 export const SOUNDS = {
-  /* ── Interface ─────────────────────────────────────────────── */
-  tapUi: { bus: "ui", dur: 0.06, wet: 0, gap: 35, vary: 60, play(k) {
-    k.noise({ dur: 0.018, gain: 0.05, f: 3800, q: 1.2 });
-    k.tone({ f: 1480, slide: 1180, dur: 0.035, gain: 0.035 });
+  /* ── Interface: "Paper & Tine" ─────────────────────────────────
+     Vocab Master's own voice: the desk of a teacher who makes worksheets. Every press is a small
+     wooden or paper touch (a pencil tip, a page, a stamp) and, where it means something, a soft
+     kalimba tine tuned to the app's key, D Lydian. The signature is D – A – F♯ (root, fifth, third
+     above); the raised fourth, G♯, is kept for Lingo (the AI), so its sounds have their own colour. */
+  tapUi: { bus: "ui", dur: 0.07, wet: 0.04, gap: 35, vary: 70, play(k) {
+    // A pencil tip on a hardback cover.
+    k.wood({ f: 2300, dur: 0.022, gain: 0.18, q: 6 });
+    k.tine({ f: hz(N.D7), at: 0.003, dur: 0.05, gain: 0.02, bright: 0 });
   } },
-  press: { bus: "ui", dur: 0.12, wet: 0.12, gap: 40, vary: 30, play(k) {
-    k.noise({ dur: 0.02, gain: 0.04, f: 3000 });
-    k.mallet({ f: hz(N.G5), dur: 0.11, gain: 0.06 });
+  press: { bus: "ui", dur: 0.16, wet: 0.1, gap: 40, vary: 25, play(k) {
+    // A rubber stamp pressed onto paper: a felt-soft body, a paper tick, and the fifth ringing.
+    k.thump({ f: 260, to: 150, dur: 0.06, gain: 0.07 });
+    k.wood({ f: 1500, dur: 0.02, gain: 0.08, q: 5 });
+    k.tine({ f: hz(N.A5), at: 0.008, dur: 0.14, gain: 0.05 });
   } },
-  select: { bus: "ui", dur: 0.14, wet: 0.15, gap: 40, vary: 25, play(k) {
-    k.bell({ f: hz(N.E6), dur: 0.12, gain: 0.04, index: 0.8 });
-    k.noise({ dur: 0.015, gain: 0.025, f: 4500 });
+  select: { bus: "ui", dur: 0.13, wet: 0.08, gap: 40, vary: 20, play(k) {
+    // Ticking a box on a worksheet: a short pencil stroke and the third.
+    k.noise({ dur: 0.03, gain: 0.035, type: "bandpass", f: 4200, sweep: 6500, q: 1.4, attack: 0.004 });
+    k.tine({ f: hz(N.Fs6), at: 0.012, dur: 0.11, gain: 0.03 });
   } },
-  toggleOn: { bus: "ui", dur: 0.16, wet: 0.12, gap: 50, play(k) {
-    k.mallet({ f: hz(N.G5), dur: 0.08, gain: 0.05 });
-    k.mallet({ f: hz(N.D6), at: 0.055, dur: 0.1, gain: 0.055 });
+  toggleOn: { bus: "ui", dur: 0.18, wet: 0.08, gap: 50, play(k) {
+    // A latch clicks shut, then root → fifth.
+    k.wood({ f: 2000, dur: 0.018, gain: 0.11, q: 7 });
+    k.tine({ f: hz(N.D6), at: 0.01, dur: 0.07, gain: 0.045 });
+    k.tine({ f: hz(N.A6), at: 0.06, dur: 0.11, gain: 0.05 });
   } },
-  toggleOff: { bus: "ui", dur: 0.16, wet: 0.1, gap: 50, play(k) {
-    k.mallet({ f: hz(N.D6), dur: 0.08, gain: 0.045 });
-    k.mallet({ f: hz(N.G5), at: 0.055, dur: 0.1, gain: 0.045 });
+  toggleOff: { bus: "ui", dur: 0.18, wet: 0.06, gap: 50, play(k) {
+    // The same latch opening: fifth → root, darker.
+    k.wood({ f: 1500, dur: 0.018, gain: 0.1, q: 7 });
+    k.tine({ f: hz(N.A5), at: 0.01, dur: 0.07, gain: 0.04, bright: 0.5 });
+    k.tine({ f: hz(N.D5), at: 0.06, dur: 0.11, gain: 0.045, bright: 0.5 });
   } },
-  nav: { bus: "ui", dur: 0.22, wet: 0.2, gap: 80, vary: 20, play(k) {
-    k.noise({ dur: 0.16, gain: 0.045, f: 700, sweep: 3200, q: 0.9, attack: 0.04 });
-    k.bell({ f: hz(N.G6), at: 0.07, dur: 0.14, gain: 0.025, index: 0.6 });
+  nav: { bus: "ui", dur: 0.24, wet: 0.14, gap: 80, vary: 20, play(k) {
+    // A page turned forward: the paper lifts (rising flutter) and lands, a fifth sounds as it settles.
+    k.flutter({ dur: 0.14, gain: 0.06, f: 1400, to: 4800 });
+    k.wood({ f: 900, at: 0.13, dur: 0.03, gain: 0.04, q: 3 });
+    k.tine({ f: hz(N.A6), at: 0.12, dur: 0.11, gain: 0.026, bright: 0.4 });
   } },
-  navBack: { bus: "ui", dur: 0.22, wet: 0.2, gap: 80, vary: 20, play(k) {
-    k.noise({ dur: 0.16, gain: 0.045, f: 3200, sweep: 700, q: 0.9, attack: 0.04 });
-    k.bell({ f: hz(N.D6), at: 0.07, dur: 0.14, gain: 0.025, index: 0.6 });
+  navBack: { bus: "ui", dur: 0.24, wet: 0.14, gap: 80, vary: 20, play(k) {
+    // A page turned back: falling flutter, the root.
+    k.flutter({ dur: 0.14, gain: 0.06, f: 4800, to: 1400 });
+    k.wood({ f: 800, at: 0.13, dur: 0.03, gain: 0.04, q: 3 });
+    k.tine({ f: hz(N.D6), at: 0.12, dur: 0.11, gain: 0.026, bright: 0.4 });
   } },
-  open: { bus: "ui", dur: 0.3, wet: 0.25, gap: 120, play(k) {
-    k.noise({ dur: 0.18, gain: 0.025, type: "lowpass", f: 500, sweep: 2600, attack: 0.05 });
-    k.tone({ f: hz(N.G4), slide: hz(N.C5), dur: 0.16, gain: 0.04, type: "triangle", lp: 1800 });
-    k.bell({ f: hz(N.C6), at: 0.08, dur: 0.22, gain: 0.035, index: 0.9 });
+  open: { bus: "ui", dur: 0.32, wet: 0.22, gap: 120, play(k) {
+    // A notebook opening: the cover's soft knock, the pages breathe out, root and fifth.
+    k.thump({ f: 190, to: 110, dur: 0.08, gain: 0.06 });
+    k.noise({ at: 0.01, dur: 0.16, gain: 0.022, type: "lowpass", f: 700, sweep: 3600, attack: 0.04 });
+    k.tine({ f: hz(N.D6), at: 0.05, dur: 0.2, gain: 0.03 });
+    k.tine({ f: hz(N.A6), at: 0.1, dur: 0.22, gain: 0.026 });
   } },
-  close: { bus: "ui", dur: 0.2, wet: 0.15, gap: 100, play(k) {
-    k.noise({ dur: 0.12, gain: 0.022, type: "lowpass", f: 2400, sweep: 400, attack: 0.02 });
-    k.tone({ f: hz(N.E5), slide: hz(N.A4), dur: 0.12, gain: 0.035, type: "triangle", lp: 1600 });
+  close: { bus: "ui", dur: 0.22, wet: 0.12, gap: 100, play(k) {
+    // The notebook closing: pages breathe in, the cover settles, the low root.
+    k.noise({ dur: 0.1, gain: 0.02, type: "lowpass", f: 3200, sweep: 600, attack: 0.02 });
+    k.thump({ f: 170, to: 95, at: 0.07, dur: 0.09, gain: 0.035 });
+    k.wood({ f: 700, at: 0.07, dur: 0.03, gain: 0.05, q: 3 });
+    k.tine({ f: hz(N.D5), at: 0.075, dur: 0.13, gain: 0.025, bright: 0.3 });
   } },
-  notify: { bus: "ui", dur: 0.45, wet: 0.3, gap: 200, play(k) {
-    k.bell({ f: hz(N.A5), dur: 0.35, gain: 0.04, index: 1 });
-    k.bell({ f: hz(N.E6), at: 0.09, dur: 0.35, gain: 0.035, index: 1 });
+  notify: { bus: "ui", dur: 0.45, wet: 0.25, gap: 200, play(k) {
+    // A note slipped onto the desk: fifth → third, like a gentle "psst".
+    k.wood({ f: 2600, dur: 0.015, gain: 0.04, q: 6 });
+    k.tine({ f: hz(N.A5), dur: 0.3, gain: 0.045 });
+    k.tine({ f: hz(N.Fs6), at: 0.1, dur: 0.33, gain: 0.04 });
   } },
-  success: { bus: "ui", dur: 0.6, wet: 0.3, gap: 200, play(k) {
-    arp(k, [N.C6, N.E6, N.G6], { step: 0.05, dur: 0.4, gain: 0.045 });
-    k.bell({ f: hz(N.C7), at: 0.15, dur: 0.45, gain: 0.03, index: 0.7 });
+  success: { bus: "ui", dur: 0.62, wet: 0.28, gap: 200, play(k) {
+    // The signature, played through: D – A – F♯ – D.
+    [N.D6, N.A6, N.Fs6, N.D7].forEach((m, i) => k.tine({ f: hz(m), at: i * 0.055, dur: i === 3 ? 0.45 : 0.25, gain: 0.04 }));
+    k.tone({ f: hz(N.D4), dur: 0.4, gain: 0.025, attack: 0.01 });
   } },
-  warn: { bus: "ui", dur: 0.35, wet: 0.2, gap: 200, play(k) {
-    k.mallet({ f: hz(N.E5), dur: 0.16, gain: 0.07 });
-    k.mallet({ f: hz(N.C5), at: 0.11, dur: 0.22, gain: 0.07 });
+  warn: { bus: "ui", dur: 0.36, wet: 0.15, gap: 200, play(k) {
+    // "Look here": two quick taps and the third falling to the root, not an alarm.
+    k.wood({ f: 1700, dur: 0.02, gain: 0.07, q: 6 });
+    k.wood({ f: 1700, at: 0.07, dur: 0.02, gain: 0.06, q: 6 });
+    k.tine({ f: hz(N.Fs5), at: 0.02, dur: 0.14, gain: 0.05, bright: 0.6 });
+    k.tine({ f: hz(N.D5), at: 0.13, dur: 0.22, gain: 0.05, bright: 0.6 });
   } },
-  error: { bus: "ui", dur: 0.42, wet: 0.15, gap: 250, play(k) {
-    k.thump({ f: 200, to: 90, dur: 0.18, gain: 0.12 });
-    k.tone({ f: hz(N.Ds4), dur: 0.16, gain: 0.05, type: "triangle", lp: 1400 });
-    k.tone({ f: hz(N.B3), at: 0.14, dur: 0.26, gain: 0.05, type: "triangle", lp: 1200 });
+  error: { bus: "ui", dur: 0.42, wet: 0.12, gap: 250, play(k) {
+    // A closed book set down firmly, and a low minor step: clear, never harsh.
+    k.thump({ f: 210, to: 90, dur: 0.16, gain: 0.11 });
+    k.wood({ f: 600, dur: 0.035, gain: 0.07, q: 3 });
+    k.tine({ f: hz(N.F5), at: 0.03, dur: 0.15, gain: 0.04, bright: 0.4 });
+    k.tine({ f: hz(N.Cs5), at: 0.15, dur: 0.26, gain: 0.045, bright: 0.3 });
   } },
-  add: { bus: "ui", dur: 0.2, wet: 0.15, gap: 50, vary: 40, play(k) {
-    k.tone({ f: 520, slide: 900, dur: 0.07, gain: 0.05, type: "sine" });
-    k.bell({ f: hz(N.A6), at: 0.05, dur: 0.12, gain: 0.025, index: 0.6 });
+  add: { bus: "ui", dur: 0.2, wet: 0.1, gap: 50, vary: 40, play(k) {
+    // A word written in: a quick rising pencil stroke, then the fifth.
+    k.noise({ dur: 0.06, gain: 0.03, type: "bandpass", f: 2400, sweep: 6000, q: 1.6, attack: 0.01 });
+    k.tine({ f: hz(N.A6), at: 0.05, dur: 0.14, gain: 0.03 });
   } },
-  remove: { bus: "ui", dur: 0.22, wet: 0.08, gap: 60, vary: 40, play(k) {
-    k.noise({ dur: 0.09, gain: 0.04, f: 1200, sweep: 300, q: 1.4 });
-    k.noise({ at: 0.04, dur: 0.07, gain: 0.03, f: 900, sweep: 250, q: 1.4 });
-    k.thump({ f: 180, to: 80, at: 0.03, dur: 0.12, gain: 0.07 });
+  remove: { bus: "ui", dur: 0.22, wet: 0.05, gap: 60, vary: 40, play(k) {
+    // An eraser: two short rubs, falling, and a soft low tine.
+    k.noise({ dur: 0.06, gain: 0.12, type: "bandpass", f: 1300, sweep: 700, q: 2.2, attack: 0.01 });
+    k.noise({ at: 0.07, dur: 0.06, gain: 0.1, type: "bandpass", f: 1100, sweep: 550, q: 2.2, attack: 0.01 });
+    k.tine({ f: hz(N.D5), at: 0.1, dur: 0.11, gain: 0.04, bright: 0.2 });
   } },
-  pickup: { bus: "ui", dur: 0.1, wet: 0.05, gap: 60, play(k) {
-    k.tone({ f: 420, slide: 700, dur: 0.06, gain: 0.045, type: "triangle", lp: 2000 });
+  pickup: { bus: "ui", dur: 0.1, wet: 0.04, gap: 60, play(k) {
+    // A card lifted off the desk.
+    k.noise({ dur: 0.05, gain: 0.04, type: "bandpass", f: 1800, sweep: 4200, q: 1, attack: 0.008 });
+    k.tine({ f: hz(N.Fs6), at: 0.02, dur: 0.07, gain: 0.03, bright: 0.3 });
   } },
-  drop: { bus: "ui", dur: 0.14, wet: 0.08, gap: 60, play(k) {
-    k.thump({ f: 320, to: 140, dur: 0.07, gain: 0.08 });
-    k.noise({ dur: 0.02, gain: 0.03, f: 2600 });
+  drop: { bus: "ui", dur: 0.14, wet: 0.06, gap: 60, play(k) {
+    // The card laid down in its new place.
+    k.thump({ f: 300, to: 150, dur: 0.06, gain: 0.07 });
+    k.wood({ f: 1200, dur: 0.025, gain: 0.07, q: 4 });
+    k.tine({ f: hz(N.D6), at: 0.01, dur: 0.1, gain: 0.025, bright: 0.4 });
   } },
-  themeLight: { bus: "ui", dur: 0.5, wet: 0.3, gap: 150, play(k) {
-    arp(k, [N.G5, N.C6, N.E6, N.G6], { step: 0.045, dur: 0.3, gain: 0.035 });
+  themeLight: { bus: "ui", dur: 0.5, wet: 0.28, gap: 150, play(k) {
+    // Curtains open: the chord climbs, bright tines.
+    [N.D6, N.Fs6, N.A6, N.D7].forEach((m, i) => k.tine({ f: hz(m), at: i * 0.045, dur: 0.3, gain: 0.032 }));
   } },
-  themeDark: { bus: "ui", dur: 0.5, wet: 0.3, gap: 150, play(k) {
-    arp(k, [N.E5, N.C5, N.A4, N.E4], { step: 0.05, dur: 0.32, gain: 0.04, bell: false });
+  themeDark: { bus: "ui", dur: 0.5, wet: 0.28, gap: 150, play(k) {
+    // Lamp lit at night: the chord steps down, warm and muted.
+    [N.A5, N.Fs5, N.D5, N.A4].forEach((m, i) => k.tine({ f: hz(m), at: i * 0.05, dur: 0.32, gain: 0.04, bright: 0.25 }));
   } },
   aiStart: { bus: "ui", dur: 0.6, wet: 0.35, gap: 400, play(k) {
-    arp(k, [N.C6, N.D6, N.E6, N.G6, N.A6, N.C7], { step: 0.035, dur: 0.22, gain: 0.025 });
-    k.noise({ dur: 0.3, gain: 0.012, type: "highpass", f: 6000, attack: 0.08 });
+    // Lingo starts thinking: a quick Lydian run with the G♯ in it, over a breath of air.
+    [N.D6, N.E6, N.Fs6, N.Gs6, N.A6, N.Cs7].forEach((m, i) => k.tine({ f: hz(m), at: i * 0.035, dur: 0.2, gain: 0.022, bright: 0.7 }));
+    k.noise({ dur: 0.32, gain: 0.012, type: "highpass", f: 6000, attack: 0.08 });
   } },
   aiDone: { bus: "ui", dur: 1.1, wet: 0.4, gap: 400, play(k) {
-    [N.C6, N.G6, N.E6, N.C7].forEach((m, i) => k.bell({ f: hz(m), at: i * 0.07, dur: 0.75, gain: 0.04, index: 1.1 }));
-    k.tone({ f: hz(N.C4), at: 0.0, dur: 0.6, gain: 0.04, type: "sine" });
-    k.noise({ at: 0.18, dur: 0.4, gain: 0.01, type: "highpass", f: 7000, attack: 0.1 });
+    // Lingo has finished: the signature, opened up by the G♯, landing on a high D over a low one.
+    [N.D6, N.A6, N.Fs6, N.Gs6, N.D7].forEach((m, i) => k.tine({ f: hz(m), at: i * 0.075, dur: i === 4 ? 0.75 : 0.45, gain: 0.04 }));
+    k.bell({ f: hz(N.A7), at: 0.33, dur: 0.6, gain: 0.012, index: 0.6 });
+    k.tone({ f: hz(N.D4), dur: 0.7, gain: 0.035, attack: 0.02 });
+    k.noise({ at: 0.3, dur: 0.4, gain: 0.009, type: "highpass", f: 7000, attack: 0.1 });
   } },
-  launch: { bus: "ui", dur: 0.9, wet: 0.35, gap: 300, play(k) {
-    k.noise({ dur: 0.35, gain: 0.04, f: 400, sweep: 4000, q: 0.8, attack: 0.12 });
-    arp(k, [N.C5, N.E5, N.G5, N.C6, N.E6], { at: 0.12, step: 0.05, dur: 0.45, gain: 0.05, bell: false });
-    k.bell({ f: hz(N.G6), at: 0.38, dur: 0.5, gain: 0.04 });
+  launch: { bus: "ui", dur: 0.9, wet: 0.32, gap: 300, play(k) {
+    // A whole book riffled open for the class: page flutter, then the chord rising to the high third.
+    k.flutter({ dur: 0.3, gain: 0.04, f: 900, to: 5200, grains: 7 });
+    [N.D5, N.A5, N.D6, N.Fs6, N.A6].forEach((m, i) => k.tine({ f: hz(m), at: 0.14 + i * 0.05, dur: 0.42, gain: 0.045 }));
+    k.bell({ f: hz(N.Fs7), at: 0.4, dur: 0.48, gain: 0.025, index: 0.8 });
   } },
-  print: { bus: "ui", dur: 0.4, wet: 0.05, gap: 300, play(k) {
-    for (let i = 0; i < 4; i++) k.noise({ at: i * 0.07, dur: 0.05, gain: 0.03, f: 1800 + i * 200, q: 2 });
-    k.mallet({ f: hz(N.C6), at: 0.3, dur: 0.12, gain: 0.04 });
+  print: { bus: "ui", dur: 0.42, wet: 0.05, gap: 300, play(k) {
+    // Sheets fed through, one after another, and the root when the stack is done.
+    for (let i = 0; i < 4; i++) k.noise({ at: i * 0.07, dur: 0.05, gain: 0.028, type: "bandpass", f: 1600 + i * 250, sweep: 3200 + i * 250, q: 1.8 });
+    k.wood({ f: 1100, at: 0.29, dur: 0.025, gain: 0.05, q: 4 });
+    k.tine({ f: hz(N.D6), at: 0.3, dur: 0.11, gain: 0.035 });
   } },
 
   /* ── Games & lessons ───────────────────────────────────────── */
-  tap: { bus: "sfx", dur: 0.08, wet: 0.08, gap: 35, vary: 50, play(k) {
-    k.mallet({ f: hz(N.E6), dur: 0.06, gain: 0.06 });
+  tap: { bus: "sfx", dur: 0.1, wet: 0.08, gap: 35, vary: 50, play(k) {
+    // The interface press, a size up for the projector: wood and the fifth.
+    k.wood({ f: 1900, dur: 0.02, gain: 0.1, q: 5 });
+    k.tine({ f: hz(N.A6), at: 0.004, dur: 0.08, gain: 0.06 });
   } },
   hover: { bus: "sfx", dur: 0.06, wet: 0.1, gap: 70, vary: 80, play(k) {
-    k.bell({ f: hz(N.A6), dur: 0.05, gain: 0.015, index: 0.5 });
+    k.tine({ f: hz(N.Fs7), dur: 0.05, gain: 0.012, bright: 0 });
   } },
   flip: { bus: "sfx", dur: 0.14, wet: 0.08, gap: 50, vary: 60, play(k) {
-    k.noise({ dur: 0.06, gain: 0.07, f: 3400, sweep: 1800, q: 1 });
-    k.tone({ f: 500, slide: 760, dur: 0.06, type: "triangle", gain: 0.04, lp: 2400 });
+    // A flashcard turned over: one quick paper flick.
+    k.flutter({ dur: 0.08, gain: 0.18, f: 2200, to: 5200, grains: 3 });
+    k.wood({ f: 1300, at: 0.07, dur: 0.025, gain: 0.12, q: 4 });
   } },
   pop: { bus: "sfx", dur: 0.12, wet: 0.12, gap: 45, vary: 70, play(k) {
     k.tone({ f: 700, slide: 1300, dur: 0.06, type: "sine", gain: 0.1 });
