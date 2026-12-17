@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' app: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob: https://*.r2.dev; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' blob: data: ipc: http://ipc.localhost http://127.0.0.1:8780 https://*.r2.dev https://huggingface.co https://*.huggingface.co https://*.hf.co https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com http://127.0.0.1:9099 http://127.0.0.1:9000 ws://127.0.0.1:9000" />
   <title>Vocab Master</title>
   <link rel="icon" type="image/png" href="./assets/vocab-master-mark.png" />
@@ -13,38 +14,39 @@
     html.booting, html.booting body { overflow: hidden; }
     .splash {
       position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; overflow: hidden;
-      background: #f4f5fa; color: #171a2c;
-      font-family: "Manrope", "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+      background: #f5f2eb; color: #141726;
+      font-family: "Geologica", "Inter", "Segoe UI", system-ui, sans-serif;
       transition: opacity 520ms cubic-bezier(.2, .7, .2, 1), visibility 520ms;
     }
-    [data-theme="dark"] .splash { background: #0a0b12; color: #eef0f9; }
-    .splash-glow { position: absolute; border-radius: 50%; filter: blur(64px); pointer-events: none; animation: splash-drift 10s ease-in-out infinite alternate; }
-    .splash-glow.g1 { width: 62vmax; height: 62vmax; top: -24vmax; left: -18vmax; background: radial-gradient(circle, rgba(16, 163, 140, .30), transparent 66%); }
-    .splash-glow.g2 { width: 66vmax; height: 66vmax; bottom: -30vmax; right: -16vmax; background: radial-gradient(circle, rgba(106, 92, 255, .28), transparent 66%); animation-delay: -4s; }
-    .splash-glow.g3 { width: 30vmax; height: 30vmax; top: 18%; right: 14%; background: radial-gradient(circle, rgba(249, 115, 22, .14), transparent 66%); animation-delay: -7s; }
-    [data-theme="dark"] .splash-glow.g1 { background: radial-gradient(circle, rgba(16, 163, 140, .26), transparent 66%); }
-    [data-theme="dark"] .splash-glow.g2 { background: radial-gradient(circle, rgba(124, 108, 255, .30), transparent 66%); }
+    [data-theme="dark"] .splash { background: #0a0d13; color: #f2f4fa; }
+    .splash-glow { position: absolute; border-radius: 50%; filter: blur(68px); pointer-events: none; animation: splash-drift 10s ease-in-out infinite alternate; }
+    .splash-glow.g1 { width: 62vmax; height: 62vmax; top: -24vmax; left: -18vmax; background: radial-gradient(circle, rgba(13, 148, 136, .22), transparent 66%); }
+    .splash-glow.g2 { width: 66vmax; height: 66vmax; bottom: -30vmax; right: -16vmax; background: radial-gradient(circle, rgba(242, 107, 58, .16), transparent 66%); animation-delay: -4s; }
+    .splash-glow.g3 { width: 32vmax; height: 32vmax; top: 18%; right: 14%; background: radial-gradient(circle, rgba(91, 78, 245, .12), transparent 66%); animation-delay: -7s; }
+    [data-theme="dark"] .splash-glow.g1 { background: radial-gradient(circle, rgba(45, 212, 191, .20), transparent 66%); }
+    [data-theme="dark"] .splash-glow.g2 { background: radial-gradient(circle, rgba(242, 107, 58, .15), transparent 66%); }
     .splash-center { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; animation: splash-in 700ms cubic-bezier(.2, .8, .2, 1) both; }
     .splash-tile {
-      position: relative; display: grid; place-items: center; width: 116px; height: 116px; margin-bottom: 26px; border-radius: 34px;
-      background: rgba(255, 255, 255, .88); box-shadow: 0 22px 48px rgba(24, 32, 72, .14), 0 4px 12px rgba(24, 32, 72, .06), inset 0 0 0 1px rgba(255, 255, 255, .9);
+      position: relative; display: grid; place-items: center; width: 108px; height: 108px; margin-bottom: 26px; border-radius: 30px;
+      overflow: hidden;
+      box-shadow: 0 24px 54px rgba(11, 79, 74, .28), 0 4px 14px rgba(20, 23, 38, .12), 0 0 0 1px rgba(255, 255, 255, .28);
       animation: splash-float 3.8s ease-in-out infinite;
     }
-    [data-theme="dark"] .splash-tile { background: rgba(255, 255, 255, .06); box-shadow: 0 22px 56px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .09); }
-    .splash-tile img { width: 78px; height: 78px; }
-    .splash-ring { position: absolute; inset: -12px; border-radius: 44px; border: 2px solid rgba(16, 163, 140, .32); opacity: 0; animation: splash-ring 2.6s cubic-bezier(.2, .7, .2, 1) infinite; }
-    .splash-ring.r2 { animation-delay: 1.3s; border-color: rgba(106, 92, 255, .28); }
-    .splash-spark { position: absolute; top: 18px; left: 50%; width: 22px; height: 22px; margin-left: -9px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, .95) 0 14%, rgba(255, 170, 80, .55) 30%, transparent 68%); animation: splash-twinkle 2s ease-in-out infinite; }
-    .splash-name { margin: 0; font-weight: 800; font-size: 31px; line-height: 1.1; letter-spacing: -.025em; }
+    [data-theme="dark"] .splash-tile { box-shadow: 0 24px 60px rgba(0, 0, 0, .65), 0 0 0 1px rgba(255, 255, 255, .14); }
+    .splash-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .splash-ring { position: absolute; inset: -14px; border-radius: 40px; border: 2px solid rgba(13, 148, 136, .30); opacity: 0; animation: splash-ring 2.6s cubic-bezier(.2, .7, .2, 1) infinite; pointer-events: none; }
+    .splash-ring.r2 { animation-delay: 1.3s; border-color: rgba(242, 107, 58, .22); }
+    .splash-spark { display: none; }
+    .splash-name { margin: 0; font-family: "Literata", Georgia, serif; font-weight: 700; font-size: 34px; line-height: 1.08; letter-spacing: -.03em; }
     .splash-sub {
-      margin-top: 9px; font-family: "Inter", "Segoe UI", system-ui, sans-serif; font-weight: 800; font-size: 11px; letter-spacing: .26em; text-transform: uppercase;
-      background: linear-gradient(90deg, #10a38c, #6a5cff 55%, #c056f0); -webkit-background-clip: text; background-clip: text; color: transparent;
+      margin-top: 9px; font-family: "Geologica", "Inter", system-ui, sans-serif; font-weight: 700; font-size: 11px; letter-spacing: .24em; text-transform: uppercase;
+      background: linear-gradient(90deg, #0d9488, #0f766e 50%, #e85d2c); -webkit-background-clip: text; background-clip: text; color: transparent;
     }
-    .splash-track { position: relative; width: 190px; height: 4px; margin-top: 30px; border-radius: 99px; background: rgba(24, 32, 72, .08); overflow: hidden; }
+    .splash-track { position: relative; width: 196px; height: 4px; margin-top: 28px; border-radius: 99px; background: rgba(20, 23, 38, .08); overflow: hidden; }
     [data-theme="dark"] .splash-track { background: rgba(255, 255, 255, .09); }
-    .splash-bar { position: relative; height: 100%; width: 6%; border-radius: inherit; background: linear-gradient(90deg, #10a38c, #6a5cff 60%, #c056f0); transition: width 600ms cubic-bezier(.2, .8, .2, 1); overflow: hidden; }
+    .splash-bar { position: relative; height: 100%; width: 6%; border-radius: inherit; background: linear-gradient(90deg, #0d9488, #14b8a6 55%, #f26b3a); transition: width 600ms cubic-bezier(.2, .8, .2, 1); overflow: hidden; }
     .splash-bar::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .6), transparent); transform: translateX(-100%); animation: splash-shimmer 1.3s ease-in-out infinite; }
-    .splash-status { min-height: 18px; margin-top: 13px; font-family: "Inter", "Segoe UI", system-ui, sans-serif; font-size: 12.5px; font-weight: 500; color: #6b7088; }
+    .splash-status { min-height: 18px; margin-top: 13px; font-family: "Geologica", "Inter", system-ui, sans-serif; font-size: 12.5px; font-weight: 500; color: #6b7088; }
     [data-theme="dark"] .splash-status { color: #9ba1bb; }
     .splash.out { opacity: 0; visibility: hidden; pointer-events: none; }
     .splash.out .splash-center { transform: scale(1.035); transition: transform 520ms cubic-bezier(.2, .7, .2, 1); }
@@ -164,62 +166,74 @@
     <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
     <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
     <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></symbol>
+    <symbol id="i-command" viewBox="0 0 24 24"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
   </svg>
 
   <div class="app" id="app">
-    <!-- ══ Sidebar ══ -->
+    <!-- ══ Sidebar: Silky Seamless Liquid-Glass Navigation ══ -->
     <aside class="sidebar" id="sidebar">
+      <button type="button" class="sb-seam-toggle" id="sbPin" aria-pressed="true" data-ftip="Collapse sidebar (Ctrl+B)" data-ftip-pos="right" aria-label="Toggle sidebar width"><svg class="i i-sm"><use href="#i-chevron-left"/></svg></button>
+
       <div class="sb-brand">
         <div class="sb-logo"><img src="./assets/vocab-master-mark.png" alt="" width="36" height="36" /></div>
         <div class="sb-brand-text">
           <strong>Vocab Master</strong>
-          <span>Teacher Studio</span>
+          <span class="sb-studio-tag">Atelier Studio</span>
         </div>
-        <button type="button" class="icon-btn sm sb-pin" id="sbPin" aria-pressed="false" data-tip="Keep the sidebar open (Ctrl+B)" aria-label="Keep the sidebar open"><svg class="i i-sm"><use href="#i-panel"/></svg></button>
       </div>
 
-      <nav class="sb-nav" aria-label="Main">
-        <button type="button" class="sb-item sb-home" data-nav="home">
+      <button type="button" class="sb-cmd" id="sbCmdBtn" data-ftip="Quick jump (Ctrl+K)" data-ftip-pos="right" aria-label="Quick jump (Ctrl+K)">
+        <svg class="i i-sm"><use href="#i-search"/></svg>
+        <span>Search or jump…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+
+      <nav class="sb-nav" id="sbNav" aria-label="Main">
+        <span class="sb-indicator" id="sbIndicator" aria-hidden="true"></span>
+        <button type="button" class="sb-item sb-home" data-nav="home" data-ftip="Home" data-ftip-pos="right">
           <span class="sb-ico home"><svg class="i"><use href="#i-home"/></svg></span>
           <span class="sb-item-text"><span>Home</span><small>Start here</small></span>
         </button>
 
-        <div class="sb-label">Make</div>
-        <button type="button" class="sb-item" data-nav="assistant">
+        <div class="sb-label">Create</div>
+        <button type="button" class="sb-item" data-nav="assistant" data-ftip="Teacher assistant" data-ftip-pos="right">
           <span class="sb-ico assistant"><svg class="i"><use href="#i-wand"/></svg></span>
           <span class="sb-item-text"><span>Teacher assistant</span><small>Ask for any test or sheet</small></span>
+          <span class="sb-badge-ai">AI</span>
         </button>
         <div class="sb-group" id="sbWorksheets">
-        <button type="button" class="sb-item sb-group-head" data-nav="worksheets">
+        <button type="button" class="sb-item sb-group-head" data-nav="worksheets" data-ftip="Worksheets" data-ftip-pos="right">
           <span class="sb-ico worksheets"><svg class="i"><use href="#i-file"/></svg></span>
           <span class="sb-item-text"><span>Worksheets</span><small id="navSub-worksheets">Lingo Launcher + Dictation</small></span>
         </button>
         </div>
-        <button type="button" class="sb-item" data-nav="tests">
+        <button type="button" class="sb-item" data-nav="tests" data-ftip="Test Maker" data-ftip-pos="right">
           <span class="sb-ico tests"><svg class="i"><use href="#i-clipboard"/></svg></span>
           <span class="sb-item-text"><span>Test Maker</span><small>4 skills · answer key</small></span>
         </button>
-        <button type="button" class="sb-item" data-nav="dictation">
+        <button type="button" class="sb-item" data-nav="dictation" data-ftip="Read-aloud dictation" data-ftip-pos="right">
           <span class="sb-ico dictation"><svg class="i"><use href="#i-mic"/></svg></span>
           <span class="sb-item-text"><span>Read-aloud dictation</span><small>You read · they write</small></span>
         </button>
 
         <div class="sb-label">Classroom</div>
-        <button type="button" class="sb-item" data-nav="lessons">
+        <button type="button" class="sb-item" data-nav="lessons" data-ftip="Lessons" data-ftip-pos="right">
           <span class="sb-ico lessons"><svg class="i"><use href="#i-graduation"/></svg></span>
           <span class="sb-item-text"><span>Lessons</span><small>Curated, animated units</small></span>
         </button>
-        <button type="button" class="sb-item" data-action="open-arcade">
+        <button type="button" class="sb-item" data-action="open-arcade" data-ftip="Lingo Arcade" data-ftip-pos="right">
           <span class="sb-ico games"><svg class="i"><use href="#i-gamepad"/></svg></span>
           <span class="sb-item-text"><span>Lingo Arcade</span><small>5 smartboard games</small></span>
         </button>
-        <button type="button" class="sb-item" data-action="open-projector">
+        <button type="button" class="sb-item" data-action="open-projector" data-ftip="Projector mode" data-ftip-pos="right">
           <span class="sb-ico projector-ico"><svg class="i"><use href="#i-monitor"/></svg></span>
           <span class="sb-item-text"><span>Projector mode</span><small>Reveal answers live</small></span>
         </button>
 
-        <div class="sb-label">Library</div>
-        <button type="button" class="sb-item" data-nav="library">
+        <div class="sb-label">Vault</div>
+        <button type="button" class="sb-item" data-nav="library" data-ftip="Library" data-ftip-pos="right">
           <span class="sb-ico library-ico"><svg class="i"><use href="#i-library"/></svg></span>
           <span class="sb-item-text"><span>Library</span><small>Everything you made</small></span>
           <span class="sb-count hidden" id="libraryCount">0</span>
@@ -227,7 +241,7 @@
       </nav>
 
       <div class="sb-foot">
-        <button type="button" class="ai-card" id="aiStatusCard">
+        <button type="button" class="ai-card" id="aiStatusCard" data-ftip="AI &amp; model settings" data-ftip-pos="right">
           <span class="ai-dot" id="aiDot"></span>
           <span class="ai-text">
             <strong id="aiTitle">AI not connected</strong>
@@ -235,12 +249,14 @@
           </span>
           <svg class="i i-sm"><use href="#i-chevron-right"/></svg>
         </button>
-        <div class="sb-foot-row">
-          <button type="button" class="icon-btn" id="btnSettings" data-tip="Settings" aria-label="Settings"><svg class="i"><use href="#i-settings"/></svg></button>
-          <button type="button" class="icon-btn" id="btnHelp" data-tip="Guide &amp; shortcuts (?)" aria-label="Guide and shortcuts"><svg class="i"><use href="#i-help"/></svg></button>
-          <button type="button" class="icon-btn" id="btnTheme" data-tip="Toggle dark mode" aria-label="Toggle theme">
+        <div class="sb-foot-dock">
+          <button type="button" class="icon-btn sb-foot-btn" id="btnSettings" data-ftip="Settings" aria-label="Settings"><svg class="i"><use href="#i-settings"/></svg></button>
+          <button type="button" class="icon-btn sb-foot-btn" id="btnHelp" data-ftip="Guide &amp; shortcuts (?)" aria-label="Guide and shortcuts"><svg class="i"><use href="#i-help"/></svg></button>
+          <button type="button" class="icon-btn sb-foot-btn" id="btnTheme" data-ftip="Toggle theme" aria-label="Toggle theme">
             <svg class="i theme-sun"><use href="#i-sun"/></svg><svg class="i theme-moon"><use href="#i-moon"/></svg>
           </button>
+        </div>
+        <div class="sb-meta">
           <span class="sb-version" id="appVersion"></span>
         </div>
       </div>
@@ -255,6 +271,9 @@
           <p id="pageSub"></p>
         </div>
         <div class="tb-actions">
+          <button type="button" class="tb-cmd" id="btnCmdPalette" data-tip="Quick jump to any screen, unit or action (Ctrl+K)" data-tip-pos="bottom-end" aria-label="Quick jump (Ctrl+K)">
+            <svg class="i i-sm"><use href="#i-search"/></svg><span>Jump to…</span><kbd>Ctrl K</kbd>
+          </button>
           <button type="button" class="tb-ask" data-goto="assistant" data-tip="Tell Lingo what you need — a test, a dictation, worksheets" data-tip-pos="bottom-end">
             <svg class="i i-sm"><use href="#i-sparkles"/></svg><span>Ask Lingo</span>
           </button>
@@ -611,7 +630,7 @@
             </div>
 
             <aside class="inspector" id="inspector">
-              <div class="insp-card">
+              <div class="insp-card insp-export">
                 <div class="insp-title"><svg class="i i-sm"><use href="#i-package"/></svg>Export</div>
                 <button type="button" class="btn btn-primary btn-block btn-lg" id="btnExportPack"><svg class="i"><use href="#i-package"/></svg>Export full unit pack</button>
                 <p class="insp-note" id="packNote">Lingo Launcher, Dictation &amp; Answer Key as Word + PDF.</p>
@@ -623,69 +642,81 @@
                 </div>
               </div>
 
-              <div class="insp-card" id="pageSettings">
-                <div class="insp-title"><svg class="i i-sm"><use href="#i-file"/></svg>A4 · Print &amp; PDF <span class="insp-for" id="pageTotal" aria-live="polite"></span></div>
-                <label class="page-field" data-layout-row="copyMode">Written test<select class="select sm" id="copyMode">
-                  <option value="shared">Shared copy</option>
-                  <option value="individual">Write on sheet</option>
-                  <option value="plain">Plain copy</option>
-                </select></label>
-                <label class="switch" data-layout-row="separatePractice"><input type="checkbox" id="separatePractice" /><span class="track"></span><span class="sw-text">Practise from memory<small>Start practice on a fresh page after the word table</small></span></label>
-                <label class="page-field">Pages<select class="select sm" id="pageTarget"><option value="0">Auto</option></select></label>
-                <p class="insp-note" id="pageFeedback" role="status"></p>
-                <nav id="pageLinks" aria-label="Jump to page"></nav>
-                <details class="page-more">
-                  <summary><svg class="i i-xs"><use href="#i-chevron-right"/></svg>Margins &amp; page breaks</summary>
-                  <label class="page-field">Side margins<select class="select sm" id="pageInset"><option value="0">14 mm</option><option value="4">18 mm</option><option value="8">22 mm</option></select></label>
-                  <label class="switch" id="splitRow"><input type="checkbox" id="pageSplit" /><span class="track"></span><span class="sw-text">Allow breaks between questions<small>Picture cards move by whole rows</small></span></label>
-                  <div id="pageBreaks"></div>
-                  <button type="button" class="btn btn-secondary btn-sm btn-block" id="pageReset"><svg class="i i-sm"><use href="#i-undo"/></svg>Reset page settings</button>
-                </details>
+              <div class="insp-tabs" id="inspTabs" role="tablist" aria-label="Sheet inspector tools">
+                <button type="button" role="tab" class="insp-tab active" data-insp-tab="layout" aria-selected="true"><svg class="i i-xs"><use href="#i-sliders"/></svg><span>Layout</span></button>
+                <button type="button" role="tab" class="insp-tab" data-insp-tab="coverage" aria-selected="false"><svg class="i i-xs"><use href="#i-target"/></svg><span>Coverage</span><span class="insp-tab-dot hidden" id="covTabDot"></span></button>
+                <button type="button" role="tab" class="insp-tab" data-insp-tab="class" aria-selected="false"><svg class="i i-xs"><use href="#i-users"/></svg><span>In class</span></button>
               </div>
 
-              <div class="insp-card">
-                <div class="insp-title"><svg class="i i-sm"><use href="#i-target"/></svg>Word coverage</div>
-                <p class="insp-note" id="skillMix"></p>
-                <div id="coveragePanel"></div>
+              <div class="insp-pane active" data-insp-pane="layout">
+                <div class="insp-card" id="pageSettings">
+                  <div class="insp-title"><svg class="i i-sm"><use href="#i-file"/></svg>A4 · Print &amp; PDF <span class="insp-for" id="pageTotal" aria-live="polite"></span></div>
+                  <label class="page-field" data-layout-row="copyMode">Written test<select class="select sm" id="copyMode">
+                    <option value="shared">Shared copy</option>
+                    <option value="individual">Write on sheet</option>
+                    <option value="plain">Plain copy</option>
+                  </select></label>
+                  <label class="switch" data-layout-row="separatePractice"><input type="checkbox" id="separatePractice" /><span class="track"></span><span class="sw-text">Practise from memory<small>Start practice on a fresh page after the word table</small></span></label>
+                  <label class="page-field">Pages<select class="select sm" id="pageTarget"><option value="0">Auto</option></select></label>
+                  <p class="insp-note" id="pageFeedback" role="status"></p>
+                  <nav id="pageLinks" aria-label="Jump to page"></nav>
+                  <details class="page-more">
+                    <summary><svg class="i i-xs"><use href="#i-chevron-right"/></svg>Margins &amp; page breaks</summary>
+                    <label class="page-field">Side margins<select class="select sm" id="pageInset"><option value="0">14 mm</option><option value="4">18 mm</option><option value="8">22 mm</option></select></label>
+                    <label class="switch" id="splitRow"><input type="checkbox" id="pageSplit" /><span class="track"></span><span class="sw-text">Allow breaks between questions<small>Picture cards move by whole rows</small></span></label>
+                    <div id="pageBreaks"></div>
+                    <button type="button" class="btn btn-secondary btn-sm btn-block" id="pageReset"><svg class="i i-sm"><use href="#i-undo"/></svg>Reset page settings</button>
+                  </details>
+                </div>
+
+                <div class="insp-card">
+                  <div class="insp-title"><svg class="i i-sm"><use href="#i-sliders"/></svg>Layout <span class="insp-for" id="layoutFor">· Lingo Launcher</span></div>
+                  <label class="switch" data-layout-row="studentHeader"><input type="checkbox" data-layout="studentHeader" /><span class="track"></span><span class="sw-text">Student box<small>Name · Class · Date · Score</small></span></label>
+                  <label class="switch" data-layout-row="handwriting"><input type="checkbox" data-layout="handwriting" /><span class="track"></span><span class="sw-text">More writing space<small>Wider gaps and taller lines on A4 · Print &amp; PDF</small></span></label>
+                  <label class="switch" data-layout-row="scoreBoxes"><input type="checkbox" data-layout="scoreBoxes" /><span class="track"></span><span class="sw-text">Score per exercise<small>A “__ / 5” box by each exercise</small></span></label>
+                  <label class="switch" data-layout-row="greekHelp"><input type="checkbox" data-layout="greekHelp" /><span class="track"></span><span class="sw-text">Greek help line<small>Each task line also in Greek (A–C Senior)</small></span></label>
+                  <label class="switch" data-layout-row="footer"><input type="checkbox" data-layout="footer" /><span class="track"></span><span class="sw-text">Footer with page numbers<small>In PDF and Word files</small></span></label>
+                  <button type="button" class="btn btn-secondary btn-sm btn-block" id="btnHeader"><svg class="i i-sm"><use href="#i-sliders"/></svg>Header: school, title, unit, class…</button>
+                  <div class="insp-sub">Pictures</div>
+                  <select class="select sm" id="picStyle" aria-label="Picture style"></select>
+                  <p class="insp-note" id="picHint"></p>
+                  <label class="switch"><input type="checkbox" id="optAnswers" /><span class="track"></span><span class="sw-text">Show answers<small>On screen only — never printed</small></span></label>
+                  <p class="insp-note" id="schoolNote"></p>
+                  <div class="insp-sub">Spacing</div>
+                  <div class="segmented sm seg-block" id="densitySeg" data-segmented>
+                    <span class="seg-thumb"></span>
+                    <button type="button" data-value="compact">Compact</button>
+                    <button type="button" data-value="standard">Standard</button>
+                    <button type="button" data-value="comfortable">Roomy</button>
+                  </div>
+                  <div class="insp-sub">Text size</div>
+                  <div class="segmented sm seg-block" id="textSizeSeg" data-segmented>
+                    <span class="seg-thumb"></span>
+                    <button type="button" data-value="small" title="Smaller">A−</button>
+                    <button type="button" data-value="standard" title="Standard">A</button>
+                    <button type="button" data-value="large" title="Larger">A+</button>
+                    <button type="button" data-value="xlarge" title="Largest">A++</button>
+                  </div>
+                </div>
               </div>
 
-              <div class="insp-card">
-                <div class="insp-title"><svg class="i i-sm"><use href="#i-sliders"/></svg>Layout <span class="insp-for" id="layoutFor">· Lingo Launcher</span></div>
-                <label class="switch" data-layout-row="studentHeader"><input type="checkbox" data-layout="studentHeader" /><span class="track"></span><span class="sw-text">Student box<small>Name · Class · Date · Score</small></span></label>
-                <label class="switch" data-layout-row="handwriting"><input type="checkbox" data-layout="handwriting" /><span class="track"></span><span class="sw-text">More writing space<small>Wider gaps and taller lines on A4 · Print &amp; PDF</small></span></label>
-                <label class="switch" data-layout-row="scoreBoxes"><input type="checkbox" data-layout="scoreBoxes" /><span class="track"></span><span class="sw-text">Score per exercise<small>A “__ / 5” box by each exercise</small></span></label>
-                <label class="switch" data-layout-row="greekHelp"><input type="checkbox" data-layout="greekHelp" /><span class="track"></span><span class="sw-text">Greek help line<small>Each task line also in Greek (A–C Senior)</small></span></label>
-                <label class="switch" data-layout-row="footer"><input type="checkbox" data-layout="footer" /><span class="track"></span><span class="sw-text">Footer with page numbers<small>In PDF and Word files</small></span></label>
-                <button type="button" class="btn btn-secondary btn-sm btn-block" id="btnHeader"><svg class="i i-sm"><use href="#i-sliders"/></svg>Header: school, title, unit, class…</button>
-                <div class="insp-sub">Pictures</div>
-                <select class="select sm" id="picStyle" aria-label="Picture style"></select>
-                <p class="insp-note" id="picHint"></p>
-                <label class="switch"><input type="checkbox" id="optAnswers" /><span class="track"></span><span class="sw-text">Show answers<small>On screen only — never printed</small></span></label>
-                <p class="insp-note" id="schoolNote"></p>
-                <div class="insp-sub">Spacing</div>
-                <div class="segmented sm seg-block" id="densitySeg" data-segmented>
-                  <span class="seg-thumb"></span>
-                  <button type="button" data-value="compact">Compact</button>
-                  <button type="button" data-value="standard">Standard</button>
-                  <button type="button" data-value="comfortable">Roomy</button>
-                </div>
-                <div class="insp-sub">Text size</div>
-                <div class="segmented sm seg-block" id="textSizeSeg" data-segmented>
-                  <span class="seg-thumb"></span>
-                  <button type="button" data-value="small" title="Smaller">A−</button>
-                  <button type="button" data-value="standard" title="Standard">A</button>
-                  <button type="button" data-value="large" title="Larger">A+</button>
-                  <button type="button" data-value="xlarge" title="Largest">A++</button>
+              <div class="insp-pane hidden" data-insp-pane="coverage">
+                <div class="insp-card">
+                  <div class="insp-title"><svg class="i i-sm"><use href="#i-target"/></svg>Word coverage</div>
+                  <p class="insp-note" id="skillMix"></p>
+                  <div id="coveragePanel"></div>
                 </div>
               </div>
 
-              <div class="insp-card">
-                <div class="insp-title"><svg class="i i-sm"><use href="#i-users"/></svg>In class</div>
-                <div class="class-actions">
-                  <button type="button" class="btn btn-secondary btn-block" data-action="open-projector"><svg class="i i-sm"><use href="#i-monitor"/></svg>Projector mode</button>
-                  <button type="button" class="btn btn-accent btn-block" data-action="ws-games"><svg class="i i-sm"><use href="#i-gamepad"/></svg>Play games</button>
+              <div class="insp-pane hidden" data-insp-pane="class">
+                <div class="insp-card">
+                  <div class="insp-title"><svg class="i i-sm"><use href="#i-users"/></svg>In class</div>
+                  <div class="class-actions">
+                    <button type="button" class="btn btn-secondary btn-block" data-action="open-projector"><svg class="i i-sm"><use href="#i-monitor"/></svg>Projector mode</button>
+                    <button type="button" class="btn btn-accent btn-block" data-action="ws-games"><svg class="i i-sm"><use href="#i-gamepad"/></svg>Play games</button>
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-sm btn-block" id="btnDuplicate"><svg class="i i-sm"><use href="#i-copy"/></svg>Duplicate for another class</button>
                 </div>
-                <button type="button" class="btn btn-ghost btn-sm btn-block" id="btnDuplicate"><svg class="i i-sm"><use href="#i-copy"/></svg>Duplicate for another class</button>
               </div>
             </aside>
           </div>

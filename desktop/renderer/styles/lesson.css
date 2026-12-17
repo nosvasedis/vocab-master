@@ -7,17 +7,17 @@
 .lsn-hero {
   position: relative; overflow: hidden; isolation: isolate;
   display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 32%, 420px); gap: 20px; align-items: stretch;
-  padding: 28px 0 28px 32px; border-radius: var(--radius-xl); color: #fff; margin-bottom: 18px; min-height: 236px;
+  padding: 28px 0 28px 32px; border-radius: var(--radius-xl); corner-shape: squircle; color: #fff; margin-bottom: 18px; min-height: 236px;
   background:
-    radial-gradient(circle at 88% 8%, rgba(255, 214, 102, 0.55), transparent 32%),
-    radial-gradient(circle at 70% 120%, rgba(255, 255, 255, 0.18), transparent 45%),
-    linear-gradient(135deg, #4b2fd8 0%, #7b4cf0 50%, #b44fe6 100%);
-  box-shadow: var(--shadow-brand);
+    radial-gradient(circle at 88% 8%, rgba(255, 214, 102, 0.45), transparent 34%),
+    radial-gradient(circle at 70% 120%, rgba(255, 255, 255, 0.14), transparent 45%),
+    linear-gradient(132deg, #1b3b4b 0%, #3d357c 54%, #6a3b8c 100%);
+  box-shadow: var(--shadow-lg);
 }
 .lsn-hero-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .lsn-kicker { display: inline-flex; align-items: center; gap: 7px; font: 700 12px var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; padding: 4px 12px 4px 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.16); }
 .lsn-kicker-owl { width: 22px; height: 22px; }
-.lsn-hero h2 { font: 700 32px/1.12 var(--font-play); margin: 12px 0 8px; text-wrap: balance; }
+.lsn-hero h2 { font: 700 34px/1.12 var(--font-editorial); margin: 12px 0 8px; text-wrap: balance; }
 .lsn-hero p { max-width: 58ch; opacity: 0.92; line-height: 1.55; font-size: 14.5px; margin: 0; }
 .lsn-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 16px 0 18px; padding: 0; font: 600 13.5px var(--font-ui); }
 .lsn-steps li { display: flex; align-items: center; gap: 8px; }
@@ -40,17 +40,19 @@
 .lsn-tab.on { background: var(--book); border-color: var(--book); box-shadow: 0 6px 18px color-mix(in srgb, var(--book) 40%, transparent); }
 .lsn-tab.on b, .lsn-tab.on small { color: #fff; }
 .lsn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
-.lsn-unit { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl); padding: 16px; box-shadow: var(--shadow-sm); animation: rise-in var(--dur-slow) var(--ease-out) both; border-top: 4px solid var(--book); }
+.lsn-unit { position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl); corner-shape: squircle; padding: 16px; box-shadow: var(--shadow-sm); animation: rise-in var(--dur-slow) var(--ease-out) both; border-top: 4px solid var(--book); transition: transform 200ms var(--spring), box-shadow 200ms ease, border-color 180ms ease; }
+.lsn-unit:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
 .lsn-unit header { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
 .lsn-hero-emoji { width: 52px; height: 52px; display: grid; place-items: center; font-size: 30px; border-radius: 16px; background: color-mix(in srgb, var(--book) 14%, transparent); flex: none; }
 .lsn-unit small { color: var(--text-3); font-weight: 600; font-size: 12px; }
 .lsn-unit h3 { font: 700 17px var(--font-display); line-height: 1.25; }
 .lsn-list { display: flex; flex-direction: column; gap: 6px; }
-.lsn-row { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 10px; border-radius: var(--radius); background: var(--surface-2); }
+.lsn-row { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 10px; border-radius: var(--radius); background: var(--surface-2); transition: background 140ms ease; }
+.lsn-row:hover { background: var(--surface-3); }
 .lsn-row.empty { opacity: 0.55; }
 .lsn-ico { font-size: 18px; flex: none; }
 .lsn-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.lsn-name b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lsn-name b { font-size: 13.5px; line-height: 1.3; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .lsn-name small { font-size: 11.5px; color: var(--text-3); font-weight: 500; }
 .lsn-badge { font-style: normal; padding: 1px 7px; border-radius: 99px; background: var(--warning-soft); color: var(--warning-ink); font-weight: 700; text-transform: capitalize; }
 .lsn-badge.reviewed { background: var(--info-soft); color: var(--info-ink); }

@@ -124,7 +124,7 @@ export function renderLibrary() {
   const grid = $("libraryGrid");
   if (!all.length) {
     grid.innerHTML = `<div class="empty" style="grid-column:1/-1">
-      <div class="empty-art">${icon("library")}</div>
+      <div class="lib-empty-art"><img src="./assets/studio/empty-library.png" alt="" loading="lazy" /></div>
       <h3>Your library is empty</h3>
       <p>Every worksheet unit, test and read-aloud dictation you make is saved here automatically.</p>
       <button type="button" class="btn btn-primary" data-lib-new>${icon("plus", "i-sm")}Create your first unit</button>

@@ -196,6 +196,31 @@ export function initPreview() {
   $("btnDuplicate").addEventListener("click", duplicateUnit);
   if (!desktop()) $("packNote").textContent = "Downloads every sheet of this unit as Word documents.";
 
+  const inspTabs = $("inspTabs");
+  if (inspTabs) {
+    inspTabs.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-insp-tab]");
+      if (!btn) return;
+      const target = btn.dataset.inspTab;
+      inspTabs.querySelectorAll("[data-insp-tab]").forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", String(on));
+      });
+      document.querySelectorAll("[data-insp-pane]").forEach((p) => {
+        const on = p.dataset.inspPane === target;
+        p.classList.toggle("active", on);
+        p.classList.toggle("hidden", !on);
+      });
+      if (target === "layout") {
+        requestAnimationFrame(() => {
+          densitySeg?.refresh();
+          textSizeSeg?.refresh();
+        });
+      }
+    });
+  }
+
   on("data", () => { if (state.view === "preview") renderPreview(); });
 }
 
