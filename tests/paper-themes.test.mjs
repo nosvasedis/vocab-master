@@ -121,3 +121,23 @@ test("Test Maker papers take the design from their layout, and stay classic with
   assert.match(renderTeacherPack(doc), /pt-inksaver/);
   assert.equal(text(renderStudentPaper(doc)), text(plain));
 });
+
+test("Clear Read is the plain sheet; sheets saved with the first Clear Read keep that name", () => {
+  assert.equal(PAPER_THEMES.find((t) => t.id === DEFAULT_PAPER_THEME).name, "Clear Read");
+  assert.equal(PAPER_THEMES.filter((t) => t.name === "Clear Read").length, 1);
+  assert.equal(paperThemeKey("clear"), "classic");
+  assert.equal(paperThemeClass("clear"), "");
+  for (const render of RENDER) assert.equal(render(unit({ paperTheme: "clear" })), render(unit()), "an old Clear Read unit prints the plain sheet");
+  assert.doesNotMatch(PAPER_THEMES_CSS, /\.pt-clear\b/);
+});
+
+test("Learning Path: a trail of stops with a self-check on the children's sheets, none on the answer key", () => {
+  const path = PAPER_THEMES.find((t) => t.id === "path");
+  assert.ok(path && path.print === "color" && themesForClass("A_SENIOR").includes("path"));
+  const css = block("path");
+  assert.match(css, /\.ex-head::after \{ content: "How did I do\?"/);
+  assert.match(css, /\.pt-path:not\(\.answer-key-sheet\)[^{]*\.ex-head::after/, "the faces stay off the answer key");
+  assert.match(css, /\.v-top::after/, "a box to tick beside each word to learn");
+  assert.match(css, /data:image\/svg\+xml,/, "the faces are drawn, not typed glyphs a PDF font may lack");
+  assert.match(renderAnswerKey(unit({ paperTheme: "path" })), /class="worksheet answer-key-sheet [^"]*pt-path/);
+});

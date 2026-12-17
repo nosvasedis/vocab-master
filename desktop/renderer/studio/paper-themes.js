@@ -12,8 +12,8 @@
 
 export const PAPER_THEMES = [
   {
-    id: "classic", name: "Classic", print: "bw", layout: "Outlined boxes",
-    blurb: "The app's familiar sheet: clear outlines, numbered circles, no grey fills.",
+    id: "classic", name: "Clear Read", print: "bw", layout: "Outlined boxes",
+    blurb: "The app's own clean sheet: clear outlines, numbered circles, calm spacing, no grey fills.",
     goodFor: "Every class, any printer", classes: [],
   },
   {
@@ -30,11 +30,6 @@ export const PAPER_THEMES = [
     id: "editorial", name: "Editorial", print: "bw", layout: "Exam booklet",
     blurb: "A quiet serif page with ruled bands and numbered lines, like a printed exam booklet.",
     goodFor: "D–E Senior · exam practice", classes: ["D_SENIOR", "E_SENIOR"],
-  },
-  {
-    id: "clear", name: "Clear Read", print: "bw", layout: "Guided reading",
-    blurb: "Calmer, more spaced text: no italics or capitals, bigger numbers and letter boxes, a guide line beside each exercise.",
-    goodFor: "Young readers · dyslexia-friendly", classes: ["A_SENIOR"],
   },
   {
     id: "inksaver", name: "Ink Saver", print: "bw", layout: "Hairlines",
@@ -61,13 +56,22 @@ export const PAPER_THEMES = [
     blurb: "The look of Vocab Master 5: indigo to sky, a serif title, soft rounded labels.",
     goodFor: "Any class · colour printer", classes: ["C_SENIOR"],
   },
+  {
+    id: "path", name: "Learning Path", print: "color", layout: "Trail & self-check",
+    blurb: "A path through the sheet: each exercise is a stop on a dotted trail, ends with “How did I do?” and three faces to circle, and every word to learn has a box to tick.",
+    goodFor: "A–C Senior · self-assessment, colour printer", classes: ["A_SENIOR", "B_SENIOR", "C_SENIOR"],
+  },
 ];
 
 export const DEFAULT_PAPER_THEME = "classic";
 const BY_ID = new Map(PAPER_THEMES.map((t) => [t.id, t]));
 
-/** A known theme id (anything else → classic, so an unknown or older value never breaks a sheet). */
-export const paperThemeKey = (id) => (BY_ID.has(id) ? id : DEFAULT_PAPER_THEME);
+/* Ids that were renamed or retired. "clear" was the first Clear Read (a dyslexia-styled variant of the plain sheet);
+ * the plain sheet now carries that name, so a unit saved with "clear" keeps the name it showed and prints the plain
+ * Clear Read sheet. */
+const RETIRED = { clear: "classic" };
+/** A known theme id (a retired one → its successor, anything else → classic, so an older value never breaks a sheet). */
+export const paperThemeKey = (id) => (BY_ID.has(id) ? id : RETIRED[id] || DEFAULT_PAPER_THEME);
 export const paperTheme = (id) => BY_ID.get(paperThemeKey(id));
 /** The class for a sheet's root (` pt-bright`); classic adds none, so its sheets are byte-for-byte as before. */
 export const paperThemeClass = (id) => (paperThemeKey(id) === DEFAULT_PAPER_THEME ? "" : ` pt-${paperThemeKey(id)}`);
@@ -82,6 +86,7 @@ export const PAPER_THEME_FONTS = {
   comic: ["Fredoka"],
   comicpop: ["Fredoka"],
   magazine: ["Literata"],
+  path: ["Fredoka"],
 };
 
 const DISPLAY = '"Manrope", "Inter", "Segoe UI", Arial, sans-serif';
@@ -92,47 +97,87 @@ const ROUND = '"Fredoka", "Manrope", "Inter", "Segoe UI", Arial, sans-serif';
 // Windows' own handwriting face (embedded into the PDF when it is made); others fall back to a rounded hand.
 const HAND = '"Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Sans MS", "Fredoka", cursive';
 
-/* ── Clear Read (black & white) ───────────────────────────────────────────────────────────────────────────────────
- * After the usual dyslexia-friendly guidance: no italics, no all-capitals, a little more space between letters and
- * words and lines, bold (not underline) for emphasis, larger numbers and boxes, heavier writing lines, a ruler-like
- * guide line down each exercise so the eye keeps its place. */
-const CLEAR = `
-.worksheet.pt-clear { letter-spacing: 0.012em; word-spacing: 0.08em; --ink-2: #2b2b2b; --ink-3: #4a4a4a; --rule: #8c8c8c; }
-.worksheet.pt-clear :is(.ws-section, .ws-kind, .ws-school, .ws-field b, .key-head .ex-heading, .st-notes b, .st-skill, .st-scheme thead th) { text-transform: none; letter-spacing: 0.01em; }
-.worksheet.pt-clear .ws-section { font-size: 10.6pt; font-weight: 800; }
-.worksheet.pt-clear .ws-section::after { border-top-width: 1.2pt; }
-.worksheet.pt-clear .ws-kind { font-size: 9.4pt; }
-.worksheet.pt-clear .ws-school { font-size: 8.6pt; }
-.worksheet.pt-clear .ws-field b { font-size: 8.6pt; }
-.worksheet.pt-clear :is(.v-pos, .v-coll, .ex-help-el, .st-note, .st-sample p, .st-speak-words i, .ans-tests-tag) { font-style: normal; }
-.worksheet.pt-clear .ex-help-el { color: var(--ink-2); font-size: 9.4pt; }
-.worksheet.pt-clear .ws-band { border-width: 1.4pt; }
-.worksheet.pt-clear .ws-title { letter-spacing: 0; }
-.worksheet.pt-clear .ex-instruction { font-size: 12pt; line-height: 1.4; }
-.worksheet.pt-clear .ex-num { border-width: 1.4pt; font-size: 10pt; }
-.worksheet.pt-clear .ex-block:not(.key-block) > :not(.ex-head):not(.ws-section) { border-left: 1.2pt solid var(--ink); padding-left: 3mm; margin-left: 2.4mm; }
-.worksheet.pt-clear .ex-block:not(.key-block) > .ex-item { margin-bottom: 0; padding-bottom: 1.6mm; }
-.worksheet.pt-clear .ex-block:not(.key-block) > :is(.word-bank, .word-list, .match-defs, .pic-grid, .stem-header, .st-sort, .st-passage, .st-audio, .st-task) { margin-left: 2.4mm; }
-.worksheet.pt-clear .ex-block:not(.key-block) > :is(.word-bank, .word-list, .match-defs, .st-passage) { border-left-width: 1.2pt; }
-.worksheet.pt-clear .item-num { width: 6.4mm; height: 6.4mm; margin-top: 0.4mm; border-width: 1.1pt; font-size: 9.4pt; }
-.worksheet.pt-clear .key-block .item-num { width: 5mm; height: 5mm; font-size: 7.6pt; }
-.worksheet.pt-clear .st-line { border-bottom-width: 1.3pt; border-bottom-color: var(--ink); }
-.worksheet.pt-clear .pic-line { border-bottom-width: 1.3pt; }
-.worksheet.pt-clear .st-cell { width: 6mm; height: 7.2mm; border-width: 0.9pt; border-color: var(--ink-2); font-size: 12pt; }
-.worksheet.pt-clear .st-cell.given { background: #fff; font-weight: 800; color: var(--ink); text-decoration: underline 1.4pt; text-underline-offset: 1.2mm; }
-.worksheet.pt-clear .st-cells { gap: 3mm; vertical-align: -2.2mm; }
-.worksheet.pt-clear .st-sort th { background: #fff; border-bottom-width: 1.6pt; }
-.worksheet.pt-clear .word-bank span, .worksheet.pt-clear .word-list span { font-size: 10.8pt; padding: 0.8mm 2.8mm; border-color: var(--ink-3); }
-.worksheet.pt-clear .v-word { font-size: 12.6pt; letter-spacing: 0.01em; }
-.worksheet.pt-clear .v-num { min-width: 5.4mm; height: 5.4mm; font-size: 8.4pt; }
-.worksheet.pt-clear .st-opt b { width: 5.6mm; height: 5.6mm; font-size: 8.6pt; }
-.worksheet.pt-clear .st-hint { border-style: solid; color: var(--ink); }
-.worksheet.pt-clear.density-standard .ex-item { line-height: 1.85; }
-.worksheet.pt-clear.density-compact .ex-item { line-height: 1.6; }
-.worksheet.pt-clear.density-comfortable .ex-item { line-height: 2.15; }
-.worksheet.pt-clear .key-block .ex-item { line-height: 1.5; }
-.worksheet.pt-clear.density-standard .ex-block { margin-bottom: 5.4mm; }
-.worksheet.pt-clear .st-passage { line-height: 1.75; }
+/* ── Learning Path (colour) ───────────────────────────────────────────────────────────────────────────────────────
+ * The sheet is a path the child walks: a dotted trail runs down the page, each exercise is a stop on it (a sun-yellow
+ * marker, the exercise on a green signpost), and every stop ends with "How did I do?" and three faces to circle: a
+ * moment of self-assessment after each task, the way primary teachers use traffic lights. The words to learn each get
+ * a small box to tick once the child knows them, the word box is a labelled "Word box", the Greek help reads upright.
+ * All of it is CSS over the same paper (the faces are a drawn background, the labels pseudo-text), so pages, answers
+ * and Word files stay as they are. Deep green and amber accents (white text 4.5:1 or more); yellow only behind ink. */
+const P = ".worksheet.pt-path";
+const svg = (body, w, h) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'>${body}</svg>`)}")`;
+const face = (x, colour, mouth) => `<circle cx='${x}' cy='10' r='8.6' fill='white' stroke='${colour}' stroke-width='1.6'/><circle cx='${x - 3}' cy='8' r='1.1' fill='${colour}'/><circle cx='${x + 3}' cy='8' r='1.1' fill='${colour}'/><path d='${mouth}' fill='none' stroke='${colour}' stroke-width='1.5' stroke-linecap='round'/>`;
+const FACES = svg(face(10, "#2b8a3e", "M5.6 11.6q4.4 4.4 8.8 0") + face(33, "#b26a00", "M28.6 13.4h8.8") + face(56, "#c2255c", "M51.6 14.8q4.4-4 8.8 0"), 66, 20);
+const FLAG = svg("<path d='M4 2v16' stroke='#1f5135' stroke-width='1.8' stroke-linecap='round'/><path d='M5 3h9l-2.4 3.4L14 10H5z' fill='#1f5135'/>", 18, 20);
+const PATH = `
+${P} { --acc: #1f7a4a; --acc-ink: #1f5135; --acc-2: #a85300; --acc-soft: #eaf5ee; --sun: #ffd43b; --sun-soft: #fff6d6; --ink: #1b2320; --ink-2: #39443f; --ink-3: #5b6762; --rule: #cfdcd4; }
+${P} :is(.ws-title, .ex-num, .ws-section, .v-word, .ex-instruction, .key-head .ex-heading, .st-passage h4, .st-speak-head b) { font-family: ${ROUND}; }
+${P} .ws-band { border: 1.2pt solid var(--acc); border-radius: 6mm; background: linear-gradient(100deg, var(--acc-soft), #fff 70%); }
+${P} .ws-band-title { border-left: 0; padding: 3.4mm 5mm 3.4mm 16mm; position: relative; }
+${P} .ws-band-title::before { content: ""; position: absolute; left: 4mm; top: 50%; width: 8.4mm; height: 8.4mm; margin-top: -4.2mm; border-radius: 50%; background: ${FLAG} center / 5mm 5.6mm no-repeat, var(--sun); box-shadow: 0 0 0 0.8mm #fff, 0 0 0 1.1mm var(--acc); }
+${P} .ws-title { font-weight: 600; font-size: 25pt; letter-spacing: 0; color: var(--acc-ink); }
+${P} .ws-kind { align-self: flex-start; margin-top: 1.6mm; padding: 0.6mm 2.6mm; border-radius: 99px; background: var(--sun); color: var(--ink); letter-spacing: 0.08em; }
+${P} .ws-school { color: var(--acc-ink); }
+${P} .ws-band-meta { border-left: 1pt dashed var(--acc); background: #fff; }
+${P} .ws-student { border: 1pt solid var(--acc); border-radius: 4mm; background: #fff; }
+${P} .ws-field b { color: var(--acc-ink); }
+${P} .ws-field i { border-bottom: 1pt solid var(--ink); }
+${P} .ws-reuse { border-color: var(--acc); border-radius: 99px; background: var(--acc-soft); color: var(--acc-ink); }
+${P} .ws-section { font-size: 10.4pt; font-weight: 600; letter-spacing: 0.04em; text-transform: none; color: var(--acc-ink); }
+${P} .ws-section span { padding: 1mm 3.4mm; border-radius: 99px; background: var(--acc-soft); border: 0.8pt solid var(--acc); }
+${P} .ws-section::after { border-top: 1.6pt dotted var(--acc); }
+/* The trail: a dotted line down the left, a stop on it for each exercise. */
+${P} .ex-block:not(.key-block) { position: relative; padding-left: 10.4mm; margin-bottom: 5.6mm; }
+${P} .ex-block:not(.key-block)::before { content: ""; position: absolute; left: 3.6mm; top: 2mm; bottom: -5.6mm; width: 1.2mm; background: radial-gradient(circle, var(--acc) 0.42mm, transparent 0.48mm) center top / 1.2mm 2.4mm repeat-y; }
+${P} .ex-block:not(.key-block):last-child::before { bottom: 0; }
+${P} .ex-block:not(.key-block) > .ws-section { margin-left: -10.4mm; position: relative; background: #fff; }
+${P} .ex-block:not(.key-block) > .ex-head { position: relative; }
+${P} .ex-block:not(.key-block) > .ex-head::before { content: ""; position: absolute; left: -10.4mm; top: 50%; width: 8.4mm; height: 8.4mm; margin-top: -4.2mm; border-radius: 50%; background: radial-gradient(circle, var(--acc) 1.3mm, var(--sun) 1.4mm); box-shadow: 0 0 0 0.7mm #fff, 0 0 0 1mm var(--acc); }
+${P} .ex-num { border: 0; border-radius: 99px; background: var(--acc); color: #fff; font-weight: 600; font-size: 10.2pt; min-width: 24mm; letter-spacing: 0.02em; }
+${P} .ex-instruction { font-weight: 500; font-size: 12pt; line-height: 1.3; color: var(--ink); }
+${P} .ex-help-el { font-style: normal; color: var(--ink-2); font-size: 9.2pt; }
+${P} .ex-score { border-color: var(--acc); border-radius: 99px; color: var(--acc-ink); }
+/* "How did I do?" after each stop: three faces to circle. */
+${P}:not(.answer-key-sheet) .ex-block:not(.key-block) > .ex-head::after { content: "How did I do?"; flex: none; align-self: flex-start; display: block; width: 21mm; padding-bottom: 6.6mm; background: ${FACES} center bottom / 21mm 6.4mm no-repeat; font: 700 7pt/1.2 ${DISPLAY}; color: var(--ink-3); text-align: center; }
+${P} .item-num { border: 1pt solid var(--acc); background: var(--acc-soft); color: var(--acc-ink); font-weight: 800; }
+${P} .key-block .item-num { background: #fff; }
+${P} .st-line { border-bottom-color: var(--ink); }
+/* Word box and word list: a labelled box, like the one on the classroom wall. */
+${P} :is(.word-bank, .word-list) { position: relative; margin-top: 3mm; padding-top: 3mm; border: 1pt solid var(--acc-2); border-radius: 3.4mm; background: var(--sun-soft); }
+${P} :is(.word-bank, .word-list)::before { content: "Word box"; position: absolute; left: 3mm; top: -2.4mm; padding: 0.4mm 2.2mm; border-radius: 99px; background: var(--acc-2); color: #fff; font: 700 7.2pt/1.3 ${DISPLAY}; letter-spacing: 0.06em; }
+${P} .word-list::before { content: "Words"; }
+${P} :is(.word-bank, .word-list) span { background: #fff; border-color: #e3b866; border-radius: 99px; }
+${P} .match-defs { border: 1pt solid var(--acc-2); border-radius: 3.4mm; background: var(--sun-soft); }
+${P} .match-def-line b { border: 0; background: var(--acc-2); color: #fff; border-radius: 50%; }
+/* Words to learn: a box to tick when I know the word. */
+${P} .vocab-table { border: 1.2pt solid var(--acc); border-radius: 4mm; }
+${P} .vocab-table td { border-bottom-color: var(--rule); }
+${P} .vocab-table td + td { border-left: 1pt dashed var(--rule); }
+${P} .vocab-table tr:nth-child(even) td { background: #f6fbf8; }
+${P} .v-num { border: 0; background: var(--acc); color: #fff; }
+${P} .v-word { font-weight: 600; font-size: 12.6pt; color: var(--acc-ink); }
+${P} .v-pos { font-style: normal; }
+${P} .v-coll { font-style: normal; }
+${P} .vocab-cell:not(.vocab-empty) .v-top::after { content: ""; flex: none; align-self: center; width: 4.2mm; height: 4.2mm; margin-left: auto; border: 1pt solid var(--acc); border-radius: 1.2mm; background: #fff; }
+${P} .vocab-cell .v-top:has(.v-emoji)::after { margin-left: 1.6mm; }
+${P} .ex-item.pic-card { border: 1pt solid var(--acc); border-radius: 4mm; }
+${P} .pic-card .item-num { background: var(--acc); color: #fff; border: 0; }
+${P} .st-cell { border-color: var(--acc); }
+${P} .st-cell.given { background: var(--sun-soft); color: var(--ink); font-weight: 800; }
+${P} .st-opt b { border-color: var(--acc); color: var(--acc-ink); }
+${P} :is(.st-opt.picked b, .st-order-box.picked, .match-def-line.picked b, .st-ex-ans.picked) { background: var(--acc); color: #fff; border-color: var(--acc); }
+${P} :is(.st-box, .st-tf-box, .st-order-box) { border-color: var(--acc); }
+${P} .st-hint { border-color: var(--acc-2); color: var(--acc-2); }
+${P} .st-sort th { background: var(--acc-soft); border-color: var(--acc); color: var(--acc-ink); }
+${P} .st-sort td { border-left-color: var(--acc); border-right-color: var(--acc); }
+${P} .st-sort tr:last-child td { border-bottom-color: var(--acc); }
+${P} .st-passage { border: 1pt solid var(--acc); border-radius: 4mm; background: #f6fbf8; }
+${P} .st-audio { border-color: var(--acc); color: var(--acc-ink); border-radius: 99px; }
+${P} .st-speak-n { background: var(--acc); border-color: var(--acc); }
+${P} :is(.st-speak-card, .st-speak-lead, .st-story-pic, .st-mind-pic) { border-color: var(--acc); border-radius: 4mm; }
+${P} .key-block { border: 0; border-left: 1.6mm solid var(--acc); border-radius: 2.4mm; background: #f6fbf8; }
+${P} .key-head .ex-num { background: var(--acc); }
+${P} .key-head .ex-heading { color: var(--acc-ink); }
 `;
 
 /* ── Ink Saver (black & white) ────────────────────────────────────────────────────────────────────────────────────
@@ -544,7 +589,7 @@ const STUDIO = `
 /** Every design's rules; appended to WORKSHEET_PRINT_CSS (after the density rules it may refine). */
 export const PAPER_THEMES_CSS = `
 /* Paper designs (studio/paper-themes.js) */
-${CLEAR}${INKSAVER}${EDITORIAL}${NOTEBOOK}${COMIC}${COMICPOP}${BRIGHT}${MAGAZINE}${STUDIO}`;
+${INKSAVER}${EDITORIAL}${NOTEBOOK}${COMIC}${COMICPOP}${BRIGHT}${MAGAZINE}${STUDIO}${PATH}`;
 
 /** Theme ids, for checks. */
 export const PAPER_THEME_IDS = PAPER_THEMES.map((t) => t.id);

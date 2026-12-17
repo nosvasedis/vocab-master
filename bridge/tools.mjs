@@ -497,7 +497,7 @@ export const TOOLS = [
         format: str('"pdf" (default), "docx" or "html".', { enum: ["pdf", "docx", "html"] }),
         sheets: { type: "array", items: { type: "string", enum: ["lingo", "dictation", "answer"] }, description: "Default: every sheet the worksheet has, plus the answer key." },
         folder: str("Optional folder for the files (default: Documents/Vocab Master Agent)."),
-        design: str(`Optional paper design for pdf/html (default: the worksheet's own, else classic). ${PAPER_THEMES.map((t) => `"${t.id}": ${t.name}, ${t.print === "bw" ? "black & white" : "colour"} printer, ${t.goodFor}`).join("; ")}. Word files keep the classic look.`, { enum: PAPER_THEMES.map((t) => t.id) }),
+        design: str(`Optional paper design for pdf/html (default: the worksheet's own, else classic = Clear Read). ${PAPER_THEMES.map((t) => `"${t.id}": ${t.name}, ${t.print === "bw" ? "black & white" : "colour"} printer, ${t.goodFor}`).join("; ")}. Word files keep the plain Clear Read look.`, { enum: PAPER_THEMES.map((t) => t.id) }),
       },
     },
     run: async ({ worksheetId, format = "pdf", sheets, folder, design }) => {
