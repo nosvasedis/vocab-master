@@ -22,6 +22,15 @@ const PJ_CSS = `
 .worksheet { display: flow-root; max-width: none; width: 210mm; margin: 0 auto; zoom: var(--pj-zoom, 1); }
 .pj-focus > .pj-slide-on:last-child, .pj-focus .pj-slide-on { margin-bottom: 0; }
 .pj-focus .st-strip { font-size: 1.5em; }
+.pj-focus .key-grid { grid-template-columns: 1fr; }
+.pj-focus .key-block .ex-item { font-size: 1.15em; }
+.worksheet .ws-reuse { display: none; }
+.pj:not(.revealed) .teacher-ans-pill,
+.pj-mask-en:not(.revealed) .v-word, .pj-mask-el:not(.revealed) .v-greek,
+.pj-mask-en:not(.revealed) > :not(.v-top), .pj-mask-el:not(.revealed) > :not(.v-top) {
+  visibility: hidden;
+}
+.pj-mask-en:not(.revealed) .v-top, .pj-mask-el:not(.revealed) .v-top { background: #f3f1ff; }
 .teacher-ans-pill {
   display: inline-flex; align-items: center; margin-left: 8px; padding: 0 10px; min-height: 1.6em;
   border-radius: 99px; font: 700 0.95em/1.6 "Segoe UI", system-ui, sans-serif; color: #057a55; background: #d9f7ea;
@@ -125,6 +134,18 @@ function build(initial) {
         ${icon("chevron-down", "i-sm")}
       </button>
       <div class="pj-tabs" role="tablist"></div>
+      <select class="pj-vocab hidden" aria-label="Vocabulary recall">
+        <option value="">Both languages</option>
+        <option value="en">Hide English</option>
+        <option value="el">Hide Greek</option>
+      </select>
+      <dialog class="pj-confirm">
+        <form method="dialog">
+          <p>Show the answers to the whole class?</p>
+          <button class="btn btn-secondary" value="cancel" autofocus>Cancel</button>
+          <button class="btn btn-primary" value="show">Show answers</button>
+        </form>
+      </dialog>
       <div class="pj-modes" role="group" aria-label="How to show it">
         <button type="button" data-mode="paper" data-tip="The whole sheet" data-tip-pos="bottom">${icon("file", "i-sm")}<span>Paper</span></button>
         <button type="button" data-mode="focus" data-tip="One part at a time, as large as the screen allows" data-tip-pos="bottom">${icon("maximize", "i-sm")}<span>Focus</span></button>
@@ -161,12 +182,19 @@ function build(initial) {
   const q = (s) => root.querySelector(s);
   const stage = q(".pj-stage");
   const shadow = q(".pj-paper").attachShadow({ mode: "open" });
+  const vocab = q(".pj-vocab");
+  const confirmKey = q(".pj-confirm");
+  const positions = new Map();
   const ws = () => shadow.querySelector(".worksheet");
   const sheetInfo = () => st.sheets.find((s) => s.id === st.sheet) || st.sheets[0];
   const savePrefs = () => writeJSON(PREFS_KEY, { mode: st.mode, zoom: st.zoom });
 
   /* ── Answers ── */
-  const hosts = () => [...shadow.querySelectorAll(".pj")].filter((n) => !n.closest(".pj-off"));
+  const hosts = () => {
+    const list = [...shadow.querySelectorAll(".pj")].filter(n => !n.closest(".pj-off"));
+    // The vocabulary table reads down the left column, then down the right.
+    return list.sort((a, b) => (Number(a.dataset.vocabNum) || Number.MAX_SAFE_INTEGER) - (Number(b.dataset.vocabNum) || Number.MAX_SAFE_INTEGER));
+  };
   const markNext = () => {
     const list = hosts();
     shadow.querySelectorAll(".pj.next").forEach((n) => n.classList.remove("next"));
@@ -174,7 +202,9 @@ function build(initial) {
     const can = !!sheetInfo()?.reveal && list.length > 0;
     const all = can && list.every((n) => n.classList.contains("revealed"));
     q("[data-reveal]").classList.toggle("hidden", !can);
-    q("[data-reveal] span").textContent = all ? "Hide all" : st.mode === "focus" ? "Reveal this part" : "Reveal all";
+    const label = all ? "Hide all" : st.mode === "focus" ? "Reveal this part" : "Reveal all";
+    q("[data-reveal] span").textContent = label;
+    q("[data-reveal]").setAttribute("aria-label", label);
   };
   const revealNext = () => {
     const next = hosts().find((n) => !n.classList.contains("revealed"));
@@ -323,6 +353,13 @@ function build(initial) {
   };
 
   /* ── Drawing a sheet ── */
+  const maskVocabulary = () => {
+    shadow.querySelectorAll(".vocab-cell").forEach(cell => {
+      cell.classList.remove("pj", "pj-mask-en", "pj-mask-el", "revealed", "next");
+      if (vocab.value && cell.querySelector(".v-greek")) cell.classList.add("pj", "pj-mask-" + vocab.value);
+    });
+  };
+  vocab.addEventListener("change", () => { maskVocabulary(); markNext(); vocab.blur(); });
   const render = () => {
     const info = sheetInfo();
     let html = "";
@@ -347,14 +384,19 @@ function build(initial) {
     } else shadow.querySelectorAll(".teacher-ans-pill").forEach((p) => { p.style.opacity = 1; p.style.transform = "none"; });
     shadow.querySelectorAll("img").forEach((img) => img.classList.add("pj-pic"));
     st.slides = findSlides();
-    st.slide = 0;
+    vocab.classList.toggle("hidden", st.sheet !== "lingo" || !shadow.querySelector(".v-greek"));
+    maskVocabulary();
+    st.slide = positions.get(st.sheet)?.slide || 0;
     q(".pj-tabs").innerHTML = st.sheets.map((s) => `<button type="button" role="tab" class="${s.id === st.sheet ? "active" : ""}" aria-selected="${s.id === st.sheet}" data-sheet="${esc(s.id)}">${esc(s.label)}</button>`).join("");
     layout();
+    if (st.mode === "paper") stage.scrollTop = positions.get(st.sheet)?.scroll || 0;
     // Pictures load after the first fit: fit again once they have a size.
     shadow.querySelectorAll("img").forEach((img) => { if (!img.complete) img.addEventListener("load", () => applyZoom(), { once: true }); });
   };
 
   const show = (src, sheetId) => {
+    positions.clear();
+    vocab.value = "";
     st.src = src;
     root.classList.remove("is-empty");
     st.doc = src.doc();
@@ -441,12 +483,24 @@ function build(initial) {
 
   /* ── The bar ── */
   q("[data-source]").addEventListener("click", () => { play("tap"); openPicker(); });
+  const switchSheet = id => {
+    positions.set(st.sheet, { slide: st.slide, scroll: stage.scrollTop });
+    if (id === "answer" && st.mode === "focus") {
+      const offset = st.doc.lingoLauncher?.practice?.length || 0;
+      positions.set(id, { slide: st.sheet === "dictation" ? offset + st.slide : Math.max(0, st.slide - 1) });
+    }
+    play("tap");
+    st.sheet = id;
+    render();
+  };
   q(".pj-tabs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-sheet]");
     if (!b || b.dataset.sheet === st.sheet) return;
-    play("tap");
-    st.sheet = b.dataset.sheet;
-    render();
+    if (b.dataset.sheet === "answer" || (st.src.kind === "dictation" && b.dataset.sheet === "teacher")) {
+      confirmKey.returnValue = "";
+      confirmKey.onclose = () => { if (confirmKey.returnValue === "show") switchSheet(b.dataset.sheet); };
+      confirmKey.showModal();
+    } else switchSheet(b.dataset.sheet);
   });
   root.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
     if (st.mode === b.dataset.mode) return;
@@ -500,6 +554,11 @@ function build(initial) {
   /* ── Keys ── */
   const typing = (e) => e.target?.closest?.("input, textarea, select");
   const onKey = (e) => {
+    if (confirmKey.open || e.isComposing) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) {
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyR") e.preventDefault();
+      return;
+    }
     if (e.key === "Escape") {
       e.preventDefault(); e.stopPropagation();
       if (!viewer.classList.contains("hidden")) closePic();
@@ -513,8 +572,8 @@ function build(initial) {
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); showPic(st.pic + (e.key === "ArrowRight" ? 1 : -1)); }
       return;
     }
-    if (st.blank) { if (/^[bB.]$/.test(e.key) || e.key === " ") { e.preventDefault(); setBlank(false); } return; }
-    const k = e.key;
+    const k = ({ KeyB: "b", KeyR: "r", KeyF: "f" })[e.code] || e.key;
+    if (st.blank) { if (/^[bB.]$/.test(k) || k === " ") { e.preventDefault(); setBlank(false); } return; }
     if (k === "b" || k === "B" || k === ".") { e.preventDefault(); setBlank(true); return; }
     if (k === "f" || k === "F") { e.preventDefault(); toggleFull(); return; }
     if (k === "+" || k === "=") { e.preventDefault(); zoomBy(1); return; }
@@ -558,7 +617,7 @@ function build(initial) {
   };
   q("[data-exit]").addEventListener("click", close);
   open = { close };
-  if (initial) show(initial);
+  if (initial) show(initial, initial.kind === "unit" && initial.open && state.view === "preview" && state.preview.sheet === "dictation" ? "dictation" : undefined);
   else { root.classList.add("is-empty"); openPicker(); }
   play("launch");
 }

@@ -8,6 +8,21 @@ import { levelIndex, KNOBS } from "./tasks.js";
 import { letterHint, familyHint, revealHint, cleanReveal, revealFor } from "./doc-model.js";
 import { lineHtml, gapLineHtml, hintBoxHtml, isWriteIn, gapsHtml } from "./paper-parts.js";
 import { standardiseBlanks, maskSingleAnswer } from "./gap-fit.js";
+import { WS_KIND_OF } from "./worksheet-tasks.js";
+
+/** Count printed prompts, including support actually supplied on individual lines. */
+export function worksheetMix(exercises, levelId) {
+  const counts = { recognise: 0, guided: 0, recall: 0, create: 0 };
+  for (const ex of exercises || []) {
+    const kind = WS_KIND_OF[ex.typeId];
+    if (!kind) continue;
+    for (const item of ex.items || []) {
+      const guided = kind === "recall" && (ex.wordBank?.length || ex.wordList?.length || itemHint(ex, item, levelId));
+      counts[guided ? "guided" : kind]++;
+    }
+  }
+  return counts;
+}
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const GAP = /_{3,}/;

@@ -10,6 +10,7 @@ import { wsItemView, wsItemHtml, itemHint, helpMode, helpModes, defaultHelp, cho
 import { PAPER_PARTS_CSS } from "../desktop/renderer/studio/paper-parts.js";
 import { STUDIO_PRINT_CSS } from "../desktop/renderer/studio/doc-render.js";
 import { withEntries, cleanSettings } from "../desktop/renderer/studio/worksheet-tasks.js";
+import { worksheetMix } from "../desktop/renderer/studio/ws-paper.js";
 
 const I = (prompt, answer, more = {}) => ({ prompt, answer, ...more });
 const ex = (typeId, items, more = {}) => ({ number: 1, typeId, instruction: "", items: items.map((it, i) => ({ number: i + 1, ...it })), ...more });
@@ -19,6 +20,32 @@ const sheet = (dict, lingo = [], meta = {}) => normalizeWorksheetExercises({
   dictation: { exercises: dict.map((e, i) => ({ ...e, number: i + 1 })) },
 });
 const cells = (html) => (html.match(/class="st-cell( given)?"/g) || []).length;
+
+test("the paper distinguishes guided writing from recall and choice", () => {
+  const line = I("a running ________", "track");
+  const tasks = [ex("D01", [line], { wordBank: ["track"] }), ex("D04", [line]), ex("D03", [line]),
+    ex("D25", [line, { ...line, reveal: "none" }], { letterHelp: "first" })];
+  assert.deepEqual(worksheetMix(tasks, "B_SENIOR"), { guided: 2, recall: 2, recognise: 1, create: 0 });
+});
+
+test("written Dictation never asks a named pupil to leave the sheet blank", () => {
+  const data = sheet([ex("D04", [I("a running ________", "track")])]);
+  assert.match(renderDictation(data), /This sheet is shared/);
+  data.meta.layout.dictation.studentHeader = true;
+  data.meta.layout.dictation.reuseNote = true;
+  assert.doesNotMatch(renderDictation(data), /This sheet is shared/);
+  assert.match(renderDictation(data), /Name/i);
+});
+
+test("handwriting space is local to the selected sheet and keeps short questions in one column", () => {
+  const lines = Array.from({ length: 12 }, () => I("a running ________", "track"));
+  const data = sheet([ex("D04", lines)], [ex("L01", lines)]);
+  assert.match(renderDictation(data), /ex-cols/);
+  data.meta.layout.dictation.handwriting = true;
+  assert.match(renderDictation(data), /ws-writing/);
+  assert.doesNotMatch(renderDictation(data), /ex-cols/);
+  assert.doesNotMatch(renderLingoLauncher(data), /ws-writing/);
+});
 
 test("the paper parts are shared: one CSS for worksheets and tests", () => {
   for (const rule of [".st-cell {", ".st-options {", ".st-opt b {", ".st-tf-box {", ".st-order-box {", ".st-line {"]) {

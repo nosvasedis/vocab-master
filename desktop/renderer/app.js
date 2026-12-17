@@ -2832,6 +2832,7 @@ function resolveWorksheetLayout(sheet, meta = {}, options = {}) {
   const layout = { ...WORKSHEET_LAYOUT_DEFAULTS[sheet], ...(saved[sheet] || {}), ...(options.layout?.[sheet] || {}) };
   // Older saves and callers used a single student-header flag.
   if (typeof options.studentHeader === "boolean" && !options.layout) layout.studentHeader = options.studentHeader;
+  if (layout.studentHeader) layout.reuseNote = false;
   layout.schoolName = String(options.layout?.schoolName ?? saved.schoolName ?? "").trim();
   layout.pictureStyle = options.layout?.pictureStyle ?? saved.pictureStyle ?? "emoji";
   // What the header shows (paper-header.js): the same switches for all three sheets.
@@ -3031,7 +3032,7 @@ function exerciseItemsHtml(ex, meta, layout, options) {
     return `<div class="ex-item ${wsItemClass(view)}" data-answer="${escapeHtml(item.answer || "")}"><span class="item-num">${escapeHtml(item.number)}</span><div class="item-text">${wsItemHtml(view, item, { text })}${answerPill(item, options.showAnswers)}</div></div>`;
   });
   if (ex.typeId === "D16" && (ex.items || []).every((item) => wsItemView(ex, item).kind === "group")) return `<div class="ws-sort-grid">${lines.join("")}</div>`;
-  return columnsHtml(worksheetItemColumns(ex, options.textSize || meta.textSize), lines.join(""));
+  return columnsHtml(!layout.handwriting && worksheetItemColumns(ex, options.textSize || meta.textSize), lines.join(""));
 }
 
 function answerPill(item, showAnswers) {
@@ -3060,7 +3061,7 @@ function renderLingoLauncher(data, options = {}) {
   });
 
   return `
-    <div class="worksheet lingo-sheet density-${escapeHtml(density)} text-${textSizeKey(options.textSize || meta.textSize)}">
+    <div class="worksheet lingo-sheet density-${escapeHtml(density)} text-${textSizeKey(options.textSize || meta.textSize)}${layout.handwriting ? " ws-writing" : ""}">
       ${worksheetHeaderHtml(meta, { title: "Lingo Launcher", kind: "Vocabulary study sheet", layout })}
       ${worksheetSectionHtml(`Words to learn · ${vocab.length}`)}
       <table class="vocab-table"><tbody>${rows.join("")}</tbody></table>
@@ -3118,7 +3119,7 @@ function renderDictation(data, options = {}) {
   });
 
   return `
-    <div class="worksheet dictation-sheet density-${escapeHtml(density)} text-${textSizeKey(options.textSize || meta.textSize)}">
+    <div class="worksheet dictation-sheet density-${escapeHtml(density)} text-${textSizeKey(options.textSize || meta.textSize)}${layout.handwriting ? " ws-writing" : ""}">
       ${worksheetHeaderHtml(meta, { title: "Dictation", kind: "Vocabulary test", layout })}
       ${body}
     </div>`;
@@ -4452,6 +4453,8 @@ html, body { margin: 0; padding: 0; background: #fff; color: #111; }
 /* Word bank / word list */
 .ex-cols { columns: 2; column-gap: 8mm; }
 .ex-cols > .ex-item { break-inside: avoid; page-break-inside: avoid; }
+.worksheet.ws-writing .ex-item .st-line:not(.tiny):not(.full):not(.gap-xlong) { min-width: min(38mm, 100%); height: 7mm; }
+.worksheet.ws-writing .ex-item .st-line.full { height: 11mm; }
 .word-bank, .word-list { display: flex; flex-wrap: wrap; gap: 1.6mm 2mm; margin: 0 0 2.6mm 9.8mm; padding: 2mm 2.6mm; border: 0.8pt solid var(--ink); border-radius: 2.4mm; }
 .word-bank span, .word-list span { display: inline-block; padding: 0.5mm 2.4mm; border-radius: 1.6mm; border: 0.6pt solid var(--rule); font: 700 9.6pt/1.3 ${WORKSHEET_FONTS.display}; }
 .match-defs { margin: 0 0 2.6mm 9.8mm; padding: 2mm 3mm; border: 0.8pt solid var(--ink); border-radius: 2.4mm; }

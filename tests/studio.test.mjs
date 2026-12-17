@@ -12,6 +12,24 @@ import { renderStudentPaper, renderTeacherPack, renderRunningStrips } from "../d
 import { parseRequest, completePlan, clarifyingQuestions, answerQuestion, mergeAiPlan, needsAi, planSummary } from "../desktop/renderer/studio/assistant.js";
 import { TASKS, rubricFor, tfLabels } from "../desktop/renderer/studio/tasks.js";
 
+test("gapped dictation keeps target priority but reveals and marks from left to right", () => {
+  const text = "The cat chased the dog.";
+  assert.deepEqual(maskTargets(text, ["dog", "cat"], 1).answers, ["dog"]);
+  const doc = buildDictationDoc({ ...dictationDefaults("C_SENIOR"), style: "gapped", gapsPerSentence: 2 },
+    { sentences: [{ text, targets: ["dog"] }] }, [{ english: "cat" }, { english: "dog" }]);
+  assert.match(renderTeacherPack(doc), /gaps: cat, dog/);
+  doc.sections[0].sentences[0].answers = ["dog", "cat"];
+  assert.match(renderStudentPaper(doc, { showAnswers: true }), /✓ cat, dog/);
+});
+
+test("picture dictation needs its picture even if a previous preference was off", () => {
+  const doc = buildDictationDoc({ ...dictationDefaults("B_SENIOR"), style: "picture", pictures: false },
+    { sentences: ["The lion can run."] }, [{ english: "lion" }], { picFor: () => "@w-lion" });
+  assert.equal(doc.meta.pictures, true);
+  doc.meta.pictures = false;
+  assert.match(renderStudentPaper(doc), /class="pic-frame"><img/);
+});
+
 const loadLesson = async (p) => { try { return JSON.parse(fs.readFileSync(new URL(`../desktop/renderer/lessons/${p}`, import.meta.url), "utf8")); } catch { return null; } };
 const unit4 = unitWords("CPP2", 4, ["A"]);
 

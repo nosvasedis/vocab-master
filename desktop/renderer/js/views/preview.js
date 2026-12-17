@@ -16,7 +16,7 @@ import { openHeaderDialog, paperWords } from "../header-dialog.js";
 import { play } from "../../arcade/audio.js";
 import { picPngMap, inlinePictures } from "../../studio/pic-assets.js";
 import { productFileName, safeFileName } from "../../studio/file-names.js";
-import { wsItemView, WS_HELP, helpMode, helpModes, familyBase, splitClue, joinAB, joinSteps } from "../../studio/ws-paper.js";
+import { worksheetMix, wsItemView, WS_HELP, helpMode, helpModes, familyBase, splitClue, joinAB, joinSteps } from "../../studio/ws-paper.js";
 import { letterHelpField } from "./letter-help-ui.js";
 import { listField, wireLists, listValues } from "../list-field.js";
 import { exerciseWords, wordCoverage } from "../../studio/quality-check.js";
@@ -80,14 +80,23 @@ td.editable-vocab:hover { box-shadow: inset 0 0 0 2px #b7aefc; }
 export function initPreview() {
   shadow = $("paper").attachShadow({ mode: "open" });
   for (let i = 1; i <= 20; i++) $("pageTarget").add(new Option(String(i), String(i)));
-  $("pageSettings").addEventListener("change", () => {
+  $("pageSettings").addEventListener("change", (e) => {
     if (!state.data) return;
+    if (e.target === $("copyMode")) {
+      state.preview.layout.dictation = { ...sheetLayout("dictation"),
+        studentHeader: e.target.value === "individual", reuseNote: e.target.value === "shared" };
+      saveLayout();
+      return;
+    }
     const meta = state.data.meta;
     meta.printPages ??= {};
     meta.printPages[state.preview.sheet] = {
       target: Number($("pageTarget").value), inset: Number($("pageInset").value),
       split: $("pageSplit").checked,
-      breaks: [...$("pageBreaks").querySelectorAll(":checked")].map(cb => Number(cb.value)),
+      breaks: [
+        ...(state.preview.sheet === "lingo" && $("separatePractice").checked ? [0] : []),
+        ...[...$("pageBreaks").querySelectorAll(":checked")].map(cb => Number(cb.value)),
+      ],
     };
     saveLayout();
   });
@@ -114,6 +123,10 @@ export function initPreview() {
   $("coveragePanel").addEventListener("click", (e) => {
     const b = e.target.closest("[data-cov-find]");
     if (b) { findWord(b.dataset.covFind); return; }
+    if (e.target.closest("[data-practise-tested]")) {
+      placeWordsDialog(testedWithoutPractice(state.data), "lingo");
+      return;
+    }
     const p = e.target.closest("[data-cov-place]");
     if (p) {
       // Words go on the Dictation, or on the Lingo practice in a unit that has only the Lingo Launcher.
@@ -212,6 +225,7 @@ export function renderPreview() {
 /* ── Layout options ──────────────────────────────────────────────── */
 function sheetLayout(sheet) {
   const layout = { ...WORKSHEET_LAYOUT_DEFAULTS[sheet], ...(state.preview.layout?.[sheet] || {}) };
+  if (layout.studentHeader) layout.reuseNote = false;
   // Greek help lines default to on for A–C Senior (younger classes), off for D–E.
   if (typeof layout.greekHelp !== "boolean") layout.greekHelp = ["A_SENIOR", "B_SENIOR", "C_SENIOR"].includes(state.data?.meta?.classProfile || state.profileId);
   return layout;
@@ -222,7 +236,7 @@ function layoutPayload() {
   return { lingo: sheetLayout("lingo"), dictation: sheetLayout("dictation"), answer: sheetLayout("answer"), schoolName: prefs.schoolName || "", pictureStyle: prefs.pictureStyle || "emoji", header: state.preview.header || {} };
 }
 
-const LAYOUT_ROWS = { lingo: ["studentHeader", "scoreBoxes", "greekHelp", "footer"], dictation: ["studentHeader", "scoreBoxes", "greekHelp", "reuseNote", "footer"], answer: ["footer"] };
+const LAYOUT_ROWS = { lingo: ["studentHeader", "separatePractice", "handwriting", "scoreBoxes", "greekHelp", "footer"], dictation: ["copyMode", "handwriting", "scoreBoxes", "greekHelp", "footer"], answer: ["footer"] };
 
 function renderLayoutControls() {
   const sheet = state.preview.sheet;
@@ -233,7 +247,10 @@ function renderLayoutControls() {
   $("pageSplit").checked = settings.split;
   $("splitRow").hidden = sheet === "answer";
   const exercises = sheet === "lingo" ? state.data?.lingoLauncher?.practice : sheet === "dictation" ? state.data?.dictation?.exercises : [];
-  const choices = (exercises || []).map((ex, i) => i || sheet === "lingo"
+  $("copyMode").value = layout.studentHeader ? "individual" : layout.reuseNote ? "shared" : "plain";
+  $("separatePractice").checked = settings.breaks.includes(0);
+  $("separatePractice").disabled = !exercises?.length;
+  const choices = (exercises || []).map((ex, i) => i
     ? `<label><input type="checkbox" value="${i}" ${settings.breaks.includes(i) ? "checked" : ""}>Ex. ${esc(ex.number ?? i + 1)}</label>` : "").join("");
   $("pageBreaks").innerHTML = choices ? `<div class="insp-sub">Start on a new page</div><div class="page-chips">${choices}</div>` : "";
   $("layoutFor").textContent = `· ${SHEET_NAME[sheet]}`;
@@ -276,7 +293,14 @@ function renderPaper() {
   if (!state.data) return;
   syncMeta();
   const sheet = state.preview.sheet;
-  const result = paperPages(sheet, state.preview.showAnswers);
+  const tasks = sheet === "dictation" ? state.data.dictation.exercises : sheet === "lingo" ? state.data.lingoLauncher.practice : [];
+  const mix = Object.entries(worksheetMix(tasks, state.data.meta.classProfile))
+    .filter(([, n]) => n).map(([kind, n]) => n + " " + kind);
+  $("skillMix").textContent = mix.length ? "Questions by task · " + mix.join(" · ") : "";
+  $("optAnswers").closest("label").classList.toggle("hidden", sheet === "answer");
+  const withAnswers = state.preview.showAnswers && sheet !== "answer";
+  const result = paperPages(sheet, withAnswers);
+  const printed = withAnswers ? paperPages(sheet) : result;
   shadow.innerHTML = `<style>${PAPER_CSS}</style>${result.html}`;
   shadow.querySelectorAll(".ws-page").forEach((page, i) => {
     const wrap = document.createElement("div");
@@ -286,15 +310,16 @@ function renderPaper() {
     wrap.append(page);
   });
   const { target } = printSettings(state.data.meta?.printPages?.[sheet]);
-  $("pageTotal").textContent = `· ${plural(result.count, "page")}`;
+  $("pageTotal").textContent = `· ${plural(printed.count, "page")}`;
   $("pageLinks").innerHTML = result.count > 1 ? Array.from({ length: result.count }, (_, i) =>
     `<button type="button" class="btn btn-soft btn-sm" data-jump="${i}" title="Go to page ${i+1}" aria-label="Go to page ${i+1}">${i+1}</button>`).join("") : "";
-  const warning = result.oversized ? "A block is taller than A4. Printing may add pages. Try smaller text."
-    : target && result.count > target ? "Needs more pages. Check forced breaks, margins or spacing."
-    : target && result.count < target ? "Too few separate items for that many pages." : "";
+  const warning = printed.oversized ? "A block is taller than A4. Printing may add pages. Try smaller text."
+    : target && printed.count > target ? "Needs more pages. Check forced breaks, margins or spacing."
+    : target && printed.count < target ? "Too few separate items for that many pages." : "";
   $("pageFeedback").className = warning ? "validation-line warn" : "insp-note";
   $("pageFeedback").innerHTML = warning ? `${icon("alert")}<span>${esc(warning)}</span>`
-    : esc(`${SHEET_NAME[sheet]} · ${result.scale}% print scale. Word flows separately.`);
+    : esc(`${SHEET_NAME[sheet]} · ${printed.scale}% print scale. Word flows separately.`);
+  if (withAnswers) $("pageFeedback").append(` Answers on screen only · ${plural(result.count, "preview page")}.`);
   if (document.fonts.status === "loading") document.fonts.ready.then(() => {
     if (state.view === "preview" && state.preview.sheet === sheet) renderPaper();
   });
@@ -598,6 +623,7 @@ export function persistSession() {
 }
 
 /* ── Word coverage ──────────────────────────────────────────────── */
+const testedWithoutPractice = data => wordCoverage(data).words.filter(w => w.dictation.length && !w.lingo.length).map(w => w.head);
 function renderCoverage() {
   const val = validateWorksheet(state.data);
   const stale = worksheetFreshness()?.wordsChanged
@@ -626,9 +652,11 @@ function renderCoverage() {
     ${inDict < words.length ? `<button type="button" class="btn btn-soft btn-sm btn-block" data-cov-place="">${icon("target", "i-sm")}Put the ${plural(words.length - inDict, "missing word")} on the Dictation…</button>` : ""}`;
     return;
   }
+  const unpractised = testedWithoutPractice(state.data);
   $("coveragePanel").innerHTML = `${stale}
     <div class="cov-chips">${renderCoverageHeatmap(val.coverage, state.data.lingoLauncher.vocabulary)}</div>
     <div class="cov-legend"><span><i style="background:var(--success)"></i>In Dictation</span><span><i style="background:var(--warning)"></i>Lingo only</span><span><i style="background:var(--danger)"></i>Not tested</span></div>
+    ${unpractised.length ? `<p class="insp-note">Tested without Lingo practice · ${esc(unpractised.join(", "))}</p><button type="button" class="btn btn-soft btn-sm btn-block" data-practise-tested>Practise ${plural(unpractised.length, "word")} in Lingo…</button>` : ""}
     <p class="insp-note">Dictation tests ${inDict} of ${words.length} words; Lingo practises ${lingoTested}${nowhere ? ` · ${plural(nowhere, "word")} on neither sheet` : ""}. Click a word to find it on the sheets (‹ › moves between its lines), or one that isn't tested to choose where it goes.</p>
     ${inDict < words.length ? `<button type="button" class="btn btn-soft btn-sm btn-block" data-cov-place="">${icon("target", "i-sm")}Put the ${plural(words.length - inDict, "missing word")} on the Dictation…</button>` : ""}`;
 }
