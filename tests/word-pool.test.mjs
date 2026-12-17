@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { unitWords } from "../desktop/renderer/studio/unit-context.js";
 import { queryCoursebookWords } from "../desktop/renderer/coursebook-data.js";
 import {
-  smartPick, poolGroups, poolMeter, wordFit, firstMet, bankFamily, suggestRelations, hasRelations, relationRequestCount, isClassroomWord, PICK_SIZE,
+  smartPick, poolGroups, poolMeter, wordFit, firstMet, bankFamily, suggestRelations, hasRelations, relationRequestCount, lingoFillRequests, lingoRequestText, isClassroomWord, PICK_SIZE,
 } from "../desktop/renderer/studio/word-pool.js";
 import { LEX_OPPOSITES, LEX_SYNONYMS, LEX_FAMILIES, lexTerms } from "../desktop/renderer/studio/relation-lexicon.js";
 import { relationTerms } from "../desktop/renderer/studio/word-relations.js";
@@ -119,4 +119,15 @@ test("asking Lingo is counted before it is sent", () => {
   assert.equal(relationRequestCount(0), 0);
   assert.equal(relationRequestCount(8), 2);
   assert.equal(relationRequestCount(15), 4);
+});
+
+test("the Lingo cost is an estimate and says retries can go past it", () => {
+  // One word whose first answer came back empty: write, second look, check = 3, more than the usual 2.
+  assert.deepEqual(lingoFillRequests(1), { about: 2, most: 6 });
+  assert.deepEqual(lingoFillRequests(9), { about: 4, most: 12 });
+  assert.equal(lingoRequestText(0), "");
+  const t = lingoRequestText(1);
+  assert.match(t, /About 2 Lingo requests \(an estimate\)/);
+  assert.match(t, /asks again, so it can take more, up to about 6/);
+  assert.doesNotMatch(t, /one or two/i);
 });

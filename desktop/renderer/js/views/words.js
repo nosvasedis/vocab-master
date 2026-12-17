@@ -13,7 +13,7 @@ import { loadPoolWords } from "./setup.js";
 import { speak } from "../../arcade/audio.js";
 import { emojiDrawableCheck } from "../pictures.js";
 import { WS_TASKS } from "../../studio/worksheet-tasks.js";
-import { relationRequestCount } from "../../studio/word-pool.js";
+import { lingoRequestText } from "../../studio/word-pool.js";
 
 let modeSeg;
 let filling = false;
@@ -202,7 +202,7 @@ function rowHtml(w, i) {
     ${cells}
     <div class="wr-actions">
       <button type="button" class="icon-btn sm" data-act="speak" data-tip="Pronounce" data-tip-pos="left" aria-label="Pronounce">${icon("volume", "i-sm")}</button>
-      <button type="button" class="icon-btn sm brand" data-act="fill" data-tip="Remake this word with Lingo · up to 2 Lingo requests" data-tip-pos="left" aria-label="Remake this word with Lingo">${icon("sparkles", "i-sm")}</button>
+      <button type="button" class="icon-btn sm brand" data-act="fill" data-tip="Remake this word with Lingo · about 2 Lingo requests, more if Lingo has to ask again" data-tip-pos="left" aria-label="Remake this word with Lingo">${icon("sparkles", "i-sm")}</button>
       <button type="button" class="icon-btn sm danger" data-act="remove" data-tip="Remove" data-tip-pos="left" aria-label="Remove word">${icon("trash", "i-sm")}</button>
     </div>
   </article>`;
@@ -262,13 +262,21 @@ function renderCounts() {
   });
 }
 
+/**
+ * The coursebook entry for a Step 2 word. When the teacher already chose a Part of speech, only an entry of
+ * that part of speech counts (seal as n. must not get the verb's "σφραγίζω"); none → null, the field stays empty.
+ */
+function bookHit(w) {
+  return lookupCoursebookWord(w.english, bookTitle(), unitNumber(), { type: w.type.trim() });
+}
+
 /** Words the coursebook can give an empty Part of speech or Greek (free, instant). */
 function bookFillable() {
   return filledWords().filter((w) => {
     const needType = state.fields.type && !w.type.trim();
     const needGreek = state.fields.greek && !w.greek.trim();
     if (!needType && !needGreek) return false;
-    const hit = lookupCoursebookWord(w.english, bookTitle(), unitNumber());
+    const hit = bookHit(w);
     return !!hit && ((needType && hit.type) || (needGreek && hit.greek));
   });
 }
@@ -333,12 +341,11 @@ function renderCheck() {
     btn.disabled = !todo.length;
     btn.querySelector("span").textContent = !n ? "Fill with Lingo" : todo.length ? `Fill ${plural(fields, "empty field")}` : "Nothing to fill";
   }
-  const reqs = relationRequestCount(todo.length);
   $("fillCost").innerHTML = !todo.length
     ? (n ? `Lingo checked the list: nothing is missing. ✨ on a row remakes one word.` : "")
     : !ready
       ? `Lingo needs an AI service. <button type="button" class="ex-crosslink" data-open-settings>Connect one in Settings</button>`
-      : `${plural(todo.length, "word")} · ${reqs > 2 ? `up to ${reqs} Lingo requests` : "one or two Lingo requests"}. Nothing is sent until you press. Your own text stays as it is.`;
+      : `${plural(todo.length, "word")} · ${lingoRequestText(todo.length)}. Nothing is sent until you press. Your own text stays as it is.`;
 }
 
 /** Scroll to a word (and one of its fields) and put the cursor there. */
@@ -492,7 +499,7 @@ function wordNeedsFill(w, suspect = suspectEmojiIds()) {
 function bookInto(words) {
   let n = 0;
   words.forEach((w) => {
-    const hit = lookupCoursebookWord(w.english, bookTitle(), unitNumber());
+    const hit = bookHit(w);
     if (!hit) return;
     if (state.fields.type && !w.type && hit.type) { w.type = hit.type; n++; }
     if (state.fields.greek && !w.greek && hit.greek) { w.greek = hit.greek; n++; }

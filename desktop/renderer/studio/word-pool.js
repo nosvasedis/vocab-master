@@ -271,8 +271,24 @@ export function suggestRelations(words = [], levelId = "B_SENIOR", { have = {}, 
   return out;
 }
 
-/** How many Lingo requests a relations fill for n words takes at most (batches of 8: a writing pass and a check). */
-export function relationRequestCount(n) {
+/**
+ * Lingo requests for a fill of n words (autofillVocabulary, batches of 8). `about`: the usual run, a writing pass
+ * and a check per batch. `most`: when answers come back empty or fail the check, each batch can also take a second
+ * look, two rounds of picture fixes and a last-gaps pass. Error retries (another model) can add more still.
+ */
+export function lingoFillRequests(n) {
   const batches = Math.ceil((Number(n) || 0) / 8);
-  return batches ? batches * 2 : 0;
+  return { about: batches * 2, most: batches * 6 };
+}
+
+/** The usual number of Lingo requests for a fill of n words (an estimate, not a limit: see lingoFillRequests). */
+export function relationRequestCount(n) {
+  return lingoFillRequests(n).about;
+}
+
+/** The cost line for a Lingo fill: an estimate, and plainly that retries can go past it. */
+export function lingoRequestText(n) {
+  const { about, most } = lingoFillRequests(n);
+  if (!about) return "";
+  return `About ${about} Lingo ${about === 1 ? "request" : "requests"} (an estimate). If an answer comes back empty or fails the check, Lingo asks again, so it can take more, up to about ${most}`;
 }
