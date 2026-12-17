@@ -774,7 +774,7 @@ export function pageControlsHtml(layout = {}, { examples = false, parts = 0, str
   return `<div class="page-ctl">
     <span class="page-ctl-l">${icon("zoom-in", "i-xs")}Text size</span>${segHtml("textSize", Object.entries(TEXT_SIZES).map(([k, v]) => [k, `<span title="${esc(v.name)}">${esc(v.label)}</span>`]), textSizeKey(layout.textSize))}
     <span class="page-ctl-l">${icon("layers", "i-xs")}Spacing</span>${segHtml("density", SPACINGS, layout.density || "standard")}
-    <label class="page-ctl-l" data-tip="The paper's design in print &amp; PDF (Word keeps the classic look)" data-tip-pos="bottom">Design ${paperThemeSelectHtml(layout.paperTheme)}</label>
+    <label class="page-ctl-l" data-tip="The paper's design in print &amp; PDF (Word keeps the plain Clear Read look)" data-tip-pos="bottom">Design ${paperThemeSelectHtml(layout.paperTheme)}</label>
     ${examples ? `<label class="switch sm" data-tip="The solved question 0 at the start of each part" data-tip-pos="bottom"><input type="checkbox" data-page-examples ${layout.examples !== false ? "checked" : ""} /><span class="track"></span><span class="sw-text">Examples</span></label>` : ""}
     ${strips ? "" : `<label class="page-ctl-l">Side margins <select class="select sm" data-inset style="width:auto" title="Print and PDF">${[0,4,8].map(n => `<option value="${n}" ${n === layout.inset ? "selected" : ""}>${14+n} mm</option>`).join("")}</select></label>`}
     ${parts > 1 ? `<details class="part-breaks"><summary>${icon("chevron-right", "i-xs")}Page breaks</summary>
