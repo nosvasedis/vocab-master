@@ -31,6 +31,7 @@
 .wst-checks li > .i { flex: none; margin-top: 1px; color: var(--text-3); }
 .wst-checks li > span { flex: 1; min-width: 0; }
 .wst-checks b { color: var(--text); font-weight: 700; }
+.wst-checks li.wc-kept { animation: none; }
 .wst-checks .wc-ok > .i { color: var(--success); }
 .wst-checks .wc-todo > .i { color: var(--mk, var(--brand)); }
 .wst-checks .wc-warn { background: var(--warning-soft); color: var(--warning-ink); }
@@ -78,8 +79,8 @@
 .word-sheet .word-row {
   grid-template-columns: var(--wl-cols); gap: 8px; align-items: center; padding: 5px 12px;
   border: 0; border-bottom: 1px solid var(--divider); border-radius: 0; box-shadow: none; background: transparent;
-  animation: wc-in 240ms var(--ease-out, ease) both;
 }
+.word-sheet .word-row.wr-new { animation: wc-in 240ms var(--ease-out, ease) both; }
 .word-sheet .word-row:hover { border-color: var(--divider); box-shadow: none; background: color-mix(in oklab, var(--mk, var(--brand)) 2.5%, var(--surface)); }
 .word-sheet .word-row:focus-within { border-color: var(--divider); background: color-mix(in oklab, var(--mk, var(--brand)) 5%, var(--surface)); box-shadow: inset 3px 0 0 var(--mk, var(--brand)); }
 .word-sheet .word-row.dup { box-shadow: inset 3px 0 0 var(--warning); background: color-mix(in oklab, var(--warning) 7%, var(--surface)); }
@@ -174,6 +175,8 @@
 [data-view="exercises"] .pc-main { gap: 2px; }
 [data-view="exercises"] .pc-task { height: 30px; font-size: 14.5px; }
 [data-view="exercises"] .pc-facts { font-size: 11.5px; }
+[data-view="exercises"] .part-card .pc-body { animation: none; }
+[data-view="exercises"] .part-card.just-open .pc-body { animation: pcOpen var(--dur) var(--ease); }
 [data-view="exercises"] .pc-facts:empty { display: none; }
 .pc-flag { display: flex; align-items: center; gap: 5px; margin: 1px 0 0; font: 650 11.5px/1.3 var(--font-ui); color: var(--warning-ink); }
 .pc-flag .i { flex: none; color: var(--warning); }
@@ -258,5 +261,5 @@
   .wst-tools .btn span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .wst-checks li, .word-sheet .word-row, .word-sheet .word-row.flash { animation: none !important; }
+  .wst-checks li, .word-sheet .word-row, .word-sheet .word-row.flash, .part-card .pc-body { animation: none !important; }
 }
