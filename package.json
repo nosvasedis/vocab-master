@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "node proxy.js",
+    "bridge": "node bridge/server.mjs",
+    "bridge:mcp": "node bridge/mcp.mjs",
     "desktop": "npm --prefix desktop start",
     "smoke": "npm --prefix desktop run smoke",
     "dist": "npm --prefix desktop run dist",

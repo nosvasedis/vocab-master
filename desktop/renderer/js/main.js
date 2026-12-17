@@ -36,6 +36,7 @@ import { openLesson, isLessonOpen, loadLesson, lessonWords, lessonDeck, lessonLi
 import { STUDIO_VIEWS, initStudio } from "./views/studio-views.js";
 import { initHome, renderHome } from "./views/home.js";
 import { initUpdates } from "./updates.js";
+import { initAgentInbox } from "./agent-inbox.js";
 
 const FLOW = ["setup", "words", "exercises", "preview"];
 const VIEW_META = {
@@ -541,6 +542,8 @@ async function boot() {
     wire();
     // The pages started: tell the main process (a broken update is rolled back), and greet an update.
     initUpdates();
+    // Worksheets an AI agent made through the Agent Bridge (if it is running) come into the Library.
+    initAgentInbox();
 
     const d = desktop();
     if (d) {

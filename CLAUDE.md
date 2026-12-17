@@ -13,6 +13,7 @@ An AI vocabulary and worksheet studio for Greek-L1 ESL classes (A–E Senior), b
 ## Layout
 - `desktop/renderer/`: the single renderer (plain ES modules, no bundler). `js/main.js` is the shell, `app.js` the engine, `arcade/` the games, `js/views/` the screens, `js/voices/` the listening voices (Kokoro worker, Gemini studio voices; pure parts in `studio/`).
 - `desktop/src-tauri/`: the Tauri 2 app shell in Rust (`src/lib.rs` window + commands, `protocol.rs` the `app` scheme serving the pages, `live.rs` live page updates, `exe.rs` app updates, `keychain.rs`/`store.rs` data, `chatgpt.rs`/`google.rs` sign-ins, `pdf.rs`); `shim/desktop.js` gives the pages `window.desktop`. `desktop/scripts/dist.mjs`: the build; `scripts/release.mjs`: `npm run release`. `proxy.js`: the web server and AI proxy.
+- `bridge/`: the Agent Bridge — AI agents (MCP stdio `bridge/mcp.mjs`, MCP/REST on http://127.0.0.1:8780, `npm run bridge`) make worksheets with the headless engine: the agent is the AI provider, the engine briefs and checks it; finished units reach the Library via `js/agent-inbox.js`. See `bridge/README.md`.
 - `scripts/`: Node build pipelines (lessons, audio, art, packs). `content/`: pipeline config. `work/state/`: resumable job state.
 
 ## Shipping (since 3.5.0 the app updates itself — details in `docs/roadmap/RESUME.md` → "Shipping changes to teachers")

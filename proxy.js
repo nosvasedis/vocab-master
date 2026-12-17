@@ -279,4 +279,8 @@ server.listen(PORT, "127.0.0.1", () => {
   console.log(`DeepSeek proxy:          http://localhost:${PORT}/chat/completions`);
   console.log(`DOCX export:             http://localhost:${PORT}/export/docx`);
   console.log("Press Ctrl+C to stop.");
+  // The Agent Bridge (bridge/): AI agents make worksheets with the app. Another bridge may already hold its port.
+  import("./bridge/server.mjs").then((b) => b.startBridgeServer()).catch((err) => {
+    if (err?.code !== "EADDRINUSE") console.log(`Agent Bridge not started: ${err?.message || err}`);
+  });
 });

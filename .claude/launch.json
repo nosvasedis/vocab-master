@@ -26,6 +26,14 @@
         "process.env.PORT=\"8791\"; await import(\"./proxy.js\")"
       ],
       "port": 8791
+    },
+    {
+      "name": "agent-bridge",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "bridge/server.mjs"
+      ],
+      "port": 8780
     }
   ]
 }
