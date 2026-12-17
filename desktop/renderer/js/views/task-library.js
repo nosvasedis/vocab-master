@@ -191,11 +191,12 @@ export function openWorksheetLibrary({ sheet = "dictation", levelId, levelName =
   const where = sheet === "dictation" ? "the Dictation" : "Lingo practice";
   let onlyFit = false;
   let kind = "all";
+  const available = () => wsTasksFor(sheet, levelId).filter(t => !onlyFit || wsTaskFit(t.id, levelId).fit === "great");
   const grid = () => {
-    const list = wsTasksFor(sheet, levelId).filter((t) => (!onlyFit || wsTaskFit(t.id, levelId).fit === "great") && (kind === "all" || t.kind === kind));
+    const list = available().filter(t => kind === "all" || t.kind === kind);
     return list.map((t) => wsCard(t.id, { levelId, current, features, recommended, used, where })).join("") || `<p class="tl-empty">Nothing here for ${esc(levelName || "this class")} — turn off the filters to see every exercise.</p>`;
   };
-  const kinds = () => [["all", "All"], ...Object.entries(WS_KINDS).map(([k, v]) => [k, v.label])].map(([k, label]) => `<button type="button" class="tl-tab${k === kind ? " active" : ""}" data-kind="${k}" data-skill="ws-${sheet}" role="tab" aria-selected="${k === kind}">${k === "all" ? "" : `<i class="tl-dot kind-${k}"></i>`}${esc(label)}<small>${wsTasksFor(sheet).filter((t) => k === "all" || t.kind === k).length}</small></button>`).join("");
+  const kinds = () => [["all", "All"], ...Object.entries(WS_KINDS).map(([k, v]) => [k, v.label])].map(([k, label]) => `<button type="button" class="tl-tab${k === kind ? " active" : ""}" data-kind="${k}" data-skill="ws-${sheet}" role="tab" aria-selected="${k === kind}">${k === "all" ? "" : `<i class="tl-dot kind-${k}"></i>`}${esc(label)}<small>${available().filter((t) => k === "all" || t.kind === k).length}</small></button>`).join("");
   const sh = WS_SHEETS[sheet];
   const title = mode === "add" ? `Add a ${sheet === "dictation" ? "Dictation" : "Lingo practice"} exercise` : `Change the exercise${partLabel ? ` · ${partLabel}` : ""}`;
   return openDialog({

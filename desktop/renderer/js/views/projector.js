@@ -547,7 +547,9 @@ function build(initial) {
     const path = e.composedPath();
     const img = path.find((n) => n.classList?.contains("pj-pic"));
     if (img) { e.stopPropagation(); play("tap"); showPic(visiblePics().indexOf(img)); return; }
-    const host = path.find((n) => n.classList?.contains("pj"));
+    const ending = path.find(n => n.dataset?.pairIndex !== undefined);
+    const host = ending ? ending.closest(".ws-pairs").children[Number(ending.dataset.pairIndex)]
+      : path.find((n) => n.classList?.contains("pj"));
     if (host) { play(host.classList.toggle("revealed") ? "pop" : "tap"); markNext(); }
   });
 

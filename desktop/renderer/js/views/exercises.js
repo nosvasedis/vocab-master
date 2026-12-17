@@ -17,7 +17,7 @@ import { persistSession } from "./preview.js";
 import { WS_HELP, helpModes, defaultHelp } from "../../studio/ws-paper.js";
 import { openWorksheetLibrary, wsTask, wsBadges, sampleHtml } from "./task-library.js";
 import {
-  WS_TASKS, WS_SHEETS, WS_KINDS, WS_LEVELS, WS_ITEMS, WS_EXTRAS, wsTaskFit, wsBlock, planEntries, withEntries,
+  worksheetPreset, WS_TASKS, WS_SHEETS, WS_KINDS, WS_LEVELS, WS_ITEMS, WS_EXTRAS, wsTaskFit, wsBlock, planEntries, withEntries,
 } from "../../studio/worksheet-tasks.js";
 
 let lengthSeg;
@@ -202,28 +202,14 @@ function renderTune() {
 }
 
 /* ── Presets: a starting set made of the exercises that suit the class and the word list ── */
-const PRESETS = {
-  balanced: [["D01", "D13", "D03", "D08", "D29"], ["L01", "L02"]],
-  recognise: [["D03", "D13", "D15", "D12", "D11"], ["L02", "L11"]],
-  recall: [["D01", "D27", "D04", "D22", "D28", "D29"], ["L01", "L08"]],
-  exam: [["D01", "D13", "D02", "D14", "D17", "D25"], ["L02", "L13"]],
-  families: [["D02", "D10", "D05", "D06", "D01"], ["L07", "L04", "L03"]],
-};
-
 function applyPreset(name) {
-  if (!state.profileId || !PRESETS[name]) return;
-  const f = features();
-  const usable = (id) => wsTaskFit(id, state.profileId).fit === "great" && !wsBlock(id, f);
-  const pool = (sheet) => Object.keys(WS_TASKS).filter((id) => WS_TASKS[id].sheet === sheet && usable(id));
-  const pick = (sheet, preferred, n) => {
-    const out = preferred.filter(usable).slice(0, n);
-    for (const id of pool(sheet)) { if (out.length >= n) break; if (!out.includes(id)) out.push(id); }
-    return out;
-  };
+  if (!state.profileId) return;
   const before = state.plan;
-  // A sheet the teacher left out stays out.
-  const dict = state.ex.dictCount < 0 ? [] : pick("dictation", PRESETS[name][0], 4).map((type) => ({ type }));
-  const lingo = state.ex.lingoCount < 0 ? [] : pick("lingo", PRESETS[name][1], 2).map((type) => ({ type }));
+  const { dictation: dict, lingo } = worksheetPreset(name, state.profileId, features(), state.ex);
+  if ((!dict.length && state.ex.dictCount >= 0) || (!lingo.length && state.ex.lingoCount >= 0)) {
+    toast("No matching exercises for this class and word list. Add word families, opposites or synonyms in Step 2.", "warn");
+    return;
+  }
   state.plan = withEntries(withEntries({ tune: before?.tune }, "dictation", dict), "lingo", lingo);
   if (!state.plan.tune) delete state.plan.tune;
   openKey = null;
@@ -397,6 +383,12 @@ function renderParts() {
   const lists = Object.fromEntries(SHEETS.map((sh) => [sh, planEntries(state.plan, sh)]));
   const all = [...lists.dictation, ...lists.lingo];
   const mix = Object.entries(all.reduce((m, e) => { const k = WS_TASKS[e.type]?.kind; if (k) m[k] = (m[k] || 0) + 1; return m; }, {}));
+  const hasKind = kind => mix.some(([k]) => k === kind);
+  const advice = !hasKind("recognise") ? "Try a choice or matching task first."
+    : !hasKind("recall") ? "Include a task where pupils write the word."
+    : hasKind("create") ? "Recognition, recall and independent writing."
+    : state.profileId === "A_SENIOR" ? "Recognition and recall suit this class."
+    : lists.dictation.length ? "For independent writing, try Own sentence." : "For independent writing, try a personal question.";
   const lines = all.reduce((n, e) => n + linesOf(e), 0);
   const status = statuses();
   const section = (sheet) => {
@@ -421,7 +413,7 @@ function renderParts() {
   };
   host.innerHTML = `${all.length ? `<div class="pc-overview">
       <div class="pc-bar" aria-label="Each exercise's share of the lines">${SHEETS.flatMap((sheet) => lists[sheet].map((e, i) => `<button type="button" class="pc-seg" data-skill="ws-${sheet}" data-expand="${sheet}:${i}" style="flex:${linesOf(e)}" data-tip="${esc(`${sheet === "dictation" ? "Dictation" : "Lingo"} ${i + 1} · ${EXERCISE_LABELS[e.type] || e.type} · ${plural(linesOf(e), "line")}`)}" aria-label="${esc(`${sheet === "dictation" ? "Dictation" : "Lingo"} exercise ${i + 1}`)}">${WS_SHEETS[sheet].icon}</button>`)).join("")}</div>
-      <div class="pc-mix">${icon("layers", "i-sm")}<span>This worksheet:</span>${mix.map(([k, n]) => `<span class="tk-kind kind-${k}">${n} × ${esc(WS_KINDS[k].label)}</span>`).join("")}<small>${mix.length < 2 ? "Mix kinds of exercise: recognising first, then recalling." : "A good mix: recognising, recalling" + (mix.some(([k]) => k === "create") ? " and using the words." : " — add “Own sentence” to use them too.")}</small></div>
+      <div class="pc-mix">${icon("layers", "i-sm")}<span>This worksheet:</span>${mix.map(([k, n]) => `<span class="tk-kind kind-${k}">${n} × ${esc(WS_KINDS[k].label)}</span>`).join("")}<small>${advice}</small></div>
     </div>` : ""}
     <div class="ws-sheets">${section("dictation")}${section("lingo")}</div>`;
   $("wsPlanSum").textContent = [

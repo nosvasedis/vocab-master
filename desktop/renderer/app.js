@@ -26,7 +26,8 @@ import {
 import { picForWord, picUrl } from "./js/pics.js";
 import { TEXT_SIZE_CSS, textSizeKey, scaledSize } from "./studio/text-size.js";
 import { headerOptions, headerKindLine, headerMetaLines, headerExtra, studentFields, headerSchool, headerTitle } from "./studio/paper-header.js";
-import { WS_KIND_OF, wsAllowed, wsTaskFit, exerciseSettingsBlock, itemsAt, settingsAt, planEntries, withEntries, cleanSettings } from "./studio/worksheet-tasks.js";
+import { isHalves, pairRows, pairSeed, pairProblem, pairRule } from "./studio/worksheet-halves.js";
+import { WS_KIND_OF, wsBlock, wsAllowed, wsTaskFit, exerciseSettingsBlock, itemsAt, settingsAt, planEntries, withEntries, cleanSettings } from "./studio/worksheet-tasks.js";
 import { PAPER_PARTS_CSS, gapsText } from "./studio/paper-parts.js";
 import { wsItemView, wsItemHtml, wsItemClass, wsPicLineHtml, itemHint, splitClue, WS_HELP, WS_CHOICE_TYPES } from "./studio/ws-paper.js";
 import { fitChoiceLetters } from "./studio/doc-model.js";
@@ -67,17 +68,19 @@ const EXERCISE_LABELS = {
   D04: "Phrase completion", D05: "Opposite match", D06: "Synonym select",
   D07: "Word math", D08: "Sentence fixer", D09: "Grammar detective",
   D10: "Word formation", D11: "Odd one out", D12: "Mystery riddle",
-  D13: "Matching columns", D14: "Cloze paragraph", D15: "True / false",
+  D13: "Match words and definitions", D14: "Cloze paragraph", D15: "True / false",
   D16: "Category sort", D17: "Collocation pair", D18: "Register choice",
   D19: "Definition (advanced)", D20: "Error correction", D21: "Sequencing",
   D22: "Crossword clue", D23: "Analogy", D24: "Minimal pair", D25: "Picture cue",
   D26: "Jumbled letters", D27: "Missing letters", D28: "Spelling check",
   D29: "Own sentence",
+  D30: "Match beginnings and endings",
   L01: "Gap fill with list", L02: "Circle best word", L03: "Synonym match",
   L04: "Opposite pairs", L05: "Collocation match", L06: "Grammar labels",
   L07: "Derivative build", L08: "Sentence order", L09: "Odd one out (light)",
   L10: "Personalize prompt",
   L11: "Yes / No questions", L12: "Spelling check", L13: "Which sentence is right?",
+  L14: "Match beginnings and endings",
 };
 
 const EXERCISE_DESCRIPTIONS = {
@@ -93,7 +96,7 @@ const EXERCISE_DESCRIPTIONS = {
   D10: "Build a new word from a given prefix, suffix, or root.",
   D11: "Circle the word that does not belong in the group.",
   D12: "Short riddle with 3 bracketed choices — clues must not give away the answer.",
-  D13: "Match words in two columns (word ↔ definition or collocation).",
+  D13: "Match each word with its lettered definition.",
   D14: "One paragraph with several gaps — words recalled from context.",
   D15: "True or false statements about vocabulary in context.",
   D16: "Sort words into categories (e.g. sports / food). Uses a shuffled word bank.",
@@ -110,6 +113,7 @@ const EXERCISE_DESCRIPTIONS = {
   D27: "Fill in the missing letters of the unit word (t _ a _ k) — a short clue helps.",
   D28: "One word in [brackets] is misspelt — students write it correctly.",
   D29: "The unit word and an idea from the students' lives — they write their own sentence that shows what the word means (using a word yourself is what makes it stick).",
+  D30: "Match each phrase beginning on the left with its ending on the right.",
   L01: "Sentences with gaps — answers chosen from a shuffled word list.",
   L02: "Each sentence has (option A / option B) choices built in.",
   L03: "Match words to synonyms in brackets. Only for words with synonyms in vocab.",
@@ -123,6 +127,7 @@ const EXERCISE_DESCRIPTIONS = {
   L11: "Yes / No questions that check real understanding of the word (not just its definition).",
   L12: "One word in [brackets] is misspelt — students write it correctly.",
   L13: "Two sentences, A and B — only one uses the word correctly.",
+  L14: "Match each phrase beginning on the left with its ending on the right.",
 };
 
 const EXERCISE_EXAMPLES = {
@@ -132,10 +137,10 @@ const EXERCISE_EXAMPLES = {
   D04: 'Run four times around the ________. → track',
   D05: 'ancient → (modern / wooden / noisy) → modern',
   D06: 'contest → (sequence / competition / limb) → competition',
-  D07: 'in + spire + ation = ________ → inspiration',
+  D07: 'un + help + ful = ________ → unhelpful',
   D08: 'The runners ran around the [limb] twice. → track',
   D09: 'She wants to competing in the race tomorrow. → compete',
-  D10: 'Add -ition to "compete": ________ → competition',
+  D10: 'Add -ful to "help": ________ → helpful',
   D11: 'track · stadium · court · introduce → introduce',
   D12: 'Runners race on me around the stadium. (limb / sequence / track) → track',
   D13: 'compete ________  (matches B. to take part in a race or contest)',
@@ -155,6 +160,7 @@ const EXERCISE_EXAMPLES = {
   D27: 't _ a _ k (a path for running races) → track',
   D28: 'The runners ran around the [trak]. → track',
   D29: 'TRACK — your school → Our school has a track where we run every Friday.',
+  D30: "brush → your teeth · ride → a bike",
   L01: 'You need to run four times around the ________ to finish the mile. → track',
   L02: 'My teacher is a great (inspiration / track) to all her students.',
   L03: 'compete (race / rest / forget) → race',
@@ -163,11 +169,12 @@ const EXERCISE_EXAMPLES = {
   L06: 'compete → verb  |  inspiration → noun',
   L07: 'compete (v.) → ________ (n.) → competition',
   L08: 'around / ran / track / the / they → They ran around the track.',
-  L09: 'track, medal, stadium, introduce → introduce',
+  L09: 'cat, dog, rabbit, chair → chair',
   L10: 'Who is a big inspiration in your life, and why?',
   L11: 'Do athletes compete in a stadium? → Yes',
   L12: 'She won the swimming [competion]. → competition',
   L13: 'A. They ran around the track.  B. They ran around the tracking. → A',
+  L14: "brush → your teeth · ride → a bike",
 };
 
 const BOOK_PRESETS = [
@@ -220,7 +227,7 @@ const EXERCISE_STUDENT_INSTRUCTIONS = {
   D18: "Choose the word that fits the situation: a or b.",
   D19: "Write the vocabulary word that fits each definition.",
   D20: "Each sentence has a vocabulary mistake. Write the corrected sentence on your answer sheet.",
-  D21: "Put the steps in order. Write 1, 2, 3 in the boxes.",
+  D21: "Put the steps in order. Number the boxes starting from 1.",
   D22: "Read each clue and write the word.",
   D23: "Complete each analogy.",
   D24: "Choose the right word: a or b.",
@@ -229,6 +236,7 @@ const EXERCISE_STUDENT_INSTRUCTIONS = {
   D27: "Write the missing letters in the boxes. The clue will help you.",
   D28: "One word in [brackets] is spelt wrongly. Write it correctly on your answer sheet.",
   D29: "Write your own sentence with each word. Show what the word means.",
+  D30: "Match the beginnings with the endings. Write the letter in the box.",
   L01: "Fill in the gaps with words from the list.",
   L02: "Choose the best word for each sentence: a or b.",
   L03: "Choose the word that means the same: a, b or c.",
@@ -242,6 +250,7 @@ const EXERCISE_STUDENT_INSTRUCTIONS = {
   L11: "Read each question. Write Yes or No in the box.",
   L12: "One word in [brackets] is spelt wrongly. Write it correctly on your answer sheet.",
   L13: "Only one sentence is right. Choose A or B.",
+  L14: "Match the beginnings with the endings. Write the letter in the box.",
 };
 
 /** The same task lines in Greek — an optional help line for younger classes (layout "Greek help"). */
@@ -266,7 +275,7 @@ const EXERCISE_STUDENT_INSTRUCTIONS_EL = {
   D18: "Διάλεξε τη λέξη που ταιριάζει στην περίσταση: a ή b.",
   D19: "Γράψε τη λέξη που ταιριάζει σε κάθε ορισμό.",
   D20: "Κάθε πρόταση έχει ένα λάθος. Γράψε τη σωστή πρόταση.",
-  D21: "Βάλε τα βήματα στη σωστή σειρά. Γράψε 1, 2, 3 στα κουτιά.",
+  D21: "Βάλε τα βήματα στη σωστή σειρά. Αρίθμησε τα κουτάκια ξεκινώντας από το 1.",
   D22: "Διάβασε κάθε στοιχείο και γράψε τη λέξη.",
   D23: "Συμπλήρωσε την αναλογία.",
   D24: "Διάλεξε τη σωστή λέξη: a ή b.",
@@ -275,6 +284,7 @@ const EXERCISE_STUDENT_INSTRUCTIONS_EL = {
   D27: "Γράψε τα γράμματα που λείπουν στα κουτιά. Το στοιχείο θα σε βοηθήσει.",
   D28: "Η λέξη στις αγκύλες [ ] είναι ανορθόγραφη. Γράψε τη σωστά.",
   D29: "Γράψε μια δική σου πρόταση με κάθε λέξη. Δείξε τι σημαίνει η λέξη.",
+  D30: "Αντιστοίχισε κάθε αρχή με το σωστό τέλος. Γράψε το γράμμα στο κουτάκι.",
   L01: "Συμπλήρωσε τα κενά με λέξεις από τη λίστα.",
   L02: "Διάλεξε την καλύτερη λέξη για κάθε πρόταση: a ή b.",
   L03: "Διάλεξε τη λέξη με την ίδια σημασία: a, b ή c.",
@@ -288,6 +298,7 @@ const EXERCISE_STUDENT_INSTRUCTIONS_EL = {
   L11: "Διάβασε κάθε ερώτηση. Γράψε Yes ή No στο κουτί.",
   L12: "Η λέξη στις αγκύλες [ ] είναι ανορθόγραφη. Γράψε τη σωστά.",
   L13: "Μόνο μία πρόταση είναι σωστή. Διάλεξε A ή B.",
+  L14: "Αντιστοίχισε κάθε αρχή με το σωστό τέλος. Γράψε το γράμμα στο κουτάκι.",
 };
 
 /** The task line students read; for a word box with extra words it ends "There are two extra words you do not need." */
@@ -399,7 +410,7 @@ function getProfilePromptBlock(profileId, tune) {
 CEFR: ${p.cefr} | Age: ${p.ageRange}
 Max sentence length: ${p.maxSentenceWords} words
 Topics: ${p.topics}
-Emojis per vocab item: prefer 1 emoji; use 2 only if one cannot convey the meaning (never 3+)
+Emojis per vocab item: ${p.minEmojis ? "prefer 1 meaningful emoji, up to 2 if needed" : "optional, omit for abstract words"}
 Greek translations required in Lingo Launcher only — NEVER in dictation prompts
 Definitions in dictation: ${p.allowDefinitionsInDictation === true ? "allowed" : p.allowDefinitionsInDictation === false ? "FORBIDDEN" : p.allowDefinitionsInDictation + " only"}
 Items per exercise: ~${p.itemsPerExercise}`;
@@ -640,8 +651,10 @@ function buildSignature(dictTypes, lingoTypes) {
  */
 function pickDistinctTypes(pool, count, cognitiveMix) {
   const mix = cognitiveMix || {};
-  const recognise = Math.max(1, Math.round(count * (mix.recognise || 0)));
-  const create = Math.round(count * (mix.create || 0));
+  // With 3–5 exercises rounding always discarded the B Senior 5% share.
+  const quota = count * (mix.create || 0);
+  const create = Math.min(Math.max(0, count - 2), Math.floor(quota) + Number(Math.random() < quota % 1));
+  const recognise = Math.max(1, Math.min(count - create - 1, Math.round(count * (mix.recognise || 0))));
   const targets = { recognise, recall: Math.max(1, count - recognise - create), create };
   const byFamily = { recognise: [], recall: [], create: [] };
   pool.forEach((id) => {
@@ -689,7 +702,7 @@ function pickGenerationPlanTypes(profileId, options = {}) {
   const history = getSignatureHistory(profileId);
   const recentSigs = history.slice(0, 3).map((h) => (typeof h === "string" ? h : h.signature));
   // Synonym/antonym exercises are impossible without synonyms/antonyms in the vocabulary.
-  const dictPool = filterDictTypesByFeatures(profile.allowDictation, features);
+  const dictPool = profile.allowDictation.filter(id => !wsBlock(id, features));
   const seedOk = (combo) => combo.every((id) => dictPool.includes(id));
   // 0 = no Dictation sheet in this mix (the teacher wants only the Lingo Launcher); likewise lingoCount 0.
   const dictCount = options.dictationCount ?? randomChoice([3, 4, 5]);
@@ -853,6 +866,7 @@ function normalizeD13Matching(ex) {
     && bank.length === ex.items.length
     && bank.every((w, i) => String(w).trim().toUpperCase().startsWith(`${LETTERS[i]}.`))
     && ex.items.every((it) => isSingleLetter(it.answer))
+    && new Set(answerIdx).size === ex.items.length
     && answerIdx.every((i) => i >= 0 && i < bank.length)
     && !answerIdx.every((idx, i) => idx === i);
   if (alreadyLettered) {
@@ -900,20 +914,11 @@ function normalizeD13Matching(ex) {
 
   if (pairs.some((p) => !p.def)) return;
 
-  const defs = pairs.map((p) => p.def);
-  let shuffled = shuffle([...defs]);
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const same = shuffled.filter((d, i) => answerMatches(d, defs[i])).length;
-    if (same < defs.length) break;
-    shuffled = shuffle([...defs]);
-  }
-
-  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  ex.wordBank = shuffled.map((d, i) => `${letters[i]}. ${d}`);
-
-  pairs.forEach((p) => {
-    const letterIdx = shuffled.findIndex((d) => answerMatches(d, p.def));
-    const letter = letters[letterIdx] || "?";
+  // Resolve by index, never by approximate text matching (two definitions may share a stem).
+  const rows = pairRows(pairs.map(p => ({ prompt: p.prompt, answer: p.def })));
+  ex.wordBank = rows.map(row => row.letter + ". " + row.ending);
+  pairs.forEach((p, i) => {
+    const letter = rows[i].answerLetter;
     p.item.prompt = `${p.prompt} __________`;
     p.item.answer = letter;
     if (!p.item.testsWords?.length && p.prompt) {
@@ -1271,6 +1276,14 @@ const LINE_PROBLEMS = new Set();
 function validateLines(data, vocab, issues, notes) {
   const check = (sheet, ex, i) => {
     const t = ex?.typeId;
+    if (isHalves(t)) {
+      if (!(ex.items?.length >= 2)) issues.push(`${sheet} ex ${ex.number} (${t}): matching needs at least two pairs`);
+      ex.items?.forEach((item, index) => {
+        const problem = pairProblem(ex.items, index);
+        if (problem) issues.push(`${sheet} ex ${ex.number} (${t}) item ${item.number}: ${problem}`);
+      });
+      return;
+    }
     if (sheet === "Lingo" && (t === "L03" || t === "L04")) return;
     (ex.items || []).forEach((item) => {
       const problem = lineProblem(t, item, vocab);
@@ -1451,6 +1464,10 @@ function normalizeWorksheetExercises(data) {
   normalizeWorksheetPrompts(data);
   normalizeExerciseLines(data);
   normalizeBracketChoices(data);
+  // Fix the order of the endings once, so later edits of one pair leave the other letters alone.
+  for (const ex of [...(data?.dictation?.exercises || []), ...(data?.lingoLauncher?.practice || [])]) {
+    if (isHalves(ex?.typeId) && Array.isArray(ex.items) && !Number.isInteger(ex.pairSeed)) ex.pairSeed = pairSeed(ex.items);
+  }
   return data;
 }
 
@@ -1539,7 +1556,7 @@ function computeCoverage(vocabulary, dictation) {
 }
 
 function analyzeVocabFeatures(form) {
-  const rows = form?.vocabRows || [];
+  const rows = (form?.vocabRows || []).filter(r => String(r?.english || "").trim());
   let hasSynonyms = false;
   let hasAntonyms = false;
   let hasDerivatives = false;
@@ -1555,7 +1572,12 @@ function analyzeVocabFeatures(form) {
 
 /** Words of a list that have a word-bank illustration (the picture exercise D25 needs 3 or more). */
 function wordsWithPictures(rows = []) {
-  return rows.filter((r) => String(r?.english || "").trim() && picForWord(r.english, r.type)).map((r) => r.english.trim());
+  const unique = new Map();
+  for (const r of rows) {
+    const word = String(r?.english || "").trim();
+    if (word && picForWord(word, r.type)) unique.set(word.toLowerCase(), word);
+  }
+  return [...unique.values()];
 }
 
 function analyzeVocabFeaturesFromData(vocabulary) {
@@ -1579,30 +1601,8 @@ const RELATED_EXERCISE_MAP = {
 
 const LINGO_WORDLIST_TYPES = new Set(["L01", "L05"]);
 
-function filterLingoTypesByFeatures(types, features = {}) {
-  return types.filter((id) => {
-    if (id === "L03" && !features.hasSynonyms) return false;
-    if (id === "L04" && !features.hasAntonyms) return false;
-    if (id === "L07" && !features.hasDerivatives) return false;
-    return true;
-  });
-}
-
-function filterDictTypesByFeatures(types, features = {}) {
-  return types.filter((id) => {
-    if (id === "D06" && !features.hasSynonyms) return false;
-    if (id === "D05" && !features.hasAntonyms) return false;
-    // Word-family exercises need the families in the list (the answers may only be listed forms); unknown = allowed.
-    if ((id === "D02" || id === "D10") && features.hasDerivatives === false) return false;
-    if (id === "D25" && Array.isArray(features.pictureWords) && features.pictureWords.length < 3) return false;
-    return true;
-  });
-}
-
 function getLingoPoolForFeatures(profile, features) {
-  const filtered = filterLingoTypesByFeatures(profile.allowLingo, features);
-  if (filtered.length) return filtered;
-  return profile.allowLingo.filter((id) => !["L03", "L04", "L07"].includes(id));
+  return profile.allowLingo.filter(id => !wsBlock(id, features));
 }
 
 function pickLingoTypesForPlan(profile, features, count) {
@@ -1737,6 +1737,9 @@ function parseCommaWordGroup(prompt) {
 }
 
 function validateOddOneOutGroup(words, answer, vocabulary) {
+  if (new Set(words.map(w => w.trim().toLowerCase())).size < words.length) {
+    return { ok: false, message: "use four different words" };
+  }
   if (words.length !== 4) {
     return { ok: false, message: `need exactly 4 comma-separated words (got ${words.length})` };
   }
@@ -1804,13 +1807,13 @@ function collectWorksheetPromptEntries(data) {
   const entries = [];
   data.lingoLauncher?.practice?.forEach((ex) => {
     ex.items?.forEach((item) => {
-      const key = promptSentenceKey(item.prompt);
+      const key = promptSentenceKey(isHalves(ex.typeId) ? [item.prompt, item.answer].join(' ') : item.prompt);
       if (key) entries.push({ key, raw: item.prompt, sheet: "lingo", exercise: ex.number, typeId: ex.typeId, item: item.number });
     });
   });
   data.dictation?.exercises?.forEach((ex) => {
     ex.items?.forEach((item) => {
-      const key = promptSentenceKey(item.prompt);
+      const key = promptSentenceKey(isHalves(ex.typeId) ? [item.prompt, item.answer].join(' ') : item.prompt);
       if (key) entries.push({ key, raw: item.prompt, sheet: "dictation", exercise: ex.number, typeId: ex.typeId, item: item.number });
     });
   });
@@ -2286,7 +2289,13 @@ function maybeInjectRelatedTypes(types, allowedPool, features, section) {
     if (!candidates.length || Math.random() > 0.55) continue;
     const pick = randomChoice(candidates);
     if (result.length >= 2) {
-      result[Math.floor(Math.random() * result.length)] = pick;
+      const replace = result.map((_, i) => i).filter(i => {
+        if (section !== "dictation") return true;
+        const trial = [...result];
+        trial[i] = pick;
+        return mixIsBalanced(trial, allowedPool) && EXERCISE_FAMILIES[result[i]] !== "create";
+      });
+      if (replace.length) result[randomChoice(replace)] = pick;
     } else {
       result.push(pick);
     }
@@ -2296,8 +2305,9 @@ function maybeInjectRelatedTypes(types, allowedPool, features, section) {
 
 /** A hand-picked plan: any exercise of the library (the class fit only guides), minus those the word list can't support. */
 function buildPlanFromCustom(profile, dictTypes, lingoTypes, features = {}) {
-  const dict = filterDictTypesByFeatures(dictTypes.filter((t) => EXERCISE_LABELS[t] && t.startsWith("D")), features);
-  const lingo = filterLingoTypesByFeatures(lingoTypes.filter((t) => EXERCISE_LABELS[t] && t.startsWith("L")), features);
+  const usable = (id, prefix) => EXERCISE_LABELS[id] && id.startsWith(prefix) && !wsBlock(id, features);
+  const dict = dictTypes.filter(id => usable(id, "D"));
+  const lingo = lingoTypes.filter(id => usable(id, "L"));
   return {
     dictationExerciseCount: dict.length,
     dictationTypes: dict,
@@ -2359,6 +2369,15 @@ function validateWorksheet(data) {
   const exCount = data.dictation?.exercises?.length || 0;
   // A generation that dropped or added exercises is retried (planMismatch); on the sheet it is only a note.
   let planMismatch = false;
+  for (const [label, expected, actual] of [
+    ["Dictation", plan?.dictationTypes, data.dictation?.exercises],
+    ["Lingo", plan?.lingoTypes, data.lingoLauncher?.practice],
+  ]) {
+    if (expected?.length && expected.length === actual?.length && expected.some((id, i) => actual[i]?.typeId !== id)) {
+      planMismatch = true;
+      notes.push(label + " uses " + actual.map(ex => ex.typeId).join(", ") + ". " + expected.join(", ") + " were planned in Step 3. Keep this exact order.");
+    }
+  }
   if (plan && exCount !== plan.dictationExerciseCount) {
     planMismatch = true;
     notes.push(`The Dictation has ${exCount} exercise${exCount === 1 ? "" : "s"}; ${plan.dictationExerciseCount} were planned in Step 3.`);
@@ -2398,6 +2417,10 @@ function validateWorksheet(data) {
   }
 
   data.lingoLauncher?.practice?.forEach((ex, exIndex) => {
+    if (profile && !profile.allowLingo.includes(ex.typeId)) {
+      const fit = wsTaskFit(ex.typeId, profile.id);
+      notes.push(`Lingo ${ex.number} (${EXERCISE_LABELS[ex.typeId] || ex.typeId}) is usually for ${fit.range || "other classes"} — ${fit.fit === "easy" ? "easy" : "a stretch"} for ${profile.label}. Fine if you chose it on purpose.`);
+    }
     const vocab = data.lingoLauncher?.vocabulary || [];
     const lingoItemCount = ex.items?.length || 0;
     sizeNote("Lingo", ex, lingoItemCount, exIndex);
@@ -2558,9 +2581,8 @@ function validateWorksheet(data) {
     if (ex.typeId === "D11") {
       ex.items?.forEach((item) => {
         const words = parseCommaWordGroup(item.prompt);
-        if (words.length < 4) {
-          issues.push(`Dictation ex ${ex.number} (D11) item ${item.number}: odd-one-out needs 4 comma-separated words, not a sentence`);
-        }
+        const check = validateOddOneOutGroup(words, item.answer, vocab);
+        if (!check.ok && !lineProblem("D11", item, vocab)) issues.push(`Dictation ex ${ex.number} (D11) item ${item.number}: ${check.message}`);
       });
     }
     if (ex.typeId === "D08") {
@@ -2598,7 +2620,16 @@ function validateWorksheet(data) {
       if (ex.items?.some((i) => !isSingleLetter(i.answer))) {
         issues.push(`Dictation exercise ${ex.number} (D13): each answer must be a single letter (A, B, C…) matching the definition list`);
       }
+      const letters = (ex.items || []).map(it => String(it.answer ?? "").toUpperCase().trim());
       const bankDefs = (ex.wordBank || []).map(stripMatchLetter);
+      const terms = (ex.items || []).map(it => String(it.prompt || "").replace(/_+/g, "").trim().toLowerCase());
+      if (terms.length < 2 || terms.length > 26 || terms.includes("") || new Set(terms).size !== terms.length) {
+        issues.push("Dictation exercise " + ex.number + " (D13): use 2–26 different words.");
+      }
+      if (new Set(letters).size !== letters.length || letters.some(l => !bankDefs[l.charCodeAt(0) - 65])
+          || new Set(bankDefs.map(d => d.trim().toLowerCase())).size !== bankDefs.length) {
+        issues.push("Dictation exercise " + ex.number + " (D13): each word needs its own letter and a distinct definition.");
+      }
       if (bankDefs.some((d) => ex.items?.some((i) => {
         const word = String(i.prompt || "").replace(/\s*_+\s*$/, "").trim();
         return answerMatches(d, word);
@@ -3026,6 +3057,13 @@ function renderPictureCards(ex, options, meta = {}) {
  * boxes, whole lines; category sorting as a table of groups. One .ex-item per line, in order (the preview edits by index).
  */
 function exerciseItemsHtml(ex, meta, layout, options) {
+  if (isHalves(ex.typeId)) {
+    const rows = pairRows(ex.items || [], ex.pairSeed).map(({ item, letter, ending, endingIndex, key }) =>
+      `<div class="ex-item ws-pair"><span class="item-num">${escapeHtml(item.number)}</span>
+        <div class="item-text">${escapeHtml(item.prompt)} <span class="st-box"></span>${answerPill({ answer: key }, options.showAnswers)}</div>
+        <div class="ws-end" data-pair-index="${endingIndex}"><b>${letter}</b> ${escapeHtml(ending)}</div></div>`);
+    return `<div class="ws-pairs">${rows.join("")}</div>`;
+  }
   const text = (s) => textWithPictures(stripLeadingItemNumber(s), layout.pictureStyle);
   const lines = (ex.items || []).map((item) => {
     const view = wsItemView(ex, item, meta.classProfile);
@@ -3127,6 +3165,7 @@ function renderDictation(data, options = {}) {
 
 /** The key's answer: a choice line's letter with the word ("b · shape"), as printed for the children; else the answer. */
 function keyAnswer(ex, item, levelId) {
+  if (isHalves(ex.typeId)) return pairRows(ex.items, ex.pairSeed)[ex.items.indexOf(item)].key;
   const answer = String(item.answer || "").trim() || "—";
   const v = wsItemView(ex, item, levelId);
   // Sequencing: students number the steps, so the key gives each step's number ("b, a, c" → a 2 · b 1 · c 3).
@@ -3149,7 +3188,7 @@ function renderAnswerKey(data, options = {}) {
     let h = `<section class="ex-block key-block"><div class="key-head"><h3 class="ex-heading ws-heading">${escapeHtml(sheetLabel)} · Exercise ${escapeHtml(ex.number)}</h3>${typeName ? `<span class="key-type">${escapeHtml(typeName)}</span>` : ""}</div>`;
     (ex.items || []).forEach((item) => {
       // Only show tested words when they add something beyond the answer itself.
-      const words = (item.testsWords || []).filter((w) => String(w).trim().toLowerCase() !== String(item.answer || "").trim().toLowerCase()).join(", ");
+      const words = (isHalves(ex.typeId) ? [] : item.testsWords || []).filter((w) => String(w).trim().toLowerCase() !== String(item.answer || "").trim().toLowerCase()).join(", ");
       h += `<p class="ex-item"><span class="item-num">${escapeHtml(item.number)}</span><span class="item-text"><strong>${escapeHtml(keyAnswer(ex, item, meta.classProfile))}</strong>${words ? ` <span class="ans-tests-tag">${escapeHtml(words)}</span>` : ""}</span></p>`;
     });
     return h + `</section>`;
@@ -3206,10 +3245,11 @@ DICTATION FORMATS (never give away answers to students):
 - D25 Picture cue (Cambridge "look and write"): the app prints the word-bank PICTURE of each answer, so use NO emojis. prompt = a short clue in brackets that tells similar pictures apart, e.g. "(an oval path for runners)" — NEVER the answer word or a close form; answer = the unit word. Use only words from the "words with pictures" list when one is given
 - D26 Jumbled letters: prompt = "scrambledLetters (short clue)" e.g. "ckrat (a path for running races)"; the scramble MUST be the answer's letters in a different order (single word, lower case); the clue must NOT contain the answer or a close form; answer = the unit word
 - D27 Missing letters: prompt = "t _ a _ k (short clue)" — the answer's letters with 2–3 letters replaced by "_" separated by spaces (never the first letter); clue must NOT contain the answer; answer = the full unit word (single word)
+- D30 ${pairRule}
 - D29 Own sentence: NO wordBank; prompt = ONE unit word in CAPITALS, then " — " and a short idea from the students' own lives to write about (e.g. "TRACK — your school"), never a sentence or a definition; answer = a model sentence at class level that uses the word (any form) so that it SHOWS its meaning ("Our school has a track where we run every Friday.", never "I like the track."); testsWords = [that unit word]; a different unit word on each line
-- D07 Word math: prompt = the parts of ONE unit word joined with " + " and " = ________" (e.g. "in + spire + ation = ________"); use real prefixes, roots and suffixes (spelling changes allowed, e.g. "create + ive"); answer = the whole unit word
+- D07 Word math: prompt = the parts of ONE unit word joined with " + " and " = ________" (e.g. "un + help + ful = ________"); use real prefixes, roots and suffixes (spelling changes allowed, e.g. "create + ive"); answer = the whole unit word
 - D09 Grammar detective: prompt = a sentence with ONE grammar mistake in the FORM of a unit word (wrong ending, tense, plural, word class — "She wants to competing"); answer = the correct form of that word only (one word or short chunk); never mark the mistake; testsWords = [the unit word]
-- D10 Word formation: prompt = the base word in quotes and the ending or beginning to add, then a gap (e.g. "Add -ition to “compete”: ________" / "Add un- to “happy”: ________"); answer = the new word, which MUST be a listed derivative or unit word; follow the class's word-family level
+- D10 Word formation: prompt = the base word in quotes and the ending or beginning to add, then a gap (e.g. "Add -ful to “help”: ________" / "Add un- to “happy”: ________"); answer = the new word, which MUST be a listed derivative or unit word; follow the class's word-family level
 - D14 Cloze paragraph: ONE connected paragraph split over the items: each item's prompt = the next sentence(s) of the paragraph with one numbered gap "(n) ________"; NO wordBank; answer = the unit word (in the form the gap needs); the paragraph tells one small story or fact text on the unit topic
 - D18 Register choice: prompt = a sentence with a gap and a situation in brackets — "(notice)", "(email to a friend)" — followed by (formal option / everyday option); answer = the option that fits the situation
 - D19 Definition (advanced): prompt = a precise definition followed by ": ________"; NO wordBank, NO letter hints; never the word or a word of its family; answer = the unit word
@@ -3229,6 +3269,7 @@ LINGO PRACTICE FORMATS (follow exactly per typeId):
 - L05 Collocation match: wordList = ONLY headwords in THIS exercise (shuffled, ~5). Each prompt = NEW phrase/sentence with gap where the headword goes — use collocation as a pattern only, NOT as the prompt text. GOOD: "She keeps her clothes in the ________________" answer drawer (not copying "open the drawer" from the table). Gap position must match natural word order
 - L11 Yes / No questions: each prompt = a short question testing real understanding of a unit word in context (e.g. "Do athletes compete in a stadium?"); wordList MUST be []; answer = "Yes" or "No"; use a MIX of both (never all Yes); NEVER include the choices in the prompt
 - L12 Spelling check: sentence with ONE misspelt unit word in [square brackets]; wordList MUST be []; answer = the correctly spelt word; the bracketed word must NOT be a real English word; NEW sentences, not copied from dictation
+- L14 Same format as D30 on the practice sheet. Write fresh pairs, never reuse the test pairs.
 - L13 Which sentence is right?: wordList MUST be []; each prompt = "A. sentence  B. sentence" on one line — same unit word in both, exactly one uses it correctly (collocation, form or meaning); answer = "A" or "B"; MIX A and B answers; the mistake must be about the unit word, never random grammar
 - L09 Odd one out: each item = exactly 4 comma-separated words; 3 share ONE clear link and 1 does not. A–C Senior: link by MEANING (animals, places, things you wear — "cat, dog, horse, bread", answer bread). D–E Senior: by meaning or by part of speech (check vocabulary type — "artifact, treasure, jewel, excavate", answer excavate). answer = the odd word only. Only ONE word can be the odd one. NEVER put antonyms or related forms (careful/careless) together. BAD: "wagon, tide, audience, mystery" (no clear link — no clear odd word)
 - L06 Grammar labels: prompt = ONE unit word (as in the table, or in a short phrase that shows its use: "a fast RUN" for a word with two classes); answer = its word class in full: noun / verb / adjective / adverb (only these four — never a preposition or another class); wordList MUST be []; mix the classes
@@ -3264,7 +3305,7 @@ ${noDict ? "- NO DICTATION SHEET: write no dictation exercises at all. Each Ling
 - Leave dictation "instruction" field empty — the app prints the student task line automatically
 - No <u> HTML tags
 - Lingo vocabulary table: two columns for any word count; left 1…⌈n/2⌉, right ⌈n/2⌉+1…n
-- Emojis: prefer 1 per vocab item; use 2 only if one cannot convey meaning
+- Follow the class profile for pictures. Use only meaningful emojis.
 - Derivatives show as > lines under the word with Greek: > form (type) - ελληνικά; every derivative MUST include greek
 - Antonyms show as ≠ lines: english - ελληνικά; every antonym MUST include greek (array of { "text", "greek" })
 - Associate synonyms, antonyms, and derivatives in exercises ONLY for words where those fields are filled in the vocabulary table — never invent them
@@ -3279,7 +3320,7 @@ JSON SCHEMA:
   "generationPlan": { "dictationExerciseCount", "dictationTypes", "lingoTypes", "lingoPracticeCount", "signature" },
   "lingoLauncher": {
     "vocabulary": [{ "number", "english", "type", "greek", "emojis", "collocation", "derivatives": [{ "text", "type", "greek" }], "synonyms": [], "antonyms": [{ "text", "greek" }] }],
-    "practice": [{ "number", "typeId", "instruction", "wordList": [], "items": [{ "number", "prompt", "answer" }] }]
+    "practice": [{ "number", "typeId", "instruction", "wordList": [], "items": [{ "number", "prompt", "answer", "testsWords": [] }] }]
   },
   "dictation": {
     "exercises": [{ "number", "typeId", "instruction": "", "wordBank": [], "items": [{ "number", "prompt", "answer", "stem", "testsWords": [] }] }]
@@ -4034,7 +4075,7 @@ ONE PART OF A WRITTEN WORKSHEET — mandatory:
   // The worksheet with the new exercises in their places, and the sheet's plan saying what it now holds.
   const merge = (reply) => {
     const got = sheetExercises(ensureWorksheetShape(reply), sheet).filter((ex) => ex && Array.isArray(ex.items) && ex.items.length);
-    if (got.length < mine.length) return null;
+    if (got.length !== mine.length || got.some((ex, i) => ex.typeId && ex.typeId !== mine[i].type)) return null;
     const data = JSON.parse(JSON.stringify(existingData));
     if (sheet === "dictation") data.dictation = { ...(data.dictation || {}), exercises: [...sheetExercises(data, sheet)] };
     else data.lingoLauncher = { ...data.lingoLauncher, practice: [...sheetExercises(data, sheet)] };
@@ -4150,7 +4191,7 @@ function issuesStillForTargets(issues, targetKeys, data) {
 }
 
 function buildFixItemsSystemPrompt(profileId, targets) {
-  let extra = "";
+  let extra = targets.some(t => isHalves(t.typeId)) ? pairRule : "";
   if (targets.some((t) => t.sheet === "lingo" && ["L01", "L05"].includes(t.typeId))) {
     extra += `
 L01/L05 — gap where the answer word belongs (not always at end); NEW sentences — never copy vocab collocation or dictation lines`;
@@ -4161,6 +4202,9 @@ L09 ODD ONE OUT — mandatory for each L09 fix:
 - prompt = exactly 4 comma-separated words; answer = the single odd word
 - ${["A_SENIOR", "B_SENIOR", "C_SENIOR"].includes(profileId) ? "3 words share ONE clear link of MEANING (animals, food, places, things you wear); the 4th clearly doesn't — GOOD: \"cat, dog, horse, bread\" → bread" : "3 words share the SAME part of speech (use vocabulary table types — usually 3 nouns) and 1 is DIFFERENT (usually a verb from the unit) — or 3 share a clear link of meaning — GOOD: \"artifact, treasure, jewel, excavate\" → excavate"}
 - Only ONE word can be the odd one; FORBIDDEN: careful/careless pairs, antonyms together, groups with no clear link`;
+  }
+  if (targets.some(t => t.typeId === "D13")) {
+    extra += "\nD13 line edits: prompt = vocabulary word + __________, answer = its full English definition in words, never a letter. The app assigns letters. testsWords = [the word].";
   }
   if (targets.some((t) => t.typeId === "D08")) {
     extra += `
@@ -4173,6 +4217,7 @@ D08 SENTENCE FIXER — mandatory for each D08 fix:
 D02 — stem = uppercase clue (any form from same word family as answer: headword, derivative, or root — vary across items); answer = different form in gap`;
   }
   return `You are an ESL worksheet editor for Greek learners (${CLASS_PROFILES[profileId]?.label || profileId}).
+${getProfilePromptBlock(profileId)}
 Return ONLY valid JSON — no markdown.
 
 Schema: { "fixes": [ { "sheet": "lingo"|"dictation", "exercise": number, "item": number, "prompt": string, "answer": string, optional "stem", "testsWords" } ] }
@@ -4181,7 +4226,7 @@ Rules:
 - Fix ONLY the items listed in the user message — same exercise and item numbers
 - Do not change vocabulary, other exercises, or other items
 - Return one fix object per listed item
-- Every answer is a word from the vocabulary table (or its listed family / synonyms / opposites), inflected to fit the sentence when needed
+- For word-answer tasks, the answer is a word from the vocabulary table (or its listed family / synonyms / opposites), inflected to fit the sentence when needed
 - When the problem asks for a different answer (e.g. "so the answer is F"), write a NEW statement or question whose correct answer is that one
 - Keep the line's format exactly (gaps as ________, options in (a / b / c), [brackets]) — only the words change
 
@@ -4232,6 +4277,11 @@ function mergeItemFixes(data, aiResult, targets) {
     if (!fix) continue;
     const item = getWorksheetItem(merged, t.sheet, t.exercise, t.item);
     if (!item) continue;
+    if (t.typeId === "D13") {
+      const definition = stripMatchLetter(String(fix.answer ?? "")).trim();
+      if (definition.length < 3) continue;
+      fix.answer = definition;
+    }
     if (fix.prompt !== undefined) item.prompt = fix.prompt;
     if (fix.answer !== undefined) item.answer = fix.answer;
     if (fix.stem !== undefined) item.stem = fix.stem;
@@ -4312,9 +4362,9 @@ async function remakeWorksheetItem(form, apiKey, existingData, { sheet, exercise
   // checks on the reply; a reply that ignores it goes back with the reason (studio/remake.js), up to 3 tries.
   const plan = remakePlan({ wish, item: current, siblings: (ex.items || []).filter((i) => i.number !== item), candidates: vocab.map((v) => v.english), kind: "line" });
   const targets = [{ sheet, exercise, item, typeId: ex.typeId, reason: `${plan.instruction}
-Keep the exercise type (${ex.typeId}) and its format exactly; the answer must be a unit word (or its form) from the vocabulary table.` }];
+Keep the exercise type (${ex.typeId}) and its format exactly. Use a word from the unit in the prompt or answer as the format requires.` }];
   const profileId = form.classProfile || existingData.meta?.classProfile;
-  const others = (ex.items || []).filter((i) => i.number !== item).map((i) => i.prompt);
+  const others = (ex.items || []).filter((i) => i.number !== item).map(i => isHalves(ex.typeId) ? [i.prompt, i.answer] : i.prompt);
   const userPrompt = `${buildFixItemsUserPrompt(existingData, targets, vocab)}
 
 The other lines of this exercise (never repeat one of them): ${JSON.stringify(others)}`;
@@ -4330,6 +4380,12 @@ The other lines of this exercise (never repeat one of them): ${JSON.stringify(ot
     const validation = validateWorksheet(data);
     const after = getWorksheetItem(data, sheet, exercise, item);
     problems = remakeProblems(current, after, plan.checks);
+    if (ex.typeId === "D13") problems.push(...validation.issues.filter(msg => msg.startsWith("Dictation exercise " + exercise + " (D13)")));
+    if (after && isHalves(ex.typeId)) {
+      const pairs = getWorksheetExercise(data, sheet, exercise).items;
+      const issue = pairProblem(pairs, pairs.indexOf(after));
+      if (issue) problems.push(issue);
+    }
     problems.push(...issuesStillForTargets(validation.issues, targetKeys, data).map((t) => t.reason));
     if (!problems.length) {
       data.coverageReport = validation.coverage;
@@ -4452,6 +4508,11 @@ html, body { margin: 0; padding: 0; background: #fff; color: #111; }
 
 /* Word bank / word list */
 .ex-cols { columns: 2; column-gap: 8mm; }
+.ws-pairs { break-inside: avoid; }
+.ws-pairs .ws-pair { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: baseline; gap: 2mm; overflow-wrap: anywhere; }
+.ws-pair .st-box { margin-left: 1mm; vertical-align: middle; }
+.ws-end { border-left: .6pt solid var(--rule); padding-left: 4mm; }
+.ws-end b { display: inline-block; min-width: 6mm; }
 .ex-cols > .ex-item { break-inside: avoid; page-break-inside: avoid; }
 .worksheet.ws-writing .ex-item .st-line:not(.tiny):not(.full):not(.gap-xlong) { min-width: min(38mm, 100%); height: 7mm; }
 .worksheet.ws-writing .ex-item .st-line.full { height: 11mm; }
@@ -4827,6 +4888,23 @@ function wsDocxRuns(k, ex, it, levelId) {
 }
 
 /** "Write each word in the right group": the groups side by side in a table, a line for each word. */
+function wsDocxPairs(k, ex) {
+  const { d, run, para } = k;
+  const rows = pairRows(ex.items, ex.pairSeed);
+  return new d.Table({
+    width: { size: 100, type: d.WidthType.PERCENTAGE },
+    rows: rows.map(({ item, letter, ending }, i) => new d.TableRow({
+      cantSplit: true,
+      children: [[item.number, item.prompt + "   [    ]"], [letter, ending]].map(([label, text]) =>
+        new d.TableCell({
+          width: { size: 50, type: d.WidthType.PERCENTAGE },
+          margins: { top: MM, bottom: MM, left: 2 * MM, right: 2 * MM },
+          children: [para([run(label + ".  ", { bold: true }), run(text)], { keepNext: i < rows.length - 1 })],
+        })),
+    })),
+  });
+}
+
 function wsDocxGroups(k, ex) {
   const { d, run, para } = k;
   const groups = (ex.items || []).map((it) => wsItemView(ex, it)).filter((v) => v.kind === "group");
@@ -4891,6 +4969,7 @@ async function buildLingoDocx(data) {
   if (data.lingoLauncher.practice.length) children.push(k.section("Let’s practise"));
   data.lingoLauncher.practice.forEach((ex) => {
     children.push(...k.exerciseHead(ex));
+    if (isHalves(ex.typeId)) { children.push(wsDocxPairs(k, ex)); return; }
     if (ex.wordList?.length) children.push(k.chipsBox(ex.wordList), para([], { spacing: { after: 1 * MM }, keepNext: true }));
     children.push(...k.itemBlock(ex, ex.items.map((it) => k.item(it.number, wsDocxRuns(k, ex, it, meta.classProfile)))));
   });
@@ -4904,6 +4983,7 @@ async function buildDictationDocx(data) {
   const children = [...k.header("Dictation", "Vocabulary test")];
   data.dictation.exercises.forEach((ex) => {
     children.push(...k.exerciseHead(ex));
+    if (isHalves(ex.typeId)) { children.push(wsDocxPairs(k, ex)); return; }
     if (ex.wordBank?.length) {
       if (ex.typeId === "D13") {
         ex.wordBank.forEach((entry) => {
@@ -4942,7 +5022,7 @@ async function buildAnswerKeyDocx(data) {
   const block = (ex, label) => {
     children.push(para([run(`${label} · Exercise ${ex.number}`, { display: true, bold: true, size: 18, caps: true, spacing: 16 }), ...(EXERCISE_LABELS[ex.typeId] ? [run(`   ${EXERCISE_LABELS[ex.typeId]}`, { size: 16, color: k.GREY })] : [])], { keepNext: true, spacing: { before: 2.6 * MM, after: 1 * MM } }));
     (ex.items || []).forEach((it) => {
-      const words = (it.testsWords || []).filter((w) => String(w).trim().toLowerCase() !== String(it.answer || "").trim().toLowerCase()).join(", ");
+      const words = (isHalves(ex.typeId) ? [] : it.testsWords || []).filter((w) => String(w).trim().toLowerCase() !== String(it.answer || "").trim().toLowerCase()).join(", ");
       children.push(k.item(it.number, [run(keyAnswer(ex, it, meta.classProfile), { bold: true, size: 20 }), ...(words ? [run(`   ${words}`, { size: 16, color: k.GREY })] : [])]));
     });
   };

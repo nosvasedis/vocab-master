@@ -1,4 +1,4 @@
-/* Vocab Master — how a worksheet line (D01–D29, L01–L13) looks on paper, the Test Maker's way (pure): letter boxes for
+/* Vocab Master — how a worksheet line (D01–D30, L01–L14) looks on paper, the Test Maker's way (pure): letter boxes for
  * letter help, a–c options to circle instead of "(x / y / z)", a yes/no box, a letter box for matching, numbered step
  * boxes, word chips for sentence order, whole lines for own sentences, a table of groups for sorting.
  * wsItemView() reads a line into parts (also used for Word in app.js); wsItemHtml() draws them.
@@ -9,6 +9,7 @@ import { letterHint, familyHint, revealHint, cleanReveal, revealFor } from "./do
 import { lineHtml, gapLineHtml, hintBoxHtml, isWriteIn, gapsHtml } from "./paper-parts.js";
 import { standardiseBlanks, maskSingleAnswer } from "./gap-fit.js";
 import { WS_KIND_OF } from "./worksheet-tasks.js";
+import { readSteps } from "./ws-checks.js";
 
 /** Count printed prompts, including support actually supplied on individual lines. */
 export function worksheetMix(exercises, levelId) {
@@ -139,7 +140,7 @@ export function joinChoices(body, options) {
 
 /** "a) First… / b) Then…" → ["First…", "Then…"] (the letters are the app's). */
 export function splitSteps(prompt) {
-  const parts = String(prompt || "").split(/\s+\/\s+|\s*\n\s*/).map((s) => s.replace(/^\s*\(?[a-h]\)\s*|^\s*[a-h][.:]\s+/i, "").trim()).filter(Boolean);
+  const parts = readSteps(prompt).map(s => s.replace(/^\s*\(?[a-h]\)\s*|^\s*[a-h][.:]\s+/i, "").trim()).filter(Boolean);
   return parts.length >= 2 ? parts : null;
 }
 export const joinSteps = (steps) => steps.map((s, i) => `${LETTERS[i]}) ${String(s).trim()}`).join(" / ");

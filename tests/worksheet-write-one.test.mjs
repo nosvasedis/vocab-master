@@ -3,7 +3,7 @@
  * for its length (nothing on the worksheets is dictated). */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { configureAi, writeWorksheetExercises, exerciseStatus, validateWorksheet, normalizeWorksheetExercises } from "../desktop/renderer/app.js";
+import { remakeWorksheetItem, configureAi, writeWorksheetExercises, exerciseStatus, validateWorksheet, normalizeWorksheetExercises } from "../desktop/renderer/app.js";
 
 const WORDS = ["volcano", "lava", "crust", "plate", "earthquake", "melt"];
 const row = (english) => ({
@@ -86,6 +86,13 @@ test("a new exercise is added at its place; writing a later new one writes the o
   assert.match(calls[0].userPrompt, /becomes Dictation exercise 3 on the sheet[\s\S]*becomes Dictation exercise 4/);
 });
 
+test("a wrong format from the writer is retried instead of being relabelled", async t => {
+  const calls = mockAi(t, (_, n) => ({ dictation: { exercises: [{ typeId: n === 1 ? "D11" : "D15", items: tf(4) }] } }));
+  const res = await writeWorksheetExercises(form(), "key", sheet(), { plan: plan(["D04", "D15"]), sheet: "dictation", indices: [1] });
+  assert.equal(calls.length, 2);
+  assert.equal(res.data.dictation.exercises[1].typeId, "D15");
+});
+
 test("too few exercises back: one more try; the word list changed: no partial rewrite", async (t) => {
   const calls = mockAi(t, (req, n) => (n === 1 ? { dictation: { exercises: [] } } : { dictation: { exercises: [{ typeId: "D15", items: tf(4) }] } }));
   const res = await writeWorksheetExercises(form(), "key", sheet(), { plan: plan(["D04", "D15"]), sheet: "dictation", indices: [1] });
@@ -105,4 +112,17 @@ test("no riddle is flagged for its length, short clues or one long sentence", ()
     { number: 2, prompt: "I am the very hot red rock that comes out of the top of a mountain when it erupts. What am I? (crust / lava / plate)", answer: "lava" },
   ] });
   assert.deepEqual(validateWorksheet(data).issues.filter((i) => /ex 3 \(D12\)/.test(i) && /words|dictate/.test(i)), []);
+});
+
+test("remaking a D13 line preserves the other word meanings and a usable letter key", async t => {
+  const data = sheet();
+  data.dictation.exercises = [{
+    number: 1, typeId: "D13", wordBank: ["A. molten rock", "B. an erupting mountain", "C. an outer layer"],
+    items: WORDS.slice(0, 3).map((w, i) => ({ number: i + 1, prompt: w + " __________", answer: "BAC"[i], testsWords: [w] })),
+  }];
+  mockAi(t, () => ({ fixes: [{ sheet: "dictation", exercise: 1, item: 1, prompt: "earthquake __________", answer: "a shaking of the ground", testsWords: ["earthquake"] }] }));
+  const r = await remakeWorksheetItem(form(), "", data, { sheet: "dictation", exercise: 1, item: 1 });
+  assert.equal(r.changed, true, r.problems.join("; "));
+  const ex = r.data.dictation.exercises[0];
+  assert.deepEqual(ex.items.map(it => ex.wordBank[it.answer.charCodeAt(0) - 65].slice(3)), ["a shaking of the ground", "molten rock", "an outer layer"]);
 });
