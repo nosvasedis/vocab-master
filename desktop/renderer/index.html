@@ -629,59 +629,119 @@
           <div class="mk mk-sheets mk-sheets-preview">
           <header class="mk-top" data-ws-top></header>
           <div class="mk-body ws-body">
-          <div class="preview-layout">
+          <div class="preview-layout" id="previewLayout">
             <div class="paper-col">
               <div class="paper-toolbar">
                 <div class="segmented" id="sheetSeg" data-segmented>
                   <span class="seg-thumb"></span>
-                  <button type="button" data-value="lingo">🚀 Lingo Launcher</button>
-                  <button type="button" data-value="dictation" title="Written vocabulary test">📝 Dictation</button>
-                  <button type="button" data-value="answer">📋 Answer key</button>
+                  <button type="button" data-value="lingo" title="Vocabulary study sheet"><span class="seg-emoji" aria-hidden="true">🚀</span><span>Lingo Launcher</span></button>
+                  <button type="button" data-value="dictation" title="Written vocabulary test"><span class="seg-emoji" aria-hidden="true">📝</span><span>Dictation</span></button>
+                  <button type="button" data-value="answer" title="Teacher’s copy with every answer"><span class="seg-emoji" aria-hidden="true">📋</span><span>Answer key</span></button>
                 </div>
-                <p class="edit-hint tb-hint" id="editHint"><svg class="i i-xs"><use href="#i-pencil"/></svg><span>Click to edit · hover a line for ✨ Remake</span></p>
-                <button type="button" class="btn btn-secondary btn-sm" data-action="open-projector" title="Show the student sheet in class"><svg class="i i-sm"><use href="#i-monitor"/></svg>Project</button>
-                <div class="zoom-ctl">
-                  <button type="button" class="icon-btn sm" id="zoomOut" aria-label="Zoom out"><svg class="i i-sm"><use href="#i-zoom-out"/></svg></button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="zoomLabel" title="Fit page width" aria-label="Fit page width">100%</button>
-                  <button type="button" class="icon-btn sm" id="zoomIn" aria-label="Zoom in"><svg class="i i-sm"><use href="#i-zoom-in"/></svg></button>
+                <button type="button" class="tb-toggle" id="optAnswers" aria-pressed="false" title="Show the answers on screen (never printed)"><svg class="i i-sm"><use href="#i-eye"/></svg><span>Answers</span></button>
+                <div class="tb-end">
+                  <button type="button" class="btn btn-secondary btn-sm" data-action="open-projector" title="Show the student sheet on the board" aria-label="Project"><svg class="i i-sm"><use href="#i-monitor"/></svg><span>Project</span></button>
+                  <div class="zoom-ctl">
+                    <button type="button" class="icon-btn sm" id="zoomOut" aria-label="Zoom out"><svg class="i i-sm"><use href="#i-zoom-out"/></svg></button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="zoomLabel" title="Fit page width" aria-label="Fit page width">100%</button>
+                    <button type="button" class="icon-btn sm" id="zoomIn" aria-label="Zoom in"><svg class="i i-sm"><use href="#i-zoom-in"/></svg></button>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm insp-open-btn" id="inspToggle" aria-controls="inspector" aria-expanded="false"><svg class="i i-sm"><use href="#i-sliders"/></svg><span>Export &amp; options</span></button>
                 </div>
               </div>
+              <p class="edit-hint stage-hint" id="editHint"><svg class="i i-xs"><use href="#i-pencil"/></svg><span>Click any line to edit it · hover it for <b>✨ Remake</b>, add or delete</span></p>
               <div class="paper-stage" id="paperStage">
                 <div class="paper" id="paper"></div>
               </div>
             </div>
 
-            <aside class="inspector" id="inspector">
-              <div class="insp-card insp-export">
-                <div class="insp-title"><svg class="i i-sm"><use href="#i-package"/></svg>Export</div>
-                <button type="button" class="btn btn-primary btn-block btn-lg" id="btnExportPack"><svg class="i"><use href="#i-package"/></svg>Export full unit pack</button>
+            <div class="insp-scrim" id="inspScrim" aria-hidden="true"></div>
+            <aside class="inspector" id="inspector" aria-label="Export and sheet options">
+              <div class="insp-drawer-head">
+                <strong>Export &amp; options</strong>
+                <button type="button" class="icon-btn sm" id="inspClose" aria-label="Close"><svg class="i i-sm"><use href="#i-x"/></svg></button>
+              </div>
+
+              <section class="insp-card insp-export" aria-labelledby="exportTitle">
+                <div class="insp-title" id="exportTitle"><svg class="i i-sm"><use href="#i-package"/></svg>Export</div>
+                <button type="button" class="btn btn-primary btn-block btn-lg" id="btnExportPack"><svg class="i"><use href="#i-package"/></svg>Export the whole unit</button>
                 <p class="insp-note" id="packNote">Lingo Launcher, Dictation &amp; Answer Key as Word + PDF.</p>
-                <div class="insp-sub">Current sheet</div>
-                <div class="export-row">
-                  <button type="button" class="export-btn" id="btnDocx"><svg class="i"><use href="#i-word"/></svg><span>Word</span></button>
-                  <button type="button" class="export-btn" id="btnPdf"><svg class="i"><use href="#i-pdf"/></svg><span>PDF</span></button>
-                  <button type="button" class="export-btn" id="btnPrint"><svg class="i"><use href="#i-printer"/></svg><span>Print</span></button>
+                <div class="export-sheet">
+                  <span class="export-sheet-l">Only this sheet <b id="exportFor">Lingo Launcher</b></span>
+                  <div class="export-row">
+                    <button type="button" class="export-btn" id="btnPrint" title="Print this sheet"><svg class="i"><use href="#i-printer"/></svg><span>Print</span></button>
+                    <button type="button" class="export-btn" id="btnPdf" title="Save this sheet as a PDF"><svg class="i"><use href="#i-pdf"/></svg><span>PDF</span></button>
+                    <button type="button" class="export-btn" id="btnDocx" title="Save this sheet as a Word file"><svg class="i"><use href="#i-word"/></svg><span>Word</span></button>
+                  </div>
+                </div>
+                <button type="button" class="insp-link" id="btnDuplicate"><svg class="i i-xs"><use href="#i-copy"/></svg>Duplicate this unit for another class</button>
+              </section>
+
+              <div class="insp-tabs" id="inspTabs" role="tablist" aria-label="Sheet options">
+                <button type="button" role="tab" class="insp-tab active" data-insp-tab="design" aria-selected="true" aria-controls="inspPaneDesign"><svg class="i i-xs"><use href="#i-palette"/></svg><span>Look</span></button>
+                <button type="button" role="tab" class="insp-tab" data-insp-tab="sheet" aria-selected="false" aria-controls="inspPaneSheet"><svg class="i i-xs"><use href="#i-file"/></svg><span>This sheet</span></button>
+                <button type="button" role="tab" class="insp-tab" data-insp-tab="coverage" aria-selected="false" aria-controls="inspPaneCoverage"><svg class="i i-xs"><use href="#i-target"/></svg><span>Coverage</span><span class="insp-tab-dot hidden" id="covTabDot"></span></button>
+              </div>
+
+              <!-- Look: the same for every sheet of the unit -->
+              <div class="insp-pane active" data-insp-pane="design" id="inspPaneDesign" role="tabpanel">
+                <p class="insp-scope"><svg class="i i-xs"><use href="#i-layers"/></svg>For every sheet of this unit</p>
+                <div class="insp-card" id="lookCard">
+                  <div class="insp-title"><svg class="i i-sm"><use href="#i-sliders"/></svg>Text &amp; pictures</div>
+                  <div class="insp-field">
+                    <span class="insp-field-l">Text size</span>
+                    <div class="segmented sm seg-block" id="textSizeSeg" data-segmented>
+                      <span class="seg-thumb"></span>
+                      <button type="button" data-value="small" title="Smaller">A−</button>
+                      <button type="button" data-value="standard" title="Standard">A</button>
+                      <button type="button" data-value="large" title="Larger">A+</button>
+                      <button type="button" data-value="xlarge" title="Largest">A++</button>
+                    </div>
+                  </div>
+                  <div class="insp-field">
+                    <span class="insp-field-l">Spacing</span>
+                    <div class="segmented sm seg-block" id="densitySeg" data-segmented>
+                      <span class="seg-thumb"></span>
+                      <button type="button" data-value="compact">Compact</button>
+                      <button type="button" data-value="standard">Standard</button>
+                      <button type="button" data-value="comfortable">Roomy</button>
+                    </div>
+                  </div>
+                  <div class="insp-field">
+                    <label class="insp-field-l" for="picStyle">Pictures</label>
+                    <select class="select sm" id="picStyle"></select>
+                    <small class="insp-note" id="picHint"></small>
+                  </div>
+                </div>
+                <div class="insp-card" id="headerCard">
+                  <div class="insp-title"><svg class="i i-sm"><use href="#i-graduation"/></svg>Header</div>
+                  <p class="insp-note" id="schoolNote"></p>
+                  <button type="button" class="btn btn-secondary btn-sm btn-block" id="btnHeader"><svg class="i i-sm"><use href="#i-pencil"/></svg>Edit school, title, unit &amp; class</button>
                 </div>
               </div>
 
-              <div class="insp-tabs" id="inspTabs" role="tablist" aria-label="Sheet inspector tools">
-                <button type="button" role="tab" class="insp-tab active" data-insp-tab="layout" aria-selected="true"><svg class="i i-xs"><use href="#i-sliders"/></svg><span>Layout</span></button>
-                <button type="button" role="tab" class="insp-tab" data-insp-tab="coverage" aria-selected="false"><svg class="i i-xs"><use href="#i-target"/></svg><span>Coverage</span><span class="insp-tab-dot hidden" id="covTabDot"></span></button>
-                <button type="button" role="tab" class="insp-tab" data-insp-tab="class" aria-selected="false"><svg class="i i-xs"><use href="#i-users"/></svg><span>In class</span></button>
-              </div>
-
-              <div class="insp-pane active" data-insp-pane="layout">
-                <div class="insp-card" id="pageSettings">
-                  <div class="insp-title"><svg class="i i-sm"><use href="#i-file"/></svg>A4 · Print &amp; PDF <span class="insp-for" id="pageTotal" aria-live="polite"></span></div>
+              <!-- Pages: this sheet only (follows the switch above the paper) -->
+              <div class="insp-pane hidden" data-insp-pane="sheet" id="inspPaneSheet" role="tabpanel">
+                <p class="insp-scope"><svg class="i i-xs"><use href="#i-file"/></svg>Only for the <b id="layoutFor">Lingo Launcher</b></p>
+                <div class="insp-card" id="sheetCard">
+                  <div class="insp-title"><svg class="i i-sm"><use href="#i-list"/></svg>On the sheet</div>
                   <label class="page-field" data-layout-row="copyMode">Written test<select class="select sm" id="copyMode">
                     <option value="shared">Shared copy</option>
                     <option value="individual">Write on sheet</option>
                     <option value="plain">Plain copy</option>
                   </select></label>
-                  <label class="switch" data-layout-row="separatePractice"><input type="checkbox" id="separatePractice" /><span class="track"></span><span class="sw-text">Practise from memory<small>Start practice on a fresh page after the word table</small></span></label>
-                  <label class="page-field">Pages<select class="select sm" id="pageTarget"><option value="0">Auto</option></select></label>
+                  <label class="switch" data-layout-row="studentHeader"><input type="checkbox" data-layout="studentHeader" /><span class="track"></span><span class="sw-text">Student box<small>Name · Class · Date · Score</small></span></label>
+                  <label class="switch" data-layout-row="handwriting"><input type="checkbox" data-layout="handwriting" /><span class="track"></span><span class="sw-text">More writing space<small>Wider gaps and taller lines</small></span></label>
+                  <label class="switch" data-layout-row="scoreBoxes"><input type="checkbox" data-layout="scoreBoxes" /><span class="track"></span><span class="sw-text">Score per exercise<small>A “__ / 5” box by each exercise</small></span></label>
+                  <label class="switch" data-layout-row="greekHelp"><input type="checkbox" data-layout="greekHelp" /><span class="track"></span><span class="sw-text">Greek help line<small>Each task line also in Greek</small></span></label>
+                  <label class="switch" data-layout-row="footer"><input type="checkbox" data-layout="footer" /><span class="track"></span><span class="sw-text">Page numbers<small>A footer in PDF and Word files</small></span></label>
+                </div>
+                <div class="insp-card" id="pageSettings">
+                  <div class="insp-title"><svg class="i i-sm"><use href="#i-printer"/></svg>A4 pages <span class="insp-for" id="pageTotal" aria-live="polite"></span></div>
+                  <label class="page-field">Fit on<select class="select sm" id="pageTarget"><option value="0">Auto</option></select></label>
                   <p class="insp-note" id="pageFeedback" role="status"></p>
                   <nav id="pageLinks" aria-label="Jump to page"></nav>
+                  <label class="switch" data-layout-row="separatePractice"><input type="checkbox" id="separatePractice" /><span class="track"></span><span class="sw-text">Practise from memory<small>Practice starts on a fresh page after the word table</small></span></label>
                   <details class="page-more">
                     <summary><svg class="i i-xs"><use href="#i-chevron-right"/></svg>Margins &amp; page breaks</summary>
                     <label class="page-field">Side margins<select class="select sm" id="pageInset"><option value="0">14 mm</option><option value="4">18 mm</option><option value="8">22 mm</option></select></label>
@@ -690,54 +750,13 @@
                     <button type="button" class="btn btn-secondary btn-sm btn-block" id="pageReset"><svg class="i i-sm"><use href="#i-undo"/></svg>Reset page settings</button>
                   </details>
                 </div>
-
-                <div class="insp-card">
-                  <div class="insp-title"><svg class="i i-sm"><use href="#i-sliders"/></svg>Layout <span class="insp-for" id="layoutFor">· Lingo Launcher</span></div>
-                  <label class="switch" data-layout-row="studentHeader"><input type="checkbox" data-layout="studentHeader" /><span class="track"></span><span class="sw-text">Student box<small>Name · Class · Date · Score</small></span></label>
-                  <label class="switch" data-layout-row="handwriting"><input type="checkbox" data-layout="handwriting" /><span class="track"></span><span class="sw-text">More writing space<small>Wider gaps and taller lines on A4 · Print &amp; PDF</small></span></label>
-                  <label class="switch" data-layout-row="scoreBoxes"><input type="checkbox" data-layout="scoreBoxes" /><span class="track"></span><span class="sw-text">Score per exercise<small>A “__ / 5” box by each exercise</small></span></label>
-                  <label class="switch" data-layout-row="greekHelp"><input type="checkbox" data-layout="greekHelp" /><span class="track"></span><span class="sw-text">Greek help line<small>Each task line also in Greek (A–C Senior)</small></span></label>
-                  <label class="switch" data-layout-row="footer"><input type="checkbox" data-layout="footer" /><span class="track"></span><span class="sw-text">Footer with page numbers<small>In PDF and Word files</small></span></label>
-                  <button type="button" class="btn btn-secondary btn-sm btn-block" id="btnHeader"><svg class="i i-sm"><use href="#i-sliders"/></svg>Header: school, title, unit, class…</button>
-                  <div class="insp-sub">Pictures</div>
-                  <select class="select sm" id="picStyle" aria-label="Picture style"></select>
-                  <p class="insp-note" id="picHint"></p>
-                  <label class="switch"><input type="checkbox" id="optAnswers" /><span class="track"></span><span class="sw-text">Show answers<small>On screen only — never printed</small></span></label>
-                  <p class="insp-note" id="schoolNote"></p>
-                  <div class="insp-sub">Spacing</div>
-                  <div class="segmented sm seg-block" id="densitySeg" data-segmented>
-                    <span class="seg-thumb"></span>
-                    <button type="button" data-value="compact">Compact</button>
-                    <button type="button" data-value="standard">Standard</button>
-                    <button type="button" data-value="comfortable">Roomy</button>
-                  </div>
-                  <div class="insp-sub">Text size</div>
-                  <div class="segmented sm seg-block" id="textSizeSeg" data-segmented>
-                    <span class="seg-thumb"></span>
-                    <button type="button" data-value="small" title="Smaller">A−</button>
-                    <button type="button" data-value="standard" title="Standard">A</button>
-                    <button type="button" data-value="large" title="Larger">A+</button>
-                    <button type="button" data-value="xlarge" title="Largest">A++</button>
-                  </div>
-                </div>
               </div>
 
-              <div class="insp-pane hidden" data-insp-pane="coverage">
+              <div class="insp-pane hidden" data-insp-pane="coverage" id="inspPaneCoverage" role="tabpanel">
                 <div class="insp-card">
                   <div class="insp-title"><svg class="i i-sm"><use href="#i-target"/></svg>Word coverage</div>
                   <p class="insp-note" id="skillMix"></p>
                   <div id="coveragePanel"></div>
-                </div>
-              </div>
-
-              <div class="insp-pane hidden" data-insp-pane="class">
-                <div class="insp-card">
-                  <div class="insp-title"><svg class="i i-sm"><use href="#i-users"/></svg>In class</div>
-                  <div class="class-actions">
-                    <button type="button" class="btn btn-secondary btn-block" data-action="open-projector"><svg class="i i-sm"><use href="#i-monitor"/></svg>Projector mode</button>
-                    <button type="button" class="btn btn-accent btn-block" data-action="ws-games"><svg class="i i-sm"><use href="#i-gamepad"/></svg>Play games</button>
-                  </div>
-                  <button type="button" class="btn btn-ghost btn-sm btn-block" id="btnDuplicate"><svg class="i i-sm"><use href="#i-copy"/></svg>Duplicate for another class</button>
                 </div>
               </div>
             </aside>
