@@ -4,9 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { wireImageFallback } from "../desktop/renderer/js/img-fallback.js";
 
-const ROOT = new URL("../desktop/renderer/", import.meta.url).pathname;
+// fileURLToPath, not URL.pathname: the latter keeps %-escapes and a leading "/C:" on Windows.
+const ROOT = fileURLToPath(new URL("../desktop/renderer/", import.meta.url));
 function* files(dir) {
   for (const n of readdirSync(dir)) {
     if (n === "vendor" || n === "node_modules" || n === "assets") continue;
