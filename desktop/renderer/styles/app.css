@@ -556,6 +556,7 @@
 /* A4 · Print & PDF card: the same fields, switches and notes as the other inspector cards */
 .page-field { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 500; color: var(--text); }
 .page-field .select { margin-left: auto; width: 116px; }
+.page-field #copyMode { width: 146px; }
 #pageFeedback { margin: 0; }
 #pageLinks:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; }
 #pageLinks button { min-width: 30px; padding: 4px 8px; }
@@ -736,6 +737,10 @@ button.cov-chip[data-cov-find]:hover, button.cov-chip[data-cov-find]:focus-visib
 }
 .projector.closing { animation: fade-out 200ms var(--ease) both; }
 .pj-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); flex-wrap: wrap; }
+.pj-vocab { color: white; background: #303449; border: 1px solid #565b75; border-radius: 9px; padding: 7px; font: 600 13px var(--font-ui); }
+.pj-confirm { margin: auto; padding: 24px; border: 0; border-radius: 16px; color: var(--text); background: var(--bg); text-align: center; }
+.pj-confirm p { margin: 0 0 18px; font: 650 18px var(--font-ui); }
+.pj-confirm::backdrop { background: #07091cce; }
 .pj-source { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 360px; margin-right: auto; padding: 6px 10px 6px 6px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; background: rgba(255, 255, 255, 0.04); color: #fff; text-align: left; cursor: pointer; transition: background 140ms, border-color 140ms; }
 .pj-source:hover { background: rgba(255, 255, 255, 0.09); border-color: rgba(255, 255, 255, 0.2); }
 .pj-source > .i { color: #8f95b5; flex: none; }
@@ -805,6 +810,10 @@ button.cov-chip[data-cov-find]:hover, button.cov-chip[data-cov-find]:focus-visib
 .pj-pick-text b { font: 650 14px var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pj-pick-text small { font-size: 12px; color: #a9aec6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pj-pick-empty { padding: 20px 10px; color: #a9aec6; text-align: center; }
+@media (max-width: 1490px) {
+  .pj-bar:has(.pj-vocab:not(.hidden)) .pj-source { max-width: 190px; }
+  .pj-bar:has(.pj-vocab:not(.hidden)) .pj-modes button span { display: none; }
+}
 @media (max-width: 1100px) {
   .pj-modes button span, .pj-btn span { display: none; }
   .pj-source { max-width: 240px; }

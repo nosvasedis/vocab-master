@@ -4,6 +4,7 @@
 import { escapeHtml as esc, worksheetHeaderHtml, worksheetSectionHtml, WORKSHEET_PRINT_CSS } from "../app.js";
 import { picUrl } from "../js/pics.js";
 import { SKILLS, TASKS, DICTATION_STYLES } from "./tasks.js";
+import { gapAnswers } from "./dictation.js";
 import { LETTERS, answerKeyRows, boldWordsInstead, docPoints, exampleGapFill, matchList, orderList, playedScript, starterPieces, starterWords, sectionRubric, showsExample, sortBank, speakingPlan, starterText, sortRows, starterHasLine, USE_MARKING } from "./doc-model.js";
 import { textSizeKey } from "./text-size.js";
 import { lineHtml, hintBoxHtml, isWriteIn, gapsHtml } from "./paper-parts.js";
@@ -281,10 +282,10 @@ function dictationHtml(section, layout, showAnswers) {
   const style = section.style;
   const s = section.sentences || [];
   if (style === "gapped") {
-    return s.map((x) => `<div class="ex-item st-item">${`<span class="item-num">${x.n}</span>`}<div class="item-text">${withGaps(x.gapped)}${showAnswers ? `<span class="teacher-ans-pill">✓ ${esc(x.answers.join(", "))}</span>` : ""}</div></div>`).join("");
+    return s.map((x) => `<div class="ex-item st-item">${`<span class="item-num">${x.n}</span>`}<div class="item-text">${withGaps(x.gapped)}${showAnswers ? `<span class="teacher-ans-pill">✓ ${esc(gapAnswers(x).join(", "))}</span>` : ""}</div></div>`).join("");
   }
   if (style === "picture") {
-    const grid = `<div class="pic-grid st-dict-pics">${(section.pictures || []).map((p) => `<div class="ex-item pic-card"><span class="item-num">${esc((p.letter || "").toUpperCase())}</span><div class="pic-frame">${layout.pictures ? pic(p.pic) : ""}</div><div class="st-dict-pic-lines"><span>No. ${line("tiny")}</span>${line("short")}</div>${showAnswers ? `<span class="teacher-ans-pill">✓ ${esc(p.n)} · ${esc(p.word)}</span>` : ""}</div>`).join("")}</div>`;
+    const grid = `<div class="pic-grid st-dict-pics">${(section.pictures || []).map((p) => `<div class="ex-item pic-card"><span class="item-num">${esc((p.letter || "").toUpperCase())}</span><div class="pic-frame">${pic(p.pic)}</div><div class="st-dict-pic-lines"><span>No. ${line("tiny")}</span>${line("short")}</div>${showAnswers ? `<span class="teacher-ans-pill">✓ ${esc(p.n)} · ${esc(p.word)}</span>` : ""}</div>`).join("")}</div>`;
     return grid;
   }
   if (style === "dictogloss") {
@@ -346,7 +347,7 @@ export function renderTeacherPack(doc, options = {}) {
       const style = DICTATION_STYLES[s.style] || {};
       h += `<p class="st-teacher-note">${esc(style.hint || "")}${s.repeats ? ` Read each sentence ${s.repeats} times${s.punctuationAloud ? ", saying the punctuation (comma, full stop)" : ""}.` : ""}</p>`;
       if (s.text) h += `<div class="st-script"><p>${esc(s.text)}</p></div>`;
-      if (s.sentences?.length && s.style !== "dictogloss" && s.style !== "running") h += s.sentences.map((x) => `<p class="ex-item"><span class="item-num">${x.n}</span><span class="item-text">${esc(x.text)}${s.style === "gapped" ? ` <span class="ans-tests-tag">gaps: ${esc(x.answers.join(", "))}</span>` : ""}${s.style === "picture" && x.letter ? ` <span class="ans-tests-tag">picture ${esc(x.letter.toUpperCase())}</span>` : ""}</span></p>`).join("");
+      if (s.sentences?.length && s.style !== "dictogloss" && s.style !== "running") h += s.sentences.map((x) => `<p class="ex-item"><span class="item-num">${x.n}</span><span class="item-text">${esc(x.text)}${s.style === "gapped" ? ` <span class="ans-tests-tag">gaps: ${esc(gapAnswers(x).join(", "))}</span>` : ""}${s.style === "picture" && x.letter ? ` <span class="ans-tests-tag">picture ${esc(x.letter.toUpperCase())}</span>` : ""}</span></p>`).join("");
       if (s.style === "running" && s.strips?.length) h += `<p class="st-teacher-note">Wall strips (print the strips page, cut and stick them around the room):</p>${s.strips.map((t, k) => `<p class="ex-item"><span class="item-num">${k + 1}</span><span class="item-text">${esc(t)}</span></p>`).join("")}`;
       return `${h}</section>`;
     }

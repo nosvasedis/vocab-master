@@ -2,6 +2,7 @@
  * Built in Node (web server / desktop main) from the same doc model as the HTML; pictures arrive as PNG
  * copies in meta.picPng. The docx library is passed in by app.js (buildStudioDocx). */
 import { SKILLS, TASKS, DICTATION_STYLES } from "./tasks.js";
+import { gapAnswers } from "./dictation.js";
 import { LETTERS, answerKeyRows, boldWordsInstead, orderList, starterPieces, starterWords, docPoints, exampleGapFill, matchList, playedScript, sectionRubric, showsExample, sortBank, speakingCardLabel, speakingPlan, starterText, sortRows, starterHasLine, USE_MARKING } from "./doc-model.js";
 import { scaledSize } from "./text-size.js";
 import { gapsText } from "./paper-parts.js";
@@ -16,7 +17,7 @@ export async function buildStudioDocx({ doc, which = "student" }, d) {
   const meta = doc.meta || {};
   const pics = meta.picPng || {};
   const greek = !!meta.greek;
-  const showPics = meta.pictures !== false;
+  const showPics = meta.pictures !== false || (doc.kind === "dictation" && doc.sections?.[0]?.style === "picture");
   const toBytes = (b64) => (typeof Buffer !== "undefined" ? Buffer.from(b64, "base64") : Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
   const textSize = meta.layout?.textSize;
   const run = (text, o = {}) => new d.TextRun({ text: String(text ?? ""), font: o.display ? DISPLAY : FONT, size: scaledSize(o.size || 22, textSize), bold: o.bold, italics: o.italics, color: o.color });
@@ -127,7 +128,7 @@ export async function buildStudioDocx({ doc, which = "student" }, d) {
       children.push(para([run(TASKS[s.task]?.label || DICTATION_STYLES[s.style]?.label || "", { italics: true, size: 18, color: "555555" })], { keepNext: true }));
       if (s.skill === "dictation") {
         if (s.text) children.push(box([para([run(s.text, { size: 21 })])]));
-        (s.style === "dictogloss" || s.style === "running" ? [] : s.sentences).forEach((x) => children.push(item(x.n, [run(x.text), ...(s.style === "gapped" ? [run(`   (${x.answers.join(", ")})`, { color: "777777", size: 18 })] : []), ...(x.letter ? [run(`   picture ${x.letter.toUpperCase()}`, { color: "777777", size: 18 })] : [])])));
+        (s.style === "dictogloss" || s.style === "running" ? [] : s.sentences).forEach((x) => children.push(item(x.n, [run(x.text), ...(s.style === "gapped" ? [run(`   (${gapAnswers(x).join(", ")})`, { color: "777777", size: 18 })] : []), ...(x.letter ? [run(`   picture ${x.letter.toUpperCase()}`, { color: "777777", size: 18 })] : [])])));
         return;
       }
       if (s.script?.length) children.push(box(playedScript(s, meta.layout).map((l) => para([run(`${l.speaker}: `, { bold: true, size: 20 }), run(l.text, { size: 20 })]))));

@@ -6,6 +6,16 @@ import { normalizeItem } from "../desktop/renderer/studio/doc-model.js";
 import { normalizeWorksheetExercises } from "../desktop/renderer/app.js";
 
 const rows = n => Array.from({ length: n }, (_, i) => ({ top: 10*i, bottom: 10*i+10 }));
+test("A4 reserves the repeated instruction and bank only at a continuation start", () => {
+  const blocks = rows(8);
+  for (const b of blocks.slice(1)) Object.assign(b, { continuation: true, repeatHeight: 20 });
+  assert.deepEqual(pagePlan(blocks, 50).map(p => p.length), [5, 3]);
+  assert.deepEqual(pagePlan(blocks, 80).map(p => p.length), [8]);
+  blocks[3].force = true;
+  const pages = pagePlan(blocks, 50);
+  assert.equal(pages[1][0], blocks[3]);
+  assert.deepEqual(pages.slice(1).map(p => p.length).sort(), [2, 3]);
+});
 test("A4 auto balances rows and respects forced starts, even against a smaller target", () => {
   const blocks = rows(8);
   assert.deepEqual(pagePlan(blocks, 60).map(p => p.length), [4, 4]);

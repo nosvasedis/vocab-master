@@ -226,7 +226,7 @@ export function dictationSegments(sentences, engine, { repeats = 2, levelId = ""
   sentences.forEach((s, i) => {
     for (let r = 0; r < repeats; r++) {
       const slow = r > 0;
-      const text = spokenText(slow && punctuation ? withPunctuation(s) : s);
+      const text = spokenText((slow || repeats === 1) && punctuation ? withPunctuation(s) : s);
       const speed = naturalSpeed(levelId, slow);
       out.push({
         index: i, slow, text,
