@@ -1,4 +1,4 @@
-/* Vocab Master — how a worksheet line (D01–D29, L01–L13) looks on paper, the Test Maker's way (pure): letter boxes for
+/* Vocab Master — how a worksheet line (D01–D30, L01–L14) looks on paper, the Test Maker's way (pure): letter boxes for
  * letter help, a–c options to circle instead of "(x / y / z)", a yes/no box, a letter box for matching, numbered step
  * boxes, word chips for sentence order, whole lines for own sentences, a table of groups for sorting.
  * wsItemView() reads a line into parts (also used for Word in app.js); wsItemHtml() draws them.
@@ -8,6 +8,22 @@ import { levelIndex, KNOBS } from "./tasks.js";
 import { letterHint, familyHint, revealHint, cleanReveal, revealFor } from "./doc-model.js";
 import { lineHtml, gapLineHtml, hintBoxHtml, isWriteIn, gapsHtml } from "./paper-parts.js";
 import { standardiseBlanks, maskSingleAnswer } from "./gap-fit.js";
+import { WS_KIND_OF } from "./worksheet-tasks.js";
+import { readSteps } from "./ws-checks.js";
+
+/** Count printed prompts, including support actually supplied on individual lines. */
+export function worksheetMix(exercises, levelId) {
+  const counts = { recognise: 0, guided: 0, recall: 0, create: 0 };
+  for (const ex of exercises || []) {
+    const kind = WS_KIND_OF[ex.typeId];
+    if (!kind) continue;
+    for (const item of ex.items || []) {
+      const guided = kind === "recall" && (ex.wordBank?.length || ex.wordList?.length || itemHint(ex, item, levelId));
+      counts[guided ? "guided" : kind]++;
+    }
+  }
+  return counts;
+}
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const GAP = /_{3,}/;
@@ -124,7 +140,7 @@ export function joinChoices(body, options) {
 
 /** "a) First… / b) Then…" → ["First…", "Then…"] (the letters are the app's). */
 export function splitSteps(prompt) {
-  const parts = String(prompt || "").split(/\s+\/\s+|\s*\n\s*/).map((s) => s.replace(/^\s*\(?[a-h]\)\s*|^\s*[a-h][.:]\s+/i, "").trim()).filter(Boolean);
+  const parts = readSteps(prompt).map(s => s.replace(/^\s*\(?[a-h]\)\s*|^\s*[a-h][.:]\s+/i, "").trim()).filter(Boolean);
   return parts.length >= 2 ? parts : null;
 }
 export const joinSteps = (steps) => steps.map((s, i) => `${LETTERS[i]}) ${String(s).trim()}`).join(" / ");

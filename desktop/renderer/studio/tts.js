@@ -98,7 +98,7 @@ export function readDictation(sentences, { repeats = 2, rate = 0.85, punctuation
   const spoken = (s) => (punctuation ? s.replace(/,/g, ", comma,").replace(/\?\s*$/, ", question mark.").replace(/\.\s*$/, ", full stop.").replace(/!\s*$/, ", exclamation mark.") : s);
   const lines = [];
   sentences.forEach((s, i) => {
-    for (let r = 0; r < repeats; r++) lines.push({ i, text: r === 0 ? s : spoken(s), slow: r > 0 });
+    for (let r = 0; r < repeats; r++) lines.push({ i, text: r === 0 && repeats > 1 ? s : spoken(s), slow: r > 0 });
   });
   const ctl = { stopped: false, timers: [] };
   ctl.stop = () => { ctl.stopped = true; ctl.timers.forEach(clearTimeout); try { window.speechSynthesis.cancel(); } catch { /* ignore */ } };

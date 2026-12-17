@@ -277,6 +277,7 @@ function lineFormProblem(typeId, item, vocab = []) {
     if (!c) return typeId === "L02" ? "the sentence needs its options in brackets: (a / b)" : "";
     if (c.options.length < 2) return "the line needs at least two options";
     if (new Set(c.options.map(norm)).size < c.options.length) return "two options are the same word";
+    if (typeId === "D12" && c.options.length !== 3) return "a riddle needs exactly three choices";
     const right = c.options.filter((o) => same(o, answer)).length;
     if (!right) return `the answer "${answer}" is not one of the options (${c.options.join(" / ")})`;
     return "";
@@ -284,14 +285,15 @@ function lineFormProblem(typeId, item, vocab = []) {
   switch (typeId) {
     case "D11": {
       const list = prompt.split(",").map((s) => s.trim()).filter(Boolean);
-      if (list.length > 4) return "an odd-one-out line needs exactly 4 words";
+      if (list.length !== 4) return "an odd-one-out line needs exactly 4 words";
+      if (new Set(list.map(norm)).size !== 4) return "use four different words";
       if (list.length === 4 && !list.some((w) => same(w, answer))) return `the answer "${answer}" is not one of the 4 words`;
       return "";
     }
     case "L09": return "";
     case "D21": {
       const steps = readSteps(prompt);
-      if (steps.length < 3) return "the line needs 3–4 mixed-up steps: a) … / b) … / c) …";
+      if (steps.length < 3 || steps.length > 4) return "the line needs 3–4 mixed-up steps: a) … / b) … / c) …";
       const letters = (answer.toLowerCase().match(/\b[a-h]\b/g) || []);
       const want = "abcdefgh".slice(0, steps.length).split("");
       if (bag(letters) !== bag(want)) return `the answer must give the order of all ${steps.length} steps once each (e.g. "${want.slice().reverse().join(", ")}")`;

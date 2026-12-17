@@ -231,7 +231,7 @@ function build() {
   $("dcOptions").addEventListener("click", onControls);
   $("dcOptions").addEventListener("change", (e) => {
     const k = e.target.dataset.opt;
-    if (k) { dc.spec[k] = e.target.checked; savePrefs(); if (dc.doc) { dc.doc.meta.greek = !!dc.spec.greek; dc.doc.meta.pictures = !!dc.spec.pictures; renderPaper(); } }
+    if (k) { dc.spec[k] = e.target.checked; savePrefs(); if (dc.doc) { dc.doc.meta.greek = !!dc.spec.greek; renderPaper(); } }
   });
   $("dcReady").addEventListener("click", (e) => { const b = e.target.closest("#dcGenerate"); if (b) generate(b); });
   $("dcOutline").addEventListener("click", (e) => {
@@ -350,7 +350,6 @@ function renderOptions() {
     <div class="st-switches mk-switches">
       ${switchHtml("punctuationAloud", "Say the punctuation", "“comma”, “full stop” — great for younger classes", s.punctuationAloud)}
       ${switchHtml("greek", "Instructions also in Greek", "A small Greek line under the English one", s.greek)}
-      ${switchHtml("pictures", "Show pictures", "The app’s illustrations (picture dictation)", s.pictures)}
     </div>`;
   $("dcOptions").querySelectorAll("[data-segmented]").forEach((root) => {
     segmented(root, { value: String(s[root.dataset.seg]), onChange: (v) => { s[root.dataset.seg] = /^\d+$/.test(v) ? Number(v) : v; savePrefs(); renderOptions(); } });
@@ -424,7 +423,7 @@ function renderOutline() {
       <span class="mk-hint">${esc(d.meta?.label || "")}</span>
       <div class="mk-outline-meter"><span><b>${n}</b> ${n === 1 ? "sentence" : "sentences"}</span><span><b>${readAloudLines(d).length}</b> to read</span></div>
     </div>
-    <ol class="mk-outline-parts">${(sec.sentences || []).slice(0, 15).map((x, i) => `<li><span class="mk-op-ico">${i + 1}</span><span class="mk-op-t"><b>${esc(x.text || "")}</b></span><span></span></li>`).join("")}</ol>
+    <ol class="mk-outline-parts">${(sec.sentences || []).map((x, i) => `<li><span class="mk-op-ico">${i + 1}</span><span class="mk-op-t"><b>${dc.sheet === "teacher" ? esc(x.text || "") : "Sentence " + (i + 1)}</b></span><span></span></li>`).join("")}</ol>
     <div class="mk-outline-acts">
       <button type="button" class="btn btn-secondary btn-sm" data-again>${icon("refresh", "i-sm")}Make it again</button>
       <button type="button" class="btn btn-ghost btn-sm" data-mk-go="1">${icon("layers", "i-sm")}Another style</button>
@@ -653,9 +652,9 @@ function toggleRead() {
   if (dc.player) { dc.player.stop(); dc.player = null; dc.status = null; setReadBtn(false); renderVoices(); return; }
   const lines = readAloudLines(dc.doc);
   if (!lines.length) return;
-  if (dc.sheet !== "teacher") { dc.sheet = "teacher"; document.querySelector('[data-seg="dcSheet"] [data-value="teacher"]')?.click(); }
   setReadBtn(true);
-  const items = () => [...paper.root.querySelectorAll(".st-key .ex-item")];
+  const items = () => dc.sheet === "teacher" ? [...paper.root.querySelectorAll(".st-key .ex-item")]
+    : ["classic", "gapped"].includes(dc.doc.sections[0].style) ? [...paper.root.querySelectorAll(".st-item")] : [];
   let ctl = null;
   const mine = () => !!ctl && dc.player === ctl; // a stopped reading must not touch the next one
   ctl = readDictation(lines, {

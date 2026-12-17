@@ -16,12 +16,13 @@ import { openHeaderDialog, paperWords } from "../header-dialog.js";
 import { play } from "../../arcade/audio.js";
 import { picPngMap, inlinePictures } from "../../studio/pic-assets.js";
 import { productFileName, safeFileName } from "../../studio/file-names.js";
-import { wsItemView, WS_HELP, helpMode, helpModes, familyBase, splitClue, joinAB, joinSteps } from "../../studio/ws-paper.js";
+import { worksheetMix, wsItemView, WS_HELP, helpMode, helpModes, familyBase, splitClue, joinAB, joinSteps } from "../../studio/ws-paper.js";
 import { letterHelpField } from "./letter-help-ui.js";
 import { listField, wireLists, listValues } from "../list-field.js";
 import { exerciseWords, wordCoverage } from "../../studio/quality-check.js";
 import { openWordFinder, closeWordFinder } from "../word-finder.js";
 import { wsSheetsOf } from "../../studio/worksheet-tasks.js";
+import { isHalves, pairProblem, pairSeed } from "../../studio/worksheet-halves.js";
 import { paginateWorksheet, printSettings } from "../../studio/worksheet-pages.js";
 
 let sheetSeg;
@@ -66,7 +67,7 @@ td.editable-vocab:hover { box-shadow: inset 0 0 0 2px #b7aefc; }
 .flash { animation: flash 1.2s ease-out; }
 @keyframes flash { 0% { background: #d6f5e8; } 100% { background: transparent; } }
 .ex-item.editable { position: relative; }
-.pe-bar { position: absolute; top: -13px; right: 4px; z-index: 6; display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: #fff; box-shadow: 0 6px 18px rgba(40, 30, 120, .18), 0 0 0 1px #e3defd; font: 650 12.5px/1 "Segoe UI", system-ui, sans-serif; white-space: nowrap; }
+.pe-bar { position: absolute; bottom: 100%; right: 4px; z-index: 6; display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: #fff; box-shadow: 0 6px 18px rgba(40, 30, 120, .18), 0 0 0 1px #e3defd; font: 650 12.5px/1 "Segoe UI", system-ui, sans-serif; white-space: nowrap; }
 .pe-bar button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: #3b2fc9; font: inherit; cursor: pointer; }
 .pe-bar button:hover { background: #efedff; }
 .pe-bar button.magic { color: #fff; background: linear-gradient(135deg, #6d5df6, #a855f7); }
@@ -80,14 +81,23 @@ td.editable-vocab:hover { box-shadow: inset 0 0 0 2px #b7aefc; }
 export function initPreview() {
   shadow = $("paper").attachShadow({ mode: "open" });
   for (let i = 1; i <= 20; i++) $("pageTarget").add(new Option(String(i), String(i)));
-  $("pageSettings").addEventListener("change", () => {
+  $("pageSettings").addEventListener("change", (e) => {
     if (!state.data) return;
+    if (e.target === $("copyMode")) {
+      state.preview.layout.dictation = { ...sheetLayout("dictation"),
+        studentHeader: e.target.value === "individual", reuseNote: e.target.value === "shared" };
+      saveLayout();
+      return;
+    }
     const meta = state.data.meta;
     meta.printPages ??= {};
     meta.printPages[state.preview.sheet] = {
       target: Number($("pageTarget").value), inset: Number($("pageInset").value),
       split: $("pageSplit").checked,
-      breaks: [...$("pageBreaks").querySelectorAll(":checked")].map(cb => Number(cb.value)),
+      breaks: [
+        ...(state.preview.sheet === "lingo" && $("separatePractice").checked ? [0] : []),
+        ...[...$("pageBreaks").querySelectorAll(":checked")].map(cb => Number(cb.value)),
+      ],
     };
     saveLayout();
   });
@@ -114,6 +124,10 @@ export function initPreview() {
   $("coveragePanel").addEventListener("click", (e) => {
     const b = e.target.closest("[data-cov-find]");
     if (b) { findWord(b.dataset.covFind); return; }
+    if (e.target.closest("[data-practise-tested]")) {
+      placeWordsDialog(testedWithoutPractice(state.data), "lingo");
+      return;
+    }
     const p = e.target.closest("[data-cov-place]");
     if (p) {
       // Words go on the Dictation, or on the Lingo practice in a unit that has only the Lingo Launcher.
@@ -212,6 +226,7 @@ export function renderPreview() {
 /* ── Layout options ──────────────────────────────────────────────── */
 function sheetLayout(sheet) {
   const layout = { ...WORKSHEET_LAYOUT_DEFAULTS[sheet], ...(state.preview.layout?.[sheet] || {}) };
+  if (layout.studentHeader) layout.reuseNote = false;
   // Greek help lines default to on for A–C Senior (younger classes), off for D–E.
   if (typeof layout.greekHelp !== "boolean") layout.greekHelp = ["A_SENIOR", "B_SENIOR", "C_SENIOR"].includes(state.data?.meta?.classProfile || state.profileId);
   return layout;
@@ -222,7 +237,7 @@ function layoutPayload() {
   return { lingo: sheetLayout("lingo"), dictation: sheetLayout("dictation"), answer: sheetLayout("answer"), schoolName: prefs.schoolName || "", pictureStyle: prefs.pictureStyle || "emoji", header: state.preview.header || {} };
 }
 
-const LAYOUT_ROWS = { lingo: ["studentHeader", "scoreBoxes", "greekHelp", "footer"], dictation: ["studentHeader", "scoreBoxes", "greekHelp", "reuseNote", "footer"], answer: ["footer"] };
+const LAYOUT_ROWS = { lingo: ["studentHeader", "separatePractice", "handwriting", "scoreBoxes", "greekHelp", "footer"], dictation: ["copyMode", "handwriting", "scoreBoxes", "greekHelp", "footer"], answer: ["footer"] };
 
 function renderLayoutControls() {
   const sheet = state.preview.sheet;
@@ -233,7 +248,10 @@ function renderLayoutControls() {
   $("pageSplit").checked = settings.split;
   $("splitRow").hidden = sheet === "answer";
   const exercises = sheet === "lingo" ? state.data?.lingoLauncher?.practice : sheet === "dictation" ? state.data?.dictation?.exercises : [];
-  const choices = (exercises || []).map((ex, i) => i || sheet === "lingo"
+  $("copyMode").value = layout.studentHeader ? "individual" : layout.reuseNote ? "shared" : "plain";
+  $("separatePractice").checked = settings.breaks.includes(0);
+  $("separatePractice").disabled = !exercises?.length;
+  const choices = (exercises || []).map((ex, i) => i
     ? `<label><input type="checkbox" value="${i}" ${settings.breaks.includes(i) ? "checked" : ""}>Ex. ${esc(ex.number ?? i + 1)}</label>` : "").join("");
   $("pageBreaks").innerHTML = choices ? `<div class="insp-sub">Start on a new page</div><div class="page-chips">${choices}</div>` : "";
   $("layoutFor").textContent = `· ${SHEET_NAME[sheet]}`;
@@ -276,7 +294,14 @@ function renderPaper() {
   if (!state.data) return;
   syncMeta();
   const sheet = state.preview.sheet;
-  const result = paperPages(sheet, state.preview.showAnswers);
+  const tasks = sheet === "dictation" ? state.data.dictation.exercises : sheet === "lingo" ? state.data.lingoLauncher.practice : [];
+  const mix = Object.entries(worksheetMix(tasks, state.data.meta.classProfile))
+    .filter(([, n]) => n).map(([kind, n]) => n + " " + kind);
+  $("skillMix").textContent = mix.length ? "Questions by task · " + mix.join(" · ") : "";
+  $("optAnswers").closest("label").classList.toggle("hidden", sheet === "answer");
+  const withAnswers = state.preview.showAnswers && sheet !== "answer";
+  const result = paperPages(sheet, withAnswers);
+  const printed = withAnswers ? paperPages(sheet) : result;
   shadow.innerHTML = `<style>${PAPER_CSS}</style>${result.html}`;
   shadow.querySelectorAll(".ws-page").forEach((page, i) => {
     const wrap = document.createElement("div");
@@ -286,15 +311,16 @@ function renderPaper() {
     wrap.append(page);
   });
   const { target } = printSettings(state.data.meta?.printPages?.[sheet]);
-  $("pageTotal").textContent = `· ${plural(result.count, "page")}`;
+  $("pageTotal").textContent = `· ${plural(printed.count, "page")}`;
   $("pageLinks").innerHTML = result.count > 1 ? Array.from({ length: result.count }, (_, i) =>
     `<button type="button" class="btn btn-soft btn-sm" data-jump="${i}" title="Go to page ${i+1}" aria-label="Go to page ${i+1}">${i+1}</button>`).join("") : "";
-  const warning = result.oversized ? "A block is taller than A4. Printing may add pages. Try smaller text."
-    : target && result.count > target ? "Needs more pages. Check forced breaks, margins or spacing."
-    : target && result.count < target ? "Too few separate items for that many pages." : "";
+  const warning = printed.oversized ? "A block is taller than A4. Printing may add pages. Try smaller text."
+    : target && printed.count > target ? "Needs more pages. Check forced breaks, margins or spacing."
+    : target && printed.count < target ? "Too few separate items for that many pages." : "";
   $("pageFeedback").className = warning ? "validation-line warn" : "insp-note";
   $("pageFeedback").innerHTML = warning ? `${icon("alert")}<span>${esc(warning)}</span>`
-    : esc(`${SHEET_NAME[sheet]} · ${result.scale}% print scale. Word flows separately.`);
+    : esc(`${SHEET_NAME[sheet]} · ${printed.scale}% print scale. Word flows separately.`);
+  if (withAnswers) $("pageFeedback").append(` Answers on screen only · ${plural(result.count, "preview page")}.`);
   if (document.fonts.status === "loading") document.fonts.ready.then(() => {
     if (state.view === "preview" && state.preview.sheet === sheet) renderPaper();
   });
@@ -353,7 +379,8 @@ function onPaperActivate(e) {
   if (path.some((n) => n.dataset?.peAct === "remake")) { remakeDialog(state.preview.sheet, Number(item.dataset.ex), Number(item.dataset.item)); return; }
   if (path.some((n) => n.dataset?.peAct === "delete")) { deleteLine(state.preview.sheet, Number(item.dataset.ex), Number(item.dataset.item)); return; }
   if (path.some((n) => n.dataset?.peAct === "add")) { addLineDialog(state.preview.sheet, Number(item.dataset.ex), Number(item.dataset.item)); return; }
-  openItemEditor(state.preview.sheet, Number(item.dataset.ex), Number(item.dataset.item));
+  const ending = path.find(n => n.dataset?.pairIndex !== undefined);
+  openItemEditor(state.preview.sheet, Number(item.dataset.ex), Number(ending?.dataset.pairIndex ?? item.dataset.item));
 }
 
 /* ── Delete one line: the exercise renumbers, its answer leaves the word box, the answer key follows ── */
@@ -368,6 +395,10 @@ function deleteLines(sheet, exIndex, itemIndexes, said) {
   if (!ex) return false;
   const drop = [...new Set(itemIndexes)].filter((k) => ex.items[k]).sort((a, b) => b - a);
   if (!drop.length) return false;
+  if ((isHalves(ex.typeId) || ex.typeId === "D13") && ex.items.length - drop.length < 2) {
+    toast("Keep at least two pairs for matching.", "warn");
+    return false;
+  }
   if (ex.items.length - drop.length < 1) { toast("An exercise needs at least one line — edit or remake this one instead.", "warn", { ms: 4500 }); return false; }
   const before = JSON.stringify(state.data);
   const lc = (x) => String(typeof x === "string" ? x : x?.english || x?.text || x?.word || "").trim().toLowerCase();
@@ -449,12 +480,7 @@ function insertCopy(sheet, exIndex, itemIndex) {
 }
 
 function copyLine(sheet, exIndex, itemIndex) {
-  const before = JSON.stringify(state.data);
-  const at = insertCopy(sheet, exIndex, itemIndex);
-  persistSession();
-  renderPreview();
-  toast(`Line ${at + 1} is a copy — change it now.`, "ok", { ms: 6000, actions: [{ label: "Undo", run: () => { state.data = JSON.parse(before); persistSession(); renderPreview(); } }] });
-  openItemEditor(sheet, exIndex, at);
+  openItemEditor(sheet, exIndex, itemIndex, true);
 }
 
 /** Lingo writes new lines: each starts as a copy of the line before and is remade as a NEW line. */
@@ -482,6 +508,7 @@ async function addLines(sheet, exIndex, itemIndex, count, { words = [], wish = "
       const exNow = getExercise(sheet, exIndex);
       const ans = String(exNow.items[at]?.answer || "").trim();
       for (const key of ["wordBank", "wordList"]) {
+        if (exNow.typeId === "D13") continue;
         const box = exNow[key];
         if (ans && Array.isArray(box) && box.length && box.every((w) => typeof w === "string") && !box.some((w) => w.trim().toLowerCase() === ans.toLowerCase())) box.push(ans);
       }
@@ -598,6 +625,7 @@ export function persistSession() {
 }
 
 /* ── Word coverage ──────────────────────────────────────────────── */
+const testedWithoutPractice = data => wordCoverage(data).words.filter(w => w.dictation.length && !w.lingo.length).map(w => w.head);
 function renderCoverage() {
   const val = validateWorksheet(state.data);
   const stale = worksheetFreshness()?.wordsChanged
@@ -626,9 +654,11 @@ function renderCoverage() {
     ${inDict < words.length ? `<button type="button" class="btn btn-soft btn-sm btn-block" data-cov-place="">${icon("target", "i-sm")}Put the ${plural(words.length - inDict, "missing word")} on the Dictation…</button>` : ""}`;
     return;
   }
+  const unpractised = testedWithoutPractice(state.data);
   $("coveragePanel").innerHTML = `${stale}
     <div class="cov-chips">${renderCoverageHeatmap(val.coverage, state.data.lingoLauncher.vocabulary)}</div>
     <div class="cov-legend"><span><i style="background:var(--success)"></i>In Dictation</span><span><i style="background:var(--warning)"></i>Lingo only</span><span><i style="background:var(--danger)"></i>Not tested</span></div>
+    ${unpractised.length ? `<p class="insp-note">Tested without Lingo practice · ${esc(unpractised.join(", "))}</p><button type="button" class="btn btn-soft btn-sm btn-block" data-practise-tested>Practise ${plural(unpractised.length, "word")} in Lingo…</button>` : ""}
     <p class="insp-note">Dictation tests ${inDict} of ${words.length} words; Lingo practises ${lingoTested}${nowhere ? ` · ${plural(nowhere, "word")} on neither sheet` : ""}. Click a word to find it on the sheets (‹ › moves between its lines), or one that isn't tested to choose where it goes.</p>
     ${inDict < words.length ? `<button type="button" class="btn btn-soft btn-sm btn-block" data-cov-place="">${icon("target", "i-sm")}Put the ${plural(words.length - inDict, "missing word")} on the Dictation…</button>` : ""}`;
 }
@@ -837,6 +867,7 @@ function getExercise(sheet, exIndex) {
 /** What the line editor shows for an exercise: the fields a line of that kind has (studio/ws-paper.js reads it). */
 function editKind(ex, view) {
   const t = ex.typeId;
+  if (isHalves(t)) return "halves";
   if (t === "D11" || t === "L09") return view.kind === "choice" ? "odd" : "plain";
   if (t === "L13") return view.kind === "choice" ? "ab" : "plain";
   if (t === "L06") return "label";
@@ -865,16 +896,29 @@ function mixWords(sentence) {
  * one, A/B, yes/no, the letter of a meaning, the steps, a group's words, a clue), and — for the exercises whose letter
  * boxes the app makes — this line's own letter help.
  */
-function openItemEditor(sheet, exIndex, itemIndex) {
-  const ex = getExercise(sheet, exIndex);
+function openItemEditor(sheet, exIndex, itemIndex, addingLine = false) {
+  const original = getExercise(sheet, exIndex);
+  if (!original?.items?.[itemIndex]) return;
+  const ex = addingLine ? structuredClone(original) : original;
+  if (addingLine) {
+    const draft = { ...ex.items[itemIndex], testsWords: [] };
+    delete draft.byTeacher;
+    if (ex.typeId === "D13") {
+      if (ex.items.length >= 26) { toast("Start a new matching exercise after Z.", "warn"); return; }
+      draft.answer = String.fromCharCode(65 + ex.items.length);
+    }
+    ex.items.splice(itemIndex + 1, 0, draft);
+    itemIndex++;
+    ex.items.forEach((it, i) => { it.number = i + 1; });
+  }
   const item = ex?.items?.[itemIndex];
   if (!ex || !item) return;
   const level = state.data.meta?.classProfile || state.profileId;
   const view = wsItemView(ex, item, level);
   const kind = editKind(ex, view);
   const showStem = ex.typeId === "D02";
-  const showTests = sheet === "dictation" && Array.isArray(item.testsWords);
-  const showBank = Array.isArray(ex.wordBank) && ex.wordBank.length > 0 && ex.typeId !== "D16";
+  const showTests = kind !== "match" && sheet === "dictation" && Array.isArray(item.testsWords);
+  const showBank = kind !== "match" && Array.isArray(ex.wordBank) && ex.wordBank.length > 0 && ex.typeId !== "D16";
   const showList = Array.isArray(ex.wordList) && ex.wordList.length > 0;
   const typeLabel = `${ex.typeId} · ${EXERCISE_LABELS[ex.typeId] || ex.typeId}`;
   const field = (id, label, value, { rows = 0, hint = "", wide = true } = {}) => `<div class="field${wide ? " wide" : ""}"><label class="label" for="${id}">${label}${hint ? ` <span class="opt">${hint}</span>` : ""}</label>${rows ? `<textarea class="textarea" id="${id}" rows="${rows}">${esc(value ?? "")}</textarea>` : `<input class="input" id="${id}" value="${esc(value ?? "")}" autocomplete="off" />`}</div>`;
@@ -884,9 +928,11 @@ function openItemEditor(sheet, exIndex, itemIndex) {
   const choiceBody = view.kind === "choice" ? (view.target ? view.before : view.mid ? `${view.before} ________ ${view.after}`.trim() : `${view.before} ${view.after}`.trim()) : "";
   const tfOptions = ex.typeId === "L11" ? [["Yes", "Yes"], ["No", "No"]] : [["T", "T (true)"], ["F", "F (false)"]];
   const meaning = (l) => String((ex.wordBank || []).find((e) => String(e).toUpperCase().startsWith(`${l}.`)) || "").replace(/^[A-Z]\.\s*/i, "");
-  const matchLetters = (ex.wordBank || []).map((e) => String(e).match(/^([A-Z])\./i)?.[1]?.toUpperCase()).filter(Boolean);
   let body = "";
-  if (kind === "choice") {
+  if (kind === "halves") {
+    body = field("ie_prompt", "Beginning", item.prompt) +
+      field("ie_answer", "Matching ending", item.answer, { hint: "the app mixes the endings and assigns letters" });
+  } else if (kind === "choice") {
     body = field("ie_body", view.target ? "Word" : "Sentence", choiceBody, { rows: view.target ? 0 : 2, hint: view.target ? "its options are printed under it" : "the gap is ________" })
       + listField("ie_opts", "Options", ["Option"], view.options, { hint: "printed a, b, c to circle", add: "Add an option", wide: true })
       + `<div class="field"><label class="label" for="ie_answer">Right answer</label><select class="select" id="ie_answer"></select></div>`;
@@ -899,7 +945,7 @@ function openItemEditor(sheet, exIndex, itemIndex) {
   } else if (kind === "tf") {
     body = field("ie_body", ex.typeId === "L11" ? "Question" : "Statement", view.text, { rows: 2 }) + select("ie_answer", "Right answer", tfOptions, item.answer);
   } else if (kind === "match") {
-    body = field("ie_body", "Word", view.word) + (matchLetters.length ? select("ie_answer", "Its meaning", matchLetters.map((l) => [l, `${l} · ${meaning(l)}`]), item.answer) : field("ie_answer", "Letter", item.answer, { wide: false }));
+    body = field("ie_body", "Word", view.word) + field("ie_definition", "Matching meaning", meaning(item.answer), { hint: "write the definition without a letter" });
   } else if (kind === "steps") {
     body = listField("ie_steps", "Steps", ["Step"], view.steps, { hint: "as printed a, b, c … (mixed up)", add: "Add a step", wide: true }) + field("ie_answer", "Right order", item.answer, { hint: "the letters, e.g. b, a, c" });
   } else if (kind === "group") {
@@ -964,7 +1010,7 @@ function openItemEditor(sheet, exIndex, itemIndex) {
       const lines = (id) => (root.querySelector(`[data-list="${id.slice(1)}"]`) ? listValues(root, id.slice(1)) : val(id).split("\n").map((x) => x.trim()).filter(Boolean));
       help?.mount(root);
       // Gaps: put one in, make one longer or shorter, give it a label (the sheet prints it as long as it is typed).
-      wireGapTool(root);
+      if (!["halves", "match", "odd", "tf", "label", "steps", "order", "ab"].includes(kind)) wireGapTool(root);
       // The right-answer list follows the options as they are typed.
       const fillAnswers = () => {
         const sel = q("#ie_answer");
@@ -994,7 +1040,15 @@ function openItemEditor(sheet, exIndex, itemIndex) {
         } else if (kind === "ab") { out.prompt = joinAB([val("#ie_a"), val("#ie_b")]); out.answer = val("#ie_answer"); }
         else if (kind === "label") { out.prompt = val("#ie_prompt").trim(); out.answer = val("#ie_answer"); }
         else if (kind === "tf") { out.prompt = `${ex.typeId === "D15" ? "( ) " : ""}${val("#ie_body").trim()}`; out.answer = val("#ie_answer"); }
-        else if (kind === "match") { out.prompt = `${val("#ie_body").trim()} __________`; out.answer = val("#ie_answer").trim().toUpperCase(); }
+        else if (kind === "match") {
+          const word = val("#ie_body").trim();
+          out.prompt = word + " __________";
+          out.answer = String(item.answer).toUpperCase();
+          out.definition = val("#ie_definition").trim();
+          if (!word || !out.definition) out.check = "Enter the word and its meaning.";
+          else if (ex.items.some((it, i) => i !== itemIndex && (meaning(it.answer).toLowerCase() === out.definition.toLowerCase() ||
+            it.prompt.replace(/_+/g, "").trim().toLowerCase() === word.toLowerCase()))) out.check = "Each word and meaning must be different.";
+        }
         else if (kind === "steps") { out.prompt = joinSteps(lines("#ie_steps")); out.answer = val("#ie_answer").trim(); }
         else if (kind === "group") {
           const words = val("#ie_answer").split(",").map((w) => w.trim()).filter(Boolean);
@@ -1006,10 +1060,13 @@ function openItemEditor(sheet, exIndex, itemIndex) {
           out.answer = val("#ie_answer").trim();
         } else if (kind === "missing") { out.prompt = `_ (${val("#ie_body").trim()})`; out.answer = val("#ie_answer").trim(); }
         else { out.prompt = val("#ie_prompt").trim(); if (q("#ie_answer")) out.answer = val("#ie_answer").trim(); }
+        if (kind === "halves") out.check = pairProblem(ex.items.map((it, i) => i === itemIndex ? out : it), itemIndex);
         return out;
       };
       const applyTo = (data) => {
         const cEx = sheet === "lingo" ? data.lingoLauncher.practice[exIndex] : data.dictation.exercises[exIndex];
+        if (isHalves(cEx?.typeId) && !Number.isInteger(cEx.pairSeed)) cEx.pairSeed = pairSeed(cEx.items);
+        if (addingLine) cEx.items = structuredClone(ex.items);
         const cItem = cEx?.items?.[itemIndex];
         if (!cEx || !cItem) return data;
         const b = built();
@@ -1017,8 +1074,25 @@ function openItemEditor(sheet, exIndex, itemIndex) {
         if (b.prompt !== cItem.prompt || (b.answer !== undefined && b.answer !== cItem.answer)) cItem.byTeacher = true;
         cItem.prompt = b.prompt;
         if (b.answer !== undefined) cItem.answer = b.answer;
+        if (kind === "match") {
+          const index = b.answer.charCodeAt(0) - 65;
+          cEx.wordBank ??= [];
+          cEx.wordBank[index] = b.answer + ". " + b.definition;
+          if (addingLine) {
+            // Insert a new definition away from its own row, without breaking the other pairs.
+            const other = (index + 1) % cEx.wordBank.length;
+            const prev = cEx.items.find(it => it.answer === String.fromCharCode(65 + other));
+            if (prev) {
+              const old = meaning(prev.answer);
+              cEx.wordBank[other] = prev.answer + ". " + b.definition;
+              cEx.wordBank[index] = b.answer + ". " + old;
+              [prev.answer, cItem.answer] = [cItem.answer, prev.answer];
+            }
+          }
+        }
         if (showStem) cItem.stem = val("#ie_stem").trim();
         if (showTests) cItem.testsWords = val("#ie_tests").split(",").map((x) => x.trim()).filter(Boolean);
+        if (kind === "match") cItem.testsWords = [val("#ie_body").trim()];
         if (help) { const r = help.value(); if (r === undefined) delete cItem.reveal; else cItem.reveal = r; }
         // A box the teacher typed keeps all its words (the answers are always added); its extra words are then this exercise's own.
         if (showBank && lines("#ie_bank").join("\n") !== (cEx.wordBank || []).join("\n")) { cEx.wordBank = lines("#ie_bank"); cEx.boxByTeacher = true; }
@@ -1036,7 +1110,7 @@ function openItemEditor(sheet, exIndex, itemIndex) {
             const issues = validateWorksheet(clone).issues || [];
             const ex2 = getExercise(sheet, exIndex);
             const re = new RegExp(`^${sheet === "lingo" ? "Lingo" : "Dictation"} ex ${ex2.number}\\b(?: \\([^)]*\\))? item ${item.number}:`, "i");
-            const mine = [...(own ? [own] : []), ...issues.filter((i) => re.test(i)).map((i) => i.replace(/^.*?item \d+:\s*/i, ""))];
+            const mine = [...new Set([...(own ? [own] : []), ...issues.filter((i) => re.test(i)).map((i) => i.replace(/^.*?item \d+:\s*/i, ""))])];
             out.className = `validation-line ${mine.length ? "warn" : "ok"}`;
             out.innerHTML = `${icon(mine.length ? "alert" : "check-circle")}<span>${mine.length ? esc(mine.join(" · ")) : "This line looks good."}</span>`;
           } catch {
@@ -1060,43 +1134,23 @@ function openItemEditor(sheet, exIndex, itemIndex) {
         if (b.check) { toast(b.check, "warn"); return; }
         applyTo(state.data);
         close();
-        commit("Line saved.");
+        commit(addingLine ? "Line added." : "Line saved.");
         flashNode(`.ex-item[data-ex="${exIndex}"][data-item="${itemIndex}"]`);
       };
       q("[data-save]").addEventListener("click", save);
+      if (addingLine) root.querySelectorAll("[data-remake], [data-add], [data-del]").forEach(b => b.classList.add("hidden"));
       q("[data-remake]").addEventListener("click", () => { close(); remakeDialog(sheet, exIndex, itemIndex); });
       root.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); save(); } });
       q("[data-add]").addEventListener("click", () => {
+        const problem = built().check;
+        if (problem) { toast(problem, "warn"); return; }
         applyTo(state.data);
-        const exNow = getExercise(sheet, exIndex);
-        const prev = exNow.items[itemIndex];
-        exNow.items.splice(itemIndex + 1, 0, {
-          number: itemIndex + 2,
-          prompt: "",
-          answer: "",
-          ...(ex.typeId === "D02" ? { stem: "" } : {}),
-          ...(sheet === "dictation" ? { testsWords: prev?.testsWords ? [...prev.testsWords] : [] } : {}),
-        });
-        exNow.items.forEach((it, i) => { it.number = i + 1; });
         close();
         commit("");
-        openItemEditor(sheet, exIndex, itemIndex + 1);
+        openItemEditor(sheet, exIndex, itemIndex, true);
       });
       q("[data-del]").addEventListener("click", () => {
-        const exNow = getExercise(sheet, exIndex);
-        if (exNow.items.length <= 1) { toast("An exercise needs at least one line.", "warn"); return; }
-        const removed = exNow.items.splice(itemIndex, 1)[0];
-        exNow.items.forEach((it, i) => { it.number = i + 1; });
-        close();
-        commit("");
-        toast("Line deleted.", "info", {
-          actions: [{ label: "Undo", run: () => {
-            const e2 = getExercise(sheet, exIndex);
-            e2.items.splice(itemIndex, 0, removed);
-            e2.items.forEach((it, i) => { it.number = i + 1; });
-            commit("Line restored.");
-          } }],
-        });
+        if (deleteLines(sheet, exIndex, [itemIndex], "Line deleted")) close();
       });
     },
   });

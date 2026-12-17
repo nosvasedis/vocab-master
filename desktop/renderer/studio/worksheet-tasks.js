@@ -1,4 +1,4 @@
-/* Vocab Master — the worksheet exercises (D01–D29 Dictation, L01–L13 Lingo Launcher practice) as a library, like the
+/* Vocab Master — the worksheet exercises (D01–D30 Dictation, L01–L14 Lingo Launcher practice) as a library, like the
  * Test Maker's (studio/tasks.js): what the children do, why, its kind (recognise → recall → create), the classes it
  * suits (fit, 0 = A Senior … 4 = E Senior), a tiny paper preview and the settings each exercise can have.
  * Pure data and helpers — app.js (class profiles, the smart mix, the prompt) and js/views/exercises.js (Step 3) read it.
@@ -16,6 +16,12 @@ export const WS_SHEETS = {
  * sheet · kind · fit [first, last] · knobs ("extras": the word box) · needs (a field of the word list) · trains ·
  * blurb (for teachers) · sample (the same shape as the Test Maker's previews: q, o + a, bank, pairs, hint, pics, list).
  */
+const halves = {
+  kind: "recognise", fit: [0, 4], trains: ["Phrases", "Collocations", "Sentence meaning"],
+  blurb: "Match each beginning on the left with its ending on the right. Write the letter in the box. Start with short everyday phrases for A–B, then try longer combinations and sentence halves.",
+  sample: { pairs: [["brush", "your teeth"], ["ride", "a bike"], ["open", "the door"]] },
+};
+
 export const WS_TASKS = {
   D01: { sheet: "dictation", kind: "recall", fit: [0, 4], knobs: ["extras"], trains: ["Meaning", "Spelling"],
     blurb: "Short definitions with a gap and a box of this exercise's words. Children read the meaning and write the word — the Movers / Flyers “read the definition, write the word” task. For A Senior the definitions are very simple (“It's an animal. It gives us milk.”).",
@@ -36,8 +42,8 @@ export const WS_TASKS = {
     blurb: "A word and three options; children choose the one that means the same. Same-meaning words are a step after opposites — from B Senior, and only with the synonyms in your word list.",
     sample: { q: "contest", o: ["sequence", "competition", "limb"], a: 1 } },
   D07: { sheet: "dictation", kind: "recall", fit: [3, 4], trains: ["Word parts", "Spelling"],
-    blurb: "Word parts with plus signs (in + spire + ation); children put them together and write the word. Looking inside long words — for D–E Senior, who meet prefixes and suffixes in A2–B1 texts.",
-    sample: { q: "in + spire + ation = ________", a: "inspiration" } },
+    blurb: "Word parts with plus signs (un + help + ful); children put them together and write the word. Looking inside long words — for D–E Senior, who meet prefixes and suffixes in A2–B1 texts.",
+    sample: { q: "un + help + ful = ________", a: "unhelpful" } },
   D08: { sheet: "dictation", kind: "recall", fit: [2, 4], trains: ["Meaning in context", "Easily confused words"],
     blurb: "One wrong word in [brackets] — a real word that doesn't fit the meaning. Children write the unit word that does. They must understand the sentence and then recall the right word (the Test Maker's “Find the wrong word”).",
     sample: { q: "The runners ran around the [limb] twice.", a: "track" } },
@@ -45,8 +51,8 @@ export const WS_TASKS = {
     blurb: "A sentence with one grammar mistake around a unit word (wrong form, wrong ending); children write the right form. Trains the eye they need to check their own writing — for D–E Senior.",
     sample: { q: "She wants to competing in the race tomorrow.", a: "compete" } },
   D10: { sheet: "dictation", kind: "recall", fit: [2, 4], needs: "derivatives", trains: ["Word building", "Prefixes and suffixes"],
-    blurb: "The ending or beginning is given (add -ion to compete); children build and write the new word. A guided first step into word formation for C–E Senior.",
-    sample: { q: "Add -ition to “compete”: ________", a: "competition" } },
+    blurb: "The ending or beginning is given (add -ful to help); children build and write the new word. A guided first step into word formation for C–E Senior.",
+    sample: { q: "Add -ful to “help”: ________", a: "helpful" } },
   D11: { sheet: "dictation", kind: "recognise", fit: [0, 3], trains: ["Word groups", "Thinking about meaning"],
     blurb: "Four words; three belong together and children circle the odd one. Makes them think about what each word means — playful and quick for A–D Senior.",
     sample: { o: ["track", "stadium", "court", "pizza"], a: 3 } },
@@ -105,6 +111,8 @@ export const WS_TASKS = {
     blurb: "A unit word and an idea from the children's lives; they write their own sentence that shows what the word means. Using a word yourself is what makes it stick.",
     sample: { q: "TRACK — your school", a: "Our school has a track where we run every Friday." } },
 
+  D30: { ...halves, sheet: "dictation" },
+
   L01: { sheet: "lingo", kind: "recall", fit: [0, 4], knobs: ["extras"], trains: ["Words in context"],
     blurb: "New sentences with a gap and a box of this exercise's words; children write the right word. The classic, fair practice task for every class.",
     sample: { bank: ["track", "medal", "coach"], q: "You run four times around the ________.", a: "track" } },
@@ -131,7 +139,7 @@ export const WS_TASKS = {
     sample: { q: "around / ran / track / the / they", a: "They ran around the track." } },
   L09: { sheet: "lingo", kind: "recognise", fit: [0, 3], trains: ["Word groups"],
     blurb: "Four words; three share a link and children circle the odd one. Light, fun practice — groups by meaning for young classes, by word class for older ones.",
-    sample: { o: ["track", "medal", "stadium", "introduce"], a: 3 } },
+    sample: { o: ["cat", "dog", "rabbit", "chair"], a: 3 } },
   L10: { sheet: "lingo", kind: "create", fit: [1, 4], trains: ["Talking about yourself", "Using words"],
     blurb: "Questions about the children's own lives that use the unit words; they answer in a full sentence. Personal, so the words stick — from B Senior.",
     sample: { q: "Who is a big inspiration in your life?", a: "My grandma is a big inspiration to me." } },
@@ -144,6 +152,7 @@ export const WS_TASKS = {
   L13: { sheet: "lingo", kind: "recognise", fit: [2, 4], trains: ["Meaning in use", "Collocations"],
     blurb: "Two sentences, A and B, use the same word; only one uses it correctly. Knowing how a word is used, not just its translation — from C Senior.",
     sample: { q: "A. They ran around the track.  B. They ran around the tracking.", o: ["A", "B"], a: 0 } },
+  L14: { ...halves, sheet: "lingo" },
 };
 
 /** What the learner does — the same three kinds (and colours) as the Test Maker. */
@@ -203,6 +212,25 @@ export function wsAllowed(sheet, levelIndexValue) {
 
 /** kind per exercise id (the old EXERCISE_FAMILIES). */
 export const WS_KIND_OF = Object.fromEntries(Object.entries(WS_TASKS).map(([id, t]) => [id, t.kind]));
+
+const PRESETS = {
+  balanced: [["D03", "D01", "D30", "D04", "D27", "D08", "D29"], ["L02", "L01"]],
+  recognise: [["D03", "D30", "D13", "D15", "D12", "D11"], ["L14", "L11"]],
+  recall: [["D04", "D27", "D25", "D22", "D28", "D01", "D26"], ["L08", "L01"]],
+  exam: [["D01", "D13", "D02", "D14", "D17", "D25"], ["L02", "L13", "L01"]],
+  families: [["D02", "D10", "D05", "D06"], ["L07", "L04", "L03"]],
+};
+
+/** Counts of -1 omit the sheet. No unrelated exercises to pad a family preset. */
+export function worksheetPreset(name, levelId, features, { dictCount = 0, lingoCount = 0 } = {}) {
+  const pool = name === "balanced" && ["C_SENIOR", "D_SENIOR", "E_SENIOR"].includes(levelId)
+    ? [["D03", "D08", "D30", "D14", "D17", "D04"], ["L13", "L08"]]
+    : PRESETS[name];
+  const pick = (index, count) => count < 0 ? [] : (pool?.[index] || [])
+    .filter(id => wsTaskFit(id, levelId).fit === "great" && !wsBlock(id, features))
+    .slice(0, count || (index ? 2 : 4)).map(type => ({ type }));
+  return { dictation: pick(0, dictCount), lingo: pick(1, lingoCount) };
+}
 
 /* ── Each exercise's own settings (Step 3), like a Test Maker part ─────────────────────────────── */
 

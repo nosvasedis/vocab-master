@@ -594,10 +594,11 @@
                 <div class="segmented" id="sheetSeg" data-segmented>
                   <span class="seg-thumb"></span>
                   <button type="button" data-value="lingo">🚀 Lingo Launcher</button>
-                  <button type="button" data-value="dictation">📝 Dictation</button>
+                  <button type="button" data-value="dictation" title="Written vocabulary test">📝 Dictation</button>
                   <button type="button" data-value="answer">📋 Answer key</button>
                 </div>
                 <p class="edit-hint tb-hint" id="editHint"><svg class="i i-xs"><use href="#i-pencil"/></svg><span>Click to edit · hover a line for ✨ Remake</span></p>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="open-projector" title="Show the student sheet in class"><svg class="i i-sm"><use href="#i-monitor"/></svg>Project</button>
                 <div class="zoom-ctl">
                   <button type="button" class="icon-btn sm" id="zoomOut" aria-label="Zoom out"><svg class="i i-sm"><use href="#i-zoom-out"/></svg></button>
                   <button type="button" class="btn btn-ghost btn-sm" id="zoomLabel" title="Fit page width" aria-label="Fit page width">100%</button>
@@ -624,6 +625,12 @@
 
               <div class="insp-card" id="pageSettings">
                 <div class="insp-title"><svg class="i i-sm"><use href="#i-file"/></svg>A4 · Print &amp; PDF <span class="insp-for" id="pageTotal" aria-live="polite"></span></div>
+                <label class="page-field" data-layout-row="copyMode">Written test<select class="select sm" id="copyMode">
+                  <option value="shared">Shared copy</option>
+                  <option value="individual">Write on sheet</option>
+                  <option value="plain">Plain copy</option>
+                </select></label>
+                <label class="switch" data-layout-row="separatePractice"><input type="checkbox" id="separatePractice" /><span class="track"></span><span class="sw-text">Practise from memory<small>Start practice on a fresh page after the word table</small></span></label>
                 <label class="page-field">Pages<select class="select sm" id="pageTarget"><option value="0">Auto</option></select></label>
                 <p class="insp-note" id="pageFeedback" role="status"></p>
                 <nav id="pageLinks" aria-label="Jump to page"></nav>
@@ -638,15 +645,16 @@
 
               <div class="insp-card">
                 <div class="insp-title"><svg class="i i-sm"><use href="#i-target"/></svg>Word coverage</div>
+                <p class="insp-note" id="skillMix"></p>
                 <div id="coveragePanel"></div>
               </div>
 
               <div class="insp-card">
                 <div class="insp-title"><svg class="i i-sm"><use href="#i-sliders"/></svg>Layout <span class="insp-for" id="layoutFor">· Lingo Launcher</span></div>
                 <label class="switch" data-layout-row="studentHeader"><input type="checkbox" data-layout="studentHeader" /><span class="track"></span><span class="sw-text">Student box<small>Name · Class · Date · Score</small></span></label>
+                <label class="switch" data-layout-row="handwriting"><input type="checkbox" data-layout="handwriting" /><span class="track"></span><span class="sw-text">More writing space<small>Wider gaps and taller lines on A4 · Print &amp; PDF</small></span></label>
                 <label class="switch" data-layout-row="scoreBoxes"><input type="checkbox" data-layout="scoreBoxes" /><span class="track"></span><span class="sw-text">Score per exercise<small>A “__ / 5” box by each exercise</small></span></label>
                 <label class="switch" data-layout-row="greekHelp"><input type="checkbox" data-layout="greekHelp" /><span class="track"></span><span class="sw-text">Greek help line<small>Each task line also in Greek (A–C Senior)</small></span></label>
-                <label class="switch" data-layout-row="reuseNote"><input type="checkbox" data-layout="reuseNote" /><span class="track"></span><span class="sw-text">Shared-sheet note<small>“Please don’t write on this sheet”</small></span></label>
                 <label class="switch" data-layout-row="footer"><input type="checkbox" data-layout="footer" /><span class="track"></span><span class="sw-text">Footer with page numbers<small>In PDF and Word files</small></span></label>
                 <button type="button" class="btn btn-secondary btn-sm btn-block" id="btnHeader"><svg class="i i-sm"><use href="#i-sliders"/></svg>Header: school, title, unit, class…</button>
                 <div class="insp-sub">Pictures</div>

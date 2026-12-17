@@ -42,21 +42,33 @@ export function dictationDefaults(levelId = "B_SENIOR") {
 
 /** Replace the target words (any inflected form) with gaps: { gapped, answers }. At most `max` gaps. */
 export function maskTargets(text, targets = [], max = 2) {
-  let gapped = String(text || "");
-  const answers = [];
+  const source = String(text || "");
+  let remaining = source;
+  const matches = [];
   for (const t of targets) {
-    if (answers.length >= max) break;
+    if (matches.length >= max) break;
     const words = String(t).toLowerCase().replace(/\([^)]*\)/g, " ").split(/[^a-z']+/).filter(Boolean);
     if (!words.length) continue;
     const rx = words.length === 1
       ? new RegExp(`(?<![A-Za-z])${wordFormPattern(words[0])}(?![A-Za-z])`, "i")
       : new RegExp(words.map((w) => `(?<![A-Za-z])${wordFormPattern(w)}(?![A-Za-z])`).join("[\\s-]+"), "i");
-    const m = gapped.match(rx);
+    const m = remaining.match(rx);
     if (!m) continue;
-    answers.push(m[0]);
-    gapped = gapped.slice(0, m.index) + "________" + gapped.slice(m.index + m[0].length);
+    matches.push({ start: m.index, end: m.index + m[0].length, word: m[0] });
+    remaining = remaining.slice(0, m.index) + "_".repeat(m[0].length) + remaining.slice(m.index + m[0].length);
   }
-  return { gapped, answers };
+  // Select in target priority order, then mark in the order pupils see the gaps.
+  matches.sort((a, b) => a.start - b.start);
+  const gapped = matches.reduceRight((s, m) => s.slice(0, m.start) + "________" + s.slice(m.end), source);
+  return { gapped, answers: matches.map(m => m.word) };
+}
+
+/** Older library entries kept the answers in target order. Respect edited gaps. */
+export function gapAnswers(sentence) {
+  const answers = sentence.answers || [];
+  if (answers.length < 2 || !sentence.targets?.length) return answers;
+  const masked = maskTargets(sentence.text, sentence.targets, answers.length);
+  return masked.gapped === sentence.gapped ? masked.answers : answers;
 }
 
 /** A connected text cut into wall strips of roughly 8–14 words, at sentence breaks where possible. */
@@ -198,7 +210,7 @@ export function buildDictationDoc(spec, raw, words, ctx = {}, rand = Math.random
       label: meta.label || "",
       minutes: Math.max(10, Math.round(sentences.length * (spec.repeats || 2) * 0.6 + 5)),
       greek: !!spec.greek,
-      pictures: spec.pictures !== false,
+      pictures: style === "picture" || spec.pictures !== false,
     },
     sections: [{
       id: "d1",

@@ -8,10 +8,17 @@ export function pagePlan(blocks, height, target = 0) {
     layers.push(row);
     for (let end = count; end <= n; end++) {
       for (let start = end - 1; start >= count - 1; start--) {
-        const used = blocks[end - 1].bottom - blocks[start].top;
-        if (used > height && start < end - 1) break;
+        const span = blocks[end - 1].bottom - blocks[start].top;
+        if (span > height && start < end - 1) break;
+        // A previous start may include the original heading instead of a repeat.
+        const used = span + (blocks[start].repeatHeight || 0);
+        if (used > height && start < end - 1) {
+          if (blocks[start].force) break;
+          continue;
+        }
         if (prev[start]) {
-          const cost = prev[start].cost + (1 - used / height) ** 2 + (blocks[start].continuation ? 2 : 0);
+          const cost = prev[start].cost + (1 - used / height) ** 2 + (blocks[start].continuation ? 2 : 0)
+            + (blocks[start].continuation && start === end - 1 ? 1 : 0);
           if (!row[end] || cost < row[end].cost) row[end] = { cost, start };
         }
         if (blocks[start].force) break;
@@ -95,7 +102,15 @@ function collect(sheet, settings, height) {
       node.querySelectorAll(".ex-item").forEach((item, i) => { item.dataset.line = i; });
       const rows = exerciseRows(node);
       if (rows.length > 1 && (settings.split || node.getBoundingClientRect().height > height)) {
-        rows.forEach((row, i) => add(row, i ? { continuation: true } : { force }));
+        const repeat = [...node.children].filter(child =>
+          child.matches(".ex-head,.word-bank,.word-list,.match-defs,.stem-header"));
+        const first = node.querySelector(".ex-item");
+        const repeatHeight = repeat.length && first
+          ? first.getBoundingClientRect().top - repeat[0].getBoundingClientRect().top : 0;
+        rows.forEach((row, i) => {
+          add(row, i ? { continuation: true } : { force });
+          if (i) Object.assign(blocks.at(-1), { repeat, repeatHeight });
+        });
       } else add([node], { force });
     } else add([node]);
   }
@@ -113,6 +128,12 @@ function copyPage(sheet, blocks) {
       copies.set(node, copy);
     }
     return copies.get(node);
+  }
+  for (const node of blocks[0]?.repeat || []) {
+    const copy = node.cloneNode(true);
+    copy.querySelector(".ex-score")?.remove();
+    copy.querySelector(".ex-num")?.append(" (cont.)");
+    container(node.parentElement).append(copy);
   }
   for (const block of blocks) {
     for (const node of block.nodes) container(node.parentElement).append(node.cloneNode(true));
