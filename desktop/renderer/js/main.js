@@ -9,7 +9,7 @@ import {
   CLASS_PROFILES, CPP_BOOKS, getSavedSession, normalizeWorksheetExercises,
   saveWorksheetSession, lookupCoursebookWord, splitEmojiText,
 } from "../app.js";
-import { $, $$, esc, icon, plural, toast, confirmDialog, closeTopDialog, hasOpenDialog } from "./ui.js";
+import { $, $$, esc, icon, plural, toast, confirmDialog, closeTopDialog, hasOpenDialog, setNavProgress } from "./ui.js";
 import {
   state, prefs, savePrefs, soundPrefs, emit, on, loadDraft, flushDraft, resetState, applyForm, filledWords,
   bookTitle, unitNumber, pageRange, isCpp, LEVEL_COLORS, BOOK_COLORS, coursebookQuery, pickFromQuery,
@@ -184,6 +184,21 @@ function renderWorksheetsTop(view) {
   $$("[data-ws-top]").forEach((el) => { if (el.closest(".view")?.dataset.view === view) el.innerHTML = html; else el.innerHTML = ""; });
 }
 
+/** The sidebar's Worksheets line: the four steps (the one on screen, or the last one opened) and the unit open now. */
+let lastWsStep = 0;
+function renderWsNavProgress(view) {
+  const idx = FLOW.indexOf(view);
+  if (idx >= 0) lastWsStep = idx;
+  const unit = bookTitle() ? `${isCpp() ? `Primary Path ${state.cpp.bookId.slice(-1)}` : bookTitle()}${unitNumber() ? ` · Unit ${unitNumber()}` : ""}` : "";
+  const words = state.inputMode === "freeform" ? (state.freeform.trim() ? "a description" : "") : filledWords().length ? plural(filledWords().length, "word") : "";
+  setNavProgress("worksheets", {
+    count: FLOW.length,
+    step: idx >= 0 ? idx : state.data || words ? lastWsStep : -1,
+    done: FLOW.map((s, i) => (stepDone(s) ? i : -1)).filter((i) => i >= 0),
+    text: unit || words || "New unit",
+  });
+}
+
 function stepDone(step) {
   if (step === "setup") return !validateSetup();
   if (step === "words") return state.inputMode === "freeform" ? state.freeform.trim().length > 10 : filledWords().length > 0;
@@ -205,7 +220,7 @@ function renderChrome() {
   $("app").dataset.mode = (inFlow || view === "tests" || view === "dictation") ? "maker" : "studio";
   $$(".sb-item[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === view || (inFlow && b.dataset.nav === "worksheets")));
   if (inFlow) renderWorksheetsTop(view);
-  $("navSub-worksheets").textContent = state.data ? `${bookTitle() || "Your unit"}${unitNumber() ? ` · Unit ${unitNumber()}` : ""} · ready` : filledWords().length ? `${plural(filledWords().length, "word")} · in progress` : "Lingo Launcher + Dictation";
+  renderWsNavProgress(view);
   const p = CLASS_PROFILES[state.profileId];
   // The projector shows any worksheet unit, test or dictation (open or in the Library).
   document.querySelector('.sb-item[data-action="open-projector"]').disabled = !projectorHasContent();

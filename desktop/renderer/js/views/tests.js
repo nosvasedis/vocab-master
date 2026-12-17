@@ -6,7 +6,7 @@ import { CLASS_PROFILES, CPP_BOOKS, downloadBlob, resolveCoursebookId } from "..
 import { state, prefs, LEVEL_COLORS, on } from "../state.js";
 import { readJSON, writeJSON } from "../bridge.js";
 import { productFileName } from "../../studio/file-names.js";
-import { segmented, withBusy } from "../ui.js";
+import { segmented, withBusy, setNavProgress } from "../ui.js";
 import {
   $, esc, icon, plural, toast, createSourcePicker, createPaper, fitPaper, askAi, aiErrorToast, profileBlock, levelLabel,
   makePicFor, wizardNav, createWizard, safePaperHtml, pageControlsHtml, wirePageControls, printHtml, exportPdf, exportWord, packPdf, packWord, packBytes, savePack, recentDocs, saveDoc, segHtml, switchHtml, stepperHtml, unitContextFor, owl, busyOverlay, classMemoryBrief,
@@ -1045,6 +1045,7 @@ function renderFoot() {
   if (spec.parts.length) done.push(2);
   if (ts.doc) done.push(3);
   wiz.mark({ done, locked: ts.doc || ts.writing ? [] : [RESULT] });
+  setNavProgress("tests", { count: STEPS.length, step: i, done: wiz.ticked, text: sourceLabel(sel, spec) });
   $("tsActs").innerHTML = makerActsHtml("test", { open: !!ts.doc && !ts.writing });
 }
 
