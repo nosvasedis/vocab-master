@@ -34,6 +34,7 @@ import { wsItemView, wsItemHtml, wsItemClass, wsPicLineHtml, itemHint, splitClue
 import { fitChoiceLetters } from "./studio/doc-model.js";
 import { RELATION_TYPES, repairRelationExercise, relationRoom, lineProblem, repairLine } from "./studio/ws-checks.js";
 import { sentenceRulesBlock, standardiseBlanks } from "./studio/gap-fit.js";
+import { taughtFlags, taughtPromptBlock } from "./studio/ws-relations.js";
 
 const STORAGE_KEY = "lingo_maker_api_key";
 const HISTORY_KEY = "lingo_maker_signatures";
@@ -1568,7 +1569,8 @@ function analyzeVocabFeatures(form) {
     if (r.derivatives?.trim() && t.derivatives !== false) hasDerivatives = true;
   });
   const pictureWords = wordsWithPictures(rows);
-  return { hasSynonyms, hasAntonyms, hasDerivatives, pictureWords, hasPictures: pictureWords.length >= 3 };
+  // taught: the kinds the teacher says the class learned (Step 1) — the smart mix then brings an exercise that uses them.
+  return { hasSynonyms, hasAntonyms, hasDerivatives, pictureWords, hasPictures: pictureWords.length >= 3, taught: taughtFlags(form?.taughtRelations) };
 }
 
 /** Words of a list that have a word-bank illustration (the picture exercise D25 needs 3 or more). */
@@ -2287,7 +2289,10 @@ function maybeInjectRelatedTypes(types, allowedPool, features, section) {
   for (const [flag, ids] of Object.entries(RELATED_EXERCISE_MAP)) {
     if (!features[flag]) continue;
     const candidates = ids[section].filter((id) => allowedPool.includes(id) && !result.includes(id));
-    if (!candidates.length || Math.random() > 0.55) continue;
+    // What the class learned (Step 1's word families and opposites) always gets an exercise when one suits the class.
+    const taught = !!features.taught?.[flag];
+    if (!candidates.length || (!taught && Math.random() > 0.55)) continue;
+    if (taught && ids[section].some((id) => result.includes(id))) continue;
     const pick = randomChoice(candidates);
     if (result.length >= 2) {
       const replace = result.map((_, i) => i).filter(i => {
@@ -3591,6 +3596,7 @@ ${vocabSection}
 
 Teacher hints (derivatives / synonyms / antonyms per word — use in table and exercises):
 ${JSON.stringify(teacherHints || [])}
+${taughtPromptBlock(form.taughtRelations, plan)}
 ${dictationRelated}
 ${lingoRelated}
 ${distributionBlock}

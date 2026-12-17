@@ -5,7 +5,7 @@ import {
 import { $, esc, icon, plural, toast, openDialog, confirmDialog, segmented, el } from "../ui.js";
 import {
   state, emit, on, FIELD_KEYS, FIELD_LABELS, WORD_TARGETS, BOOK_COLORS, targetText, isOpenTarget,
-  makeWord, filledWords, duplicateKeys, isCpp, unitStructure, bookTitle, unitNumber,
+  makeWord, filledWords, duplicateKeys, isCpp, unitStructure, bookTitle, unitNumber, reapplyTaught, syncTaught,
 } from "../state.js";
 import { getApiKey, isAiReady, chatgptUsageLimited, manageChatGPTUsage } from "../bridge.js";
 import { actions } from "../actions.js";
@@ -208,6 +208,7 @@ function wireList() {
     const w = findWord(e.target.closest(".word-row"));
     if (!inp || !w) return;
     w[inp.dataset.k] = inp.value;
+    if (["derivatives", "synonyms", "antonyms"].includes(inp.dataset.k)) syncTaught(w, inp.dataset.k);
     if (inp.dataset.k === "english") { markDuplicates(); renderStats(); }
     emit("wordsMeta");
   });
@@ -398,6 +399,8 @@ export async function fillWithAi(targets, { regenerate = false } = {}) {
         if (locked ? !w[k].trim() : (regenerate || !w[k].trim() || (k === "emojis" && suspect.has(w.id)))) w[k] = v;
       });
     });
+    // A remake keeps what the teacher said the class learned (Step 1's word families and opposites).
+    reapplyTaught();
     actions.setAiState("on");
     emit("words");
     requestAnimationFrame(() => {
@@ -465,6 +468,7 @@ function openBulkPaste() {
           FIELD_KEYS.forEach((k) => { if (w[k] && ["derivatives", "synonyms", "antonyms"].includes(k)) state.fields[k] = true; });
         });
         state.words = replace ? incoming : [...filledWords(), ...incoming];
+        reapplyTaught();
         emit("words", "fields");
         close();
         toast(`Added ${plural(incoming.length, "word")}.`, "ok");

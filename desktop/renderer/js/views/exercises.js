@@ -16,6 +16,7 @@ import { stepperHtml } from "./studio-common.js";
 import { persistSession } from "./preview.js";
 import { WS_HELP, helpModes, defaultHelp } from "../../studio/ws-paper.js";
 import { openWorksheetLibrary, wsTask, wsBadges, sampleHtml } from "./task-library.js";
+import { wsRelationNote, wordListPairs, WS_REL_TASKS } from "../../studio/ws-relations.js";
 import {
   worksheetPreset, WS_TASKS, WS_SHEETS, WS_KINDS, WS_LEVELS, WS_ITEMS, WS_EXTRAS, wsTaskFit, wsBlock, planEntries, withEntries,
 } from "../../studio/worksheet-tasks.js";
@@ -281,6 +282,12 @@ function facts(e) {
   }
   const help = helpLabel(e);
   if (help) out.push(help);
+  // A families / opposites / synonyms exercise says it builds on what the class learned (Step 1).
+  const kind = t?.needs;
+  if (WS_REL_TASKS[kind]) {
+    const n = wordListPairs(filledWords(), state.rel).filter((p) => p.mine && p.kind === kind).length;
+    if (n) out.push(`${n} your class learned`);
+  }
   const fit = wsTaskFit(e.type, state.profileId);
   if (fit.fit !== "great") out.push(fit.label);
   return out;
@@ -348,6 +355,7 @@ function rowHtml(sheet, e, i, count, f, st = "") {
       <div class="pc-about">
         <div class="pc-badges">${wsBadges(e.type, state.profileId)}</div>
         <p class="pc-blurb">${esc(t.blurb || "")}</p>
+        ${relNote(e.type)}
         <div class="pc-sample" aria-label="How it looks on the paper">${sampleHtml(e.type, t)}</div>
         ${t.trains?.length ? `<p class="pc-trains">${icon("target", "i-xs")}<span>Trains: ${esc(t.trains.join(" · "))}</span></p>` : ""}
         ${fit.fit !== "great" ? `<p class="pc-trains ws-fit-note">${icon("info", "i-xs")}<span>Usually for ${esc(fit.range)} — ${fit.fit === "stretch" ? "a challenge for" : "easy for"} ${esc(levelName())}. Fine if you chose it on purpose.</span></p>` : ""}
@@ -454,6 +462,12 @@ function update(key, patch) {
   commit(sheet, list);
 }
 
+/** The pairs a families / opposites / synonyms exercise will use (the class's first), as a Step 3 line ("" for others). */
+function relNote(id) {
+  const html = wsRelationNote(id, filledWords(), state.rel);
+  return html ? `<p class="pc-new-words pc-rels">${icon("layers", "i-xs")}<span>${html}</span></p>` : "";
+}
+
 function libraryFor(sheet, i, mode) {
   const list = planEntries(state.plan, sheet);
   const recommended = sheet === "dictation" ? CLASS_PROFILES[state.profileId]?.seedCombos.flat() || [] : CLASS_PROFILES[state.profileId]?.seedLingo.flat() || [];
@@ -465,6 +479,8 @@ function libraryFor(sheet, i, mode) {
     // Where each exercise already is on this sheet ("Exercise 2"); the one being changed says "This exercise" instead.
     used: list.reduce((m, e, k) => { if (!(mode === "change" && k === i)) (m[e.type] ||= []).push(`Exercise ${k + 1}`); return m; }, {}),
     features: features(),
+    // Each families / opposites / synonyms card says which pairs it would use (shown where the library supports notes).
+    notes: Object.fromEntries(Object.keys(WS_TASKS).map((id) => [id, wsRelationNote(id, filledWords(), state.rel, { max: 3 })]).filter(([, v]) => v)),
     recommended,
     mode,
     partLabel: mode === "change" ? `${sheet === "dictation" ? "Dictation" : "Lingo"} ${i + 1}` : "",
