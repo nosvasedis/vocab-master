@@ -11,7 +11,7 @@ const DIR = fs.mkdtempSync(path.join(os.tmpdir(), "vm-bridge-test-"));
 process.env.VM_BRIDGE_DIR = DIR;
 process.env.VM_BRIDGE_EXPORTS = path.join(DIR, "exports");
 
-const { callTool } = await import("../bridge/tools.mjs");
+const { callTool, isCompletePdf } = await import("../bridge/tools.mjs");
 const { parseAnswer } = await import("../bridge/engine.mjs");
 const { handleMessage } = await import("../bridge/mcp.mjs");
 const { createBridgeServer } = await import("../bridge/server.mjs");
@@ -149,14 +149,69 @@ test("a failed PDF export fails and keeps no old PDF in its place; a good one re
   await assert.rejects(callTool("export_worksheet", { worksheetId, format: "pdf", sheets: ["dictation"], folder }), /PDF export failed/);
   assert.equal(fs.readFileSync(pdf, "utf8"), "%PDF-1.4 old", "the earlier PDF is left as it was");
   assert.deepEqual(fs.readdirSync(folder).filter((f) => f.includes(".part.")), [], "no half-written file is left behind");
-  if (process.platform === "win32") return; // the stand-in browser below is a shell script
-  const fake = path.join(DIR, "fake-browser.sh");
-  fs.writeFileSync(fake, '#!/bin/sh\nfor a in "$@"; do case "$a" in --print-to-pdf=*) printf "%%PDF-1.7 new" > "${a#--print-to-pdf=}";; esac; done\n', { mode: 0o755 });
-  process.env.VM_BRIDGE_BROWSER = fake;
+  if (process.platform === "win32") return; // the stand-in browsers below are shell scripts
+  const good = path.join(DIR, "good.pdf");
+  fs.writeFileSync(good, minimalPdf("new"));
+  const browser = (name, body) => {
+    const f = path.join(DIR, `${name}.sh`);
+    fs.writeFileSync(f, `#!/bin/sh\nfor a in "$@"; do case "$a" in --print-to-pdf=*) out="\${a#--print-to-pdf=}";; file:*) url="$a";; esac; done\n${body}\n`, { mode: 0o755 });
+    return f;
+  };
+  const noPart = () => assert.deepEqual(fs.readdirSync(folder).filter((f) => f.includes(".part.")), [], "no half-written file is left behind");
+
+  // Cut off mid-print (killed by the time-out) after the start of a PDF was written: fails, the old PDF stays.
+  process.env.VM_BRIDGE_PDF_TIMEOUT_MS = "400";
+  t.after(() => { delete process.env.VM_BRIDGE_PDF_TIMEOUT_MS; });
+  process.env.VM_BRIDGE_BROWSER = browser("killed", 'printf "%%PDF-1.7\\n1 0 obj << /Type /Page >> endobj" > "$out"; exec sleep 5');
+  await assert.rejects(callTool("export_worksheet", { worksheetId, format: "pdf", sheets: ["dictation"], folder }), /PDF export failed: the print was interrupted.*earlier PDF was left/);
+  assert.equal(fs.readFileSync(pdf, "utf8"), "%PDF-1.4 old");
+  noPart();
+  delete process.env.VM_BRIDGE_PDF_TIMEOUT_MS;
+
+  // The browser ends without an error but the file is cut short: fails, the old PDF stays.
+  process.env.VM_BRIDGE_BROWSER = browser("short", `head -c 300 "${good}" > "$out"`);
+  await assert.rejects(callTool("export_worksheet", { worksheetId, format: "pdf", sheets: ["dictation"], folder }), /the new PDF is incomplete/);
+  assert.equal(fs.readFileSync(pdf, "utf8"), "%PDF-1.4 old");
+  noPart();
+
+  // Two sheets, the second fails: neither old PDF is replaced.
+  const answerPdf = pdf.replace(/ - [^-]+\.pdf$/, " - Answer Key.pdf");
+  fs.writeFileSync(answerPdf, "%PDF-1.4 old key");
+  process.env.VM_BRIDGE_BROWSER = browser("half", `case "$url" in *answer*) exit 3;; esac; cp "${good}" "$out"`);
+  await assert.rejects(callTool("export_worksheet", { worksheetId, format: "pdf", sheets: ["dictation", "answer"], folder }), /PDF export failed/);
+  assert.equal(fs.readFileSync(pdf, "utf8"), "%PDF-1.4 old", "a sheet that printed waits for the others");
+  noPart();
+
+  // A whole PDF replaces the old one.
+  process.env.VM_BRIDGE_BROWSER = browser("ok", `cp "${good}" "$out"`);
   const res = await callTool("export_worksheet", { worksheetId, format: "pdf", sheets: ["dictation"], folder });
   assert.equal(res.files[0].file, pdf);
-  assert.equal(fs.readFileSync(pdf, "utf8"), "%PDF-1.7 new");
-  assert.deepEqual(fs.readdirSync(folder).filter((f) => f.includes(".part.")), []);
+  assert.equal(fs.readFileSync(pdf, "utf8"), minimalPdf("new"));
+  noPart();
+});
+
+/** A small, valid one-page PDF (correct xref offsets). */
+function minimalPdf(text) {
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>`, `<< /Length ${text.length} >>\nstream\n${text}\nendstream`];
+  let out = "%PDF-1.4\n";
+  const at = objs.map((o, i) => { const pos = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return pos; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((p) => `${String(p).padStart(10, "0")} 00000 n \n`).join("")}`;
+  return `${out}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+}
+
+test("only a whole PDF counts as printed", () => {
+  const f = path.join(DIR, "check.pdf");
+  const whole = minimalPdf("hello there");
+  const is = (txt) => { fs.writeFileSync(f, txt); return isCompletePdf(f); };
+  assert.equal(is(whole), true);
+  assert.equal(is(whole.slice(0, whole.length - 8)), false, "no %%EOF");
+  assert.equal(is(whole.slice(0, 200)), false, "cut mid-file");
+  assert.equal(is(whole.replace(/startxref\n\d+/, "startxref\n99999")), false, "startxref past the end");
+  assert.equal(is(whole.replace("/Type /Page /Parent", "/Type /Pagex /Parent")), false, "no page");
+  assert.equal(is("%PDF-1.4 old"), false);
+  assert.equal(isCompletePdf(path.join(DIR, "missing.pdf")), false);
 });
 
 test("bad requests come back as messages the agent can act on", async () => {
