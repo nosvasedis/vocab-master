@@ -235,7 +235,7 @@ function renderLayoutControls() {
   const exercises = sheet === "lingo" ? state.data?.lingoLauncher?.practice : sheet === "dictation" ? state.data?.dictation?.exercises : [];
   const choices = (exercises || []).map((ex, i) => i || sheet === "lingo"
     ? `<label><input type="checkbox" value="${i}" ${settings.breaks.includes(i) ? "checked" : ""}>Ex. ${esc(ex.number ?? i + 1)}</label>` : "").join("");
-  $("pageBreaks").innerHTML = choices ? '<strong>Start on a new page</strong>' + choices : "";
+  $("pageBreaks").innerHTML = choices ? `<div class="insp-sub">Start on a new page</div><div class="page-chips">${choices}</div>` : "";
   $("layoutFor").textContent = `· ${SHEET_NAME[sheet]}`;
   $("picStyle").value = prefs.pictureStyle || "emoji";
   $("picHint").textContent = `${PICTURE_STYLES[prefs.pictureStyle || "emoji"].hint} — all sheets, Word files and games.`;
@@ -286,14 +286,15 @@ function renderPaper() {
     wrap.append(page);
   });
   const { target } = printSettings(state.data.meta?.printPages?.[sheet]);
-  $("pageTotal").textContent = plural(result.count, "page");
+  $("pageTotal").textContent = `· ${plural(result.count, "page")}`;
   $("pageLinks").innerHTML = result.count > 1 ? Array.from({ length: result.count }, (_, i) =>
     `<button type="button" class="btn btn-soft btn-sm" data-jump="${i}" title="Go to page ${i+1}" aria-label="Go to page ${i+1}">${i+1}</button>`).join("") : "";
-  $("pageFeedback").dataset.warning = String(result.oversized || !!target && result.count !== target);
-  $("pageFeedback").textContent = result.oversized ? "A block is taller than A4. Printing may add pages. Try smaller text."
+  const warning = result.oversized ? "A block is taller than A4. Printing may add pages. Try smaller text."
     : target && result.count > target ? "Needs more pages. Check forced breaks, margins or spacing."
-    : target && result.count < target ? "Too few separate items for that many pages."
-    : `${SHEET_NAME[sheet]} · ${result.scale}% print scale. Word flows separately.`;
+    : target && result.count < target ? "Too few separate items for that many pages." : "";
+  $("pageFeedback").className = warning ? "validation-line warn" : "insp-note";
+  $("pageFeedback").innerHTML = warning ? `${icon("alert")}<span>${esc(warning)}</span>`
+    : esc(`${SHEET_NAME[sheet]} · ${result.scale}% print scale. Word flows separately.`);
   if (document.fonts.status === "loading") document.fonts.ready.then(() => {
     if (state.view === "preview" && state.preview.sheet === sheet) renderPaper();
   });

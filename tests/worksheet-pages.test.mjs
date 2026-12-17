@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pagePlan, printSettings } from "../desktop/renderer/studio/worksheet-pages.js";
+import { pagePlan, printSettings, exerciseRows } from "../desktop/renderer/studio/worksheet-pages.js";
 import { wsItemView, wsItemHtml } from "../desktop/renderer/studio/ws-paper.js";
 import { normalizeItem } from "../desktop/renderer/studio/doc-model.js";
 import { normalizeWorksheetExercises } from "../desktop/renderer/app.js";
@@ -77,4 +77,22 @@ test("Test Maker repairs explicit gap markers, flags an uncertain omission and l
   for (const text of ["The sky is .", "The sky is blue.", "The sky is ＿."]) assert.equal(line(text).item.prompt, "The sky is ________.");
   assert.match(line("The sky is.").problems.join(), /gap/);
   assert.equal(line("Is it blue?", "R-MC").item.prompt, "Is it blue?");
+});
+// A minimal element: tag classes, children and a top for each node.
+const el = (cls, top = 0, children = []) => ({ cls, children, matches: sel => sel.split(",").some(s => s.trim() === "." + cls), getBoundingClientRect: () => ({ top }) });
+test("a picture grid breaks between rows of cards, keeping the heading with the first row", () => {
+  const cards = [0, 0, 0, 100, 100, 100, 200.4, 200, 200, 300].map(top => el("ex-item", top));
+  const head = el("ex-head"), grid = el("pic-grid", 0, cards), note = el("stem-header");
+  const rows = exerciseRows(el("ex-block", 0, [head, grid, note]));
+  assert.deepEqual(rows.map(r => r.length), [4, 3, 3, 2]);
+  assert.equal(rows[0][0], head);
+  assert.equal(rows.at(-1).at(-1), note);
+  assert.deepEqual(rows.flat().filter(n => n.cls === "ex-item"), cards);
+  assert.equal(exerciseRows(el("ex-block", 0, [head, el("pic-grid", 0, [cards[0]])])).length, 1, "one card cannot break");
+  assert.equal(exerciseRows(el("ex-block", 0, [head, el("ws-sort-grid", 0, cards)])).length, 1, "other grids stay whole");
+});
+test("question lines break one by one and keep any node between them", () => {
+  const head = el("ex-head"), lines = [1, 2, 3].map(i => el("ex-item", i * 10)), extra = el("word-bank");
+  const rows = exerciseRows(el("ex-block", 0, [head, lines[0], lines[1], extra, lines[2]]));
+  assert.deepEqual(rows, [[head, lines[0]], [lines[1], extra], [lines[2]]]);
 });

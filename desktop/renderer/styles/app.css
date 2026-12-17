@@ -553,20 +553,31 @@
 .zoom-ctl span { min-width: 46px; text-align: center; font-size: 12px; font-weight: 700; color: var(--text-2); }
 .edit-hint { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-3); }
 .paper-stage { display: flex; justify-content: center; padding: 6px 0 20px; }
-#pageSettings label, #pageBreaks { display:flex; align-items:center; gap:8px; font-size:13px; margin:9px 0; }
-#pageSettings select { margin-left:auto; width:115px; }
-#pageSettings summary { cursor:pointer; font-size:13px; font-weight:650; padding:4px 0; color:var(--text-2); }
-#pageSettings details { border-top:1px solid var(--border); padding-top:8px; margin-top:10px; }
-#pageSettings input, .part-breaks input { accent-color:var(--brand); }
-#pageBreaks strong { width:100%; font-size:12px; color:var(--text-2); }
-#pageLinks:not(:empty) { display:flex; flex-wrap:wrap; gap:4px; margin:9px 0 12px; }
-#pageLinks button { min-width:30px; padding:4px 8px; }
-#zoomLabel { min-width:54px; }
-#pageSettings [hidden] { display:none; }
-#pageBreaks { flex-wrap:wrap; }
-#pageBreaks label, .part-breaks label { margin:0; gap:5px; border:1px solid var(--border); border-radius:9px; padding:6px 9px; cursor:pointer; }
-#pageBreaks label:has(:checked), .part-breaks label:has(:checked) { color:var(--brand); border-color:currentColor; background:color-mix(in srgb, currentColor 7%, transparent); }
-#pageFeedback[data-warning="true"] { color:var(--danger); }
+/* A4 · Print & PDF card: the same fields, switches and notes as the other inspector cards */
+.page-field { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 500; color: var(--text); }
+.page-field .select { margin-left: auto; width: 116px; }
+#pageFeedback { margin: 0; }
+#pageLinks:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; }
+#pageLinks button { min-width: 30px; padding: 4px 8px; }
+#zoomLabel { min-width: 54px; }
+#pageSettings [hidden] { display: none; }
+.page-more { border-top: 1px solid var(--border); padding-top: 10px; }
+.page-more summary, .part-breaks summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.page-more summary::-webkit-details-marker, .part-breaks summary::-webkit-details-marker { display: none; }
+.page-more summary .i, .part-breaks summary .i { color: var(--text-3); transition: transform 160ms var(--ease); }
+.page-more[open] summary .i, .part-breaks[open] summary .i { transform: rotate(90deg); }
+.page-more > :not(summary) { margin-top: 12px; }
+.page-more > .switch { display: flex; }
+#pageBreaks:empty { display: none; }
+#pageBreaks .insp-sub { margin-bottom: 8px; }
+.page-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Page-break chips (worksheets and the Test Maker's "Page breaks"): a pill that turns brand when on */
+.page-chips label, .part-breaks label { position: relative; display: inline-flex; align-items: center; gap: 5px; margin: 0; padding: 5px 11px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); color: var(--text-2); font: 600 12.5px/1.2 var(--font-ui); cursor: pointer; transition: background 140ms, border-color 140ms, color 140ms; }
+.page-chips label:hover, .part-breaks label:hover { border-color: var(--border-strong, var(--text-3)); color: var(--text); }
+.page-chips input, .part-breaks input { position: absolute; opacity: 0; pointer-events: none; }
+.page-chips label:has(:checked), .part-breaks label:has(:checked) { color: var(--brand); border-color: var(--brand); background: color-mix(in srgb, var(--brand) 9%, var(--surface)); }
+.page-chips label:has(:checked)::before, .part-breaks label:has(:checked)::before { content: "✓"; font-weight: 800; }
+.page-chips label:has(:focus-visible), .part-breaks label:has(:focus-visible) { box-shadow: var(--ring); }
 #paperStage { overflow-x:auto; justify-content:safe center; }
 #paperStage #paper { flex:none; padding:0; box-shadow:none; background:transparent; }
 .paper-toolbar { flex-wrap:wrap; }

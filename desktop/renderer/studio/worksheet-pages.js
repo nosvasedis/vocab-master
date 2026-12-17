@@ -41,6 +41,33 @@ export function printSettings(value = {}) {
   };
 }
 
+/** The places an exercise may break, as groups of its own child nodes: each
+ * question line, or each row of a picture grid (a card is never cut). The first
+ * group keeps the heading, word box and anything else before it; the last one
+ * keeps anything after. A single group means the exercise cannot break. */
+export function exerciseRows(block) {
+  const children = [...block.children];
+  const lines = children.filter(node => node.matches(".ex-item"));
+  if (lines.length) {
+    const starts = lines.slice(1).map(line => children.indexOf(line));
+    return [0, ...starts].map((start, i) => children.slice(start, starts[i] ?? children.length));
+  }
+  const grid = children.find(node => node.matches(".pic-grid"));
+  const cards = grid ? [...grid.children].filter(node => node.matches(".ex-item")) : [];
+  if (cards.length < 2) return [children];
+  const rows = [];
+  let top = null;
+  for (const card of cards) {
+    const y = card.getBoundingClientRect().top;
+    if (top === null || Math.abs(y - top) > 1) { rows.push([]); top = y; }
+    rows.at(-1).push(card);
+  }
+  const at = children.indexOf(grid);
+  rows[0].unshift(...children.slice(0, at));
+  rows.at(-1).push(...children.slice(at + 1));
+  return rows;
+}
+
 // A block holds complete DOM nodes. Recreate just their ancestors on each page,
 // so table rows and question lines keep their structure and original numbering.
 function collect(sheet, settings, height) {
@@ -66,11 +93,9 @@ function collect(sheet, settings, height) {
       node.dataset.exercise = index;
       const force = settings.breaks.includes(index++);
       node.querySelectorAll(".ex-item").forEach((item, i) => { item.dataset.line = i; });
-      const lines = [...node.querySelectorAll(":scope > .ex-item")];
-      if (lines.length > 1 && (settings.split || node.getBoundingClientRect().height > height)) {
-        const children = [...node.children];
-        add(children.slice(0, children.indexOf(lines[1])), { force });
-        for (const line of lines.slice(1)) add([line], { continuation: true });
+      const rows = exerciseRows(node);
+      if (rows.length > 1 && (settings.split || node.getBoundingClientRect().height > height)) {
+        rows.forEach((row, i) => add(row, i ? { continuation: true } : { force }));
       } else add([node], { force });
     } else add([node]);
   }

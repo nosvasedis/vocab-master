@@ -707,7 +707,7 @@ export function pageControlsHtml(layout = {}, { examples = false, parts = 0, str
     <span class="page-ctl-l">${icon("layers", "i-xs")}Spacing</span>${segHtml("density", SPACINGS, layout.density || "standard")}
     ${examples ? `<label class="switch sm" data-tip="The solved question 0 at the start of each part" data-tip-pos="bottom"><input type="checkbox" data-page-examples ${layout.examples !== false ? "checked" : ""} /><span class="track"></span><span class="sw-text">Examples</span></label>` : ""}
     ${strips ? "" : `<label class="page-ctl-l">Side margins <select class="select sm" data-inset style="width:auto" title="Print and PDF">${[0,4,8].map(n => `<option value="${n}" ${n === layout.inset ? "selected" : ""}>${14+n} mm</option>`).join("")}</select></label>`}
-    ${parts > 1 ? `<details class="part-breaks"><summary>Page breaks</summary>
+    ${parts > 1 ? `<details class="part-breaks"><summary>${icon("chevron-right", "i-xs")}Page breaks</summary>
       Start on a new page in print &amp; PDF
       ${Array.from({ length: parts - 1 }, (_, i) => `<label><input type="checkbox" data-break="${i+1}" ${Array.isArray(layout.partBreaks) && layout.partBreaks.includes(i+1) ? "checked" : ""}>Part ${i+2}</label>`).join("")}</details>` : ""}
     <button type="button" class="btn btn-ghost btn-sm" data-page-header data-tip="Choose what the top of the paper shows" data-tip-pos="bottom">${icon("sliders", "i-sm")}Header</button>
