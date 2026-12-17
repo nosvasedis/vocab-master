@@ -381,7 +381,7 @@ function renderCpp() {
     const pagesVal = focusedInput ? $("cppPages").value : (c.pages && !matchesSection ? c.pages : "");
     $("unitFocus").innerHTML = `
       <div class="uf-head">
-        <img class="uf-art" src="./assets/art/units/${esc(c.bookId)}-U${us.unit}.webp" alt="" loading="lazy" onerror="this.hidden=true" />
+        <img class="uf-art" src="./assets/art/units/${esc(c.bookId)}-U${us.unit}.webp" alt="" loading="lazy" data-hide-on-error />
         <div class="uf-title">
           <h3>Unit ${us.unit} · ${esc(us.unitTitle)}</h3>
           <p>Student's Book <b>p. ${us.sbStart}–${us.sbEnd}</b> · Workbook <b>p. ${us.wbStart}–${us.wbEnd}</b>${us.nonfictionTitle ? ` · Readings: <b>${esc(us.nonfictionTitle)}</b> (A), <b>${esc(us.fictionTitle)}</b> (B)` : ""}</p>
