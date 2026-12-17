@@ -97,9 +97,9 @@
       // Arcade: every game renders its board.
       VM.openGames();
       await wait(250);
-      dbg.gameCards = document.querySelectorAll(".game-card").length;
       // "Choose your words": book → unit → whole unit → play with exactly those words.
-      document.querySelector(".hhd-pick").click(); await wait(400);
+      // Since the v5 Arcade, a first visit opens straight on step 1 (the word picker); later visits open the hub.
+      if (!document.querySelector(".dp")) { document.querySelector(".hhd-pick").click(); await wait(400); }
       dbg.picker = !!document.querySelector(".dp");
       document.querySelector('.dp [data-book="CPP3"]').click(); await wait(150);
       document.querySelector('.dp [data-unit="2"]').click(); await wait(400);
@@ -111,6 +111,7 @@
       document.querySelector(".dp [data-unit-all]").click(); await wait(150);
       const pickedN = Number(document.getElementById("dpCount").textContent);
       document.querySelector(".dp [data-apply]").click(); await wait(500);
+      dbg.gameCards = document.querySelectorAll(".game-card").length;
       dbg.pickedDeck = pickedN > 50 && Math.abs(Number(document.querySelector(".hhd-count b").dataset.countup) - pickedN) <= 3 && /Primary Path 3 · Unit 2/.test(document.querySelector(".hhd-info b").textContent);
       // Every game but Lingo Live opens on its title screen; Start mounts the game.
       dbg.titles = 0;
