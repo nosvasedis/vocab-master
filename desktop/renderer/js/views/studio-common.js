@@ -9,7 +9,8 @@ import { prefs, BOOK_COLORS } from "../state.js";
 import { getApiKey, isAiReady, desktop, chatgptUsageLimited, manageChatGPTUsage } from "../bridge.js";
 import { actions } from "../actions.js";
 import { picForWord } from "../pics.js";
-import { worksheetFontCss } from "../fonts.js";
+import { worksheetFontCss, ensurePaperThemeFonts, themeInHtml } from "../fonts.js";
+import { PAPER_THEMES, paperThemeKey } from "../../studio/paper-themes.js";
 import { unitWords, sectionCounts, SECTION_LABEL, buildUnitContext } from "../../studio/unit-context.js";
 import { STUDIO_PRINT_CSS, studioPrintDocument } from "../../studio/doc-render.js";
 import { inlinePictures, picPngMap } from "../../studio/pic-assets.js";
@@ -151,7 +152,7 @@ export function createPaper(host) {
   const root = host.attachShadow({ mode: "open" });
   return {
     root,
-    render(html) { root.innerHTML = `<style>${WORKSHEET_PRINT_CSS.replace(/@page[^}]*}/, "").replace(/html,\s*body\s*{[^}]*}/, "")}${STUDIO_PRINT_CSS}${PAPER_EXTRA}</style>${html}`; },
+    render(html) { ensurePaperThemeFonts(themeInHtml(html)); root.innerHTML = `<style>${WORKSHEET_PRINT_CSS.replace(/@page[^}]*}/, "").replace(/html,\s*body\s*{[^}]*}/, "")}${STUDIO_PRINT_CSS}${PAPER_EXTRA}</style>${html}`; },
     clear() { root.innerHTML = ""; },
   };
 }
@@ -169,7 +170,7 @@ export function fitPaper(stage, paper) {
 
 /* ── Print / PDF / Word ───────────────────────────────────────────── */
 export async function printHtml(bodyHtml, title) {
-  const doc = studioPrintDocument(bodyHtml, title, await worksheetFontCss());
+  const doc = studioPrintDocument(bodyHtml, title, await worksheetFontCss(themeInHtml(bodyHtml)));
   let iframe = document.getElementById("studio-print-frame");
   if (!iframe) {
     iframe = document.createElement("iframe");
@@ -187,7 +188,7 @@ export async function printHtml(bodyHtml, title) {
 }
 
 /** The printable page of a test / dictation sheet (fonts and pictures inlined) — for PDF files. */
-const pdfPage = async (bodyHtml, title) => inlinePictures(studioPrintDocument(bodyHtml, title, await worksheetFontCss()));
+const pdfPage = async (bodyHtml, title) => inlinePictures(studioPrintDocument(bodyHtml, title, await worksheetFontCss(themeInHtml(bodyHtml))));
 /** What the Word builder needs for a test / dictation: which = "student" | "teacher". */
 const wordData = async (doc, which) => ({ doc: { ...doc, meta: { ...doc.meta, picPng: await picPngMap(doc), schoolName: prefs.schoolName || "" } }, which });
 
@@ -733,6 +734,7 @@ export function pageControlsHtml(layout = {}, { examples = false, parts = 0, str
   return `<div class="page-ctl">
     <span class="page-ctl-l">${icon("zoom-in", "i-xs")}Text size</span>${segHtml("textSize", Object.entries(TEXT_SIZES).map(([k, v]) => [k, `<span title="${esc(v.name)}">${esc(v.label)}</span>`]), textSizeKey(layout.textSize))}
     <span class="page-ctl-l">${icon("layers", "i-xs")}Spacing</span>${segHtml("density", SPACINGS, layout.density || "standard")}
+    <label class="page-ctl-l" data-tip="The paper's design in print &amp; PDF (Word keeps the classic look)" data-tip-pos="bottom">Design ${paperThemeSelectHtml(layout.paperTheme)}</label>
     ${examples ? `<label class="switch sm" data-tip="The solved question 0 at the start of each part" data-tip-pos="bottom"><input type="checkbox" data-page-examples ${layout.examples !== false ? "checked" : ""} /><span class="track"></span><span class="sw-text">Examples</span></label>` : ""}
     ${strips ? "" : `<label class="page-ctl-l">Side margins <select class="select sm" data-inset style="width:auto" title="Print and PDF">${[0,4,8].map(n => `<option value="${n}" ${n === layout.inset ? "selected" : ""}>${14+n} mm</option>`).join("")}</select></label>`}
     ${parts > 1 ? `<details class="part-breaks"><summary>${icon("chevron-right", "i-xs")}Page breaks</summary>
@@ -743,6 +745,7 @@ export function pageControlsHtml(layout = {}, { examples = false, parts = 0, str
 }
 /** Wire the page controls: onChange({ textSize | density | examples }); onHeader() opens the header switches. */
 export function wirePageControls(host, onChange, onHeader) {
+  host.querySelector("[data-paper-theme]")?.addEventListener("change", e => onChange({ paperTheme: e.target.value }));
   host.querySelector("[data-inset]")?.addEventListener("change", e => onChange({ inset: Number(e.target.value) }));
   host.querySelectorAll("[data-break]").forEach(box => box.addEventListener("change", () => {
     onChange({ partBreaks: [...host.querySelectorAll("[data-break]:checked")].map(b => Number(b.dataset.break)) });
@@ -753,6 +756,13 @@ export function wirePageControls(host, onChange, onHeader) {
   host.querySelector("[data-page-header]")?.addEventListener("click", () => onHeader?.());
   host.querySelectorAll("[data-segmented]").forEach((root) => segmentedCtl(root, { value: root.querySelector(".active")?.dataset.value, onChange: (v) => onChange({ [root.dataset.seg]: v }) }));
   host.querySelector("[data-page-examples]")?.addEventListener("change", (e) => onChange({ examples: e.target.checked }));
+}
+
+/** The paper designs as a compact select, black & white ones first. */
+export function paperThemeSelectHtml(value) {
+  const key = paperThemeKey(value);
+  const group = (print, label) => `<optgroup label="${label}">${PAPER_THEMES.filter((t) => t.print === print).map((t) => `<option value="${t.id}" ${t.id === key ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</optgroup>`;
+  return `<select class="select sm" data-paper-theme style="width:auto" title="Paper design · print &amp; PDF">${group("bw", "Black &amp; white printer")}${group("color", "Colour printer")}</select>`;
 }
 
 /* ── Small form helpers ───────────────────────────────────────────── */

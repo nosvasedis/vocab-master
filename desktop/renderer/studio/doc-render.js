@@ -7,6 +7,7 @@ import { SKILLS, TASKS, DICTATION_STYLES } from "./tasks.js";
 import { gapAnswers } from "./dictation.js";
 import { LETTERS, answerKeyRows, boldWordsInstead, docPoints, exampleGapFill, matchList, orderList, playedScript, starterPieces, starterWords, sectionRubric, showsExample, sortBank, speakingPlan, starterText, sortRows, starterHasLine, USE_MARKING } from "./doc-model.js";
 import { textSizeKey } from "./text-size.js";
+import { paperThemeClass } from "./paper-themes.js";
 import { lineHtml, hintBoxHtml, isWriteIn, gapsHtml } from "./paper-parts.js";
 import { testPartColumns } from "./item-columns.js";
 
@@ -326,7 +327,7 @@ export function renderStudentPaper(doc, options = {}) {
     const newPage = i > 0 && Array.isArray(layout.partBreaks) && layout.partBreaks.includes(i);
     return `<section class="ex-block st-sec st-${esc(section.skill)}"${newPage ? ' data-new-page' : ''}>${partHead(section, i, layout)}${body}</section>`;
   }).join("");
-  return `<div class="worksheet studio-sheet density-${esc(layout.density)} text-${textSizeKey(layout.textSize)}"${sideMargins(layout)}>${headerFor(doc, layout)}${parts}</div>`;
+  return `<div class="worksheet studio-sheet density-${esc(layout.density)} text-${textSizeKey(layout.textSize)}${paperThemeClass(layout.paperTheme)}"${sideMargins(layout)}>${headerFor(doc, layout)}${parts}</div>`;
 }
 
 const WRITING_RUBRIC = [["Task", "All the points are there; the reader understands."], ["Vocabulary", "Uses unit words correctly."], ["Language", "Sentences, grammar, spelling and punctuation."]];
@@ -364,14 +365,15 @@ export function renderTeacherPack(doc, options = {}) {
     }
     return `${h}</section>`;
   }).join("");
-  return `<div class="worksheet answer-key-sheet studio-sheet density-${esc(layout.density)} text-${textSizeKey(layout.textSize)}"${sideMargins(layout)}>${headerFor(doc, layout, { teacher: true })}${worksheetSectionHtml("Marking scheme")}${scheme}${worksheetSectionHtml("Answer key & scripts")}<div class="key-grid st-key-grid">${parts}</div></div>`;
+  return `<div class="worksheet answer-key-sheet studio-sheet density-${esc(layout.density)} text-${textSizeKey(layout.textSize)}${paperThemeClass(layout.paperTheme)}"${sideMargins(layout)}>${headerFor(doc, layout, { teacher: true })}${worksheetSectionHtml("Marking scheme")}${scheme}${worksheetSectionHtml("Answer key & scripts")}<div class="key-grid st-key-grid">${parts}</div></div>`;
 }
 
 /** Wall strips for a running dictation, big print, to cut out. */
 export function renderRunningStrips(doc) {
+  const theme = paperThemeClass(docLayout(doc).paperTheme);
   const s = (doc.sections || []).find((x) => x.style === "running");
   if (!s?.strips?.length) return "";
-  return `<div class="worksheet studio-sheet">${s.strips.map((t, i) => `<div class="st-strip"><span>${i + 1}</span>${esc(t)}</div>`).join("")}</div>`;
+  return `<div class="worksheet studio-sheet${theme}">${s.strips.map((t, i) => `<div class="st-strip"><span>${i + 1}</span>${esc(t)}</div>`).join("")}</div>`;
 }
 
 export const STUDIO_PRINT_CSS = `

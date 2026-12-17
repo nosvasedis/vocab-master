@@ -7,7 +7,9 @@ import {
 import { $, esc, icon, plural, toast, openDialog, segmented, withBusy } from "../ui.js";
 import { wireGapTool } from "../gap-tool.js";
 import { state, emit, on, buildForm, makeWord, prefs, worksheetFreshness } from "../state.js";
-import { worksheetFontCss } from "../fonts.js";
+import { worksheetFontCss, ensurePaperThemeFonts } from "../fonts.js";
+import { mountPaperThemePicker } from "../paper-theme-picker.js";
+import { paperThemeKey } from "../../studio/paper-themes.js";
 import { PICTURE_STYLES, ensurePictureStyle, rasterisePictures } from "../pictures.js";
 import { savePrefs } from "../state.js";
 import { desktop, getApiKey, isAiReady } from "../bridge.js";
@@ -29,6 +31,22 @@ let sheetSeg;
 let densitySeg;
 let textSizeSeg;
 let shadow;
+let themePicker;
+
+/** The unit's paper design (studio/paper-themes.js); a unit without one is Classic, as it always printed. */
+const currentTheme = () => paperThemeKey(state.data?.meta?.paperTheme);
+
+/** A design picked in Step 4: this unit's sheets, and the start for the next new unit. */
+function pickTheme(id) {
+  if (!state.data) return;
+  state.data.meta ??= {};
+  state.data.meta.paperTheme = paperThemeKey(id);
+  prefs.paperTheme = state.data.meta.paperTheme;
+  savePrefs();
+  saveLayout();
+  // Its fonts may still be loading: measure the pages again once they are here.
+  ensurePaperThemeFonts(id).then(() => { if (state.view === "preview" && currentTheme() === paperThemeKey(id)) renderPaper(); });
+}
 
 const SHEET_NAME = { lingo: "Lingo Launcher", dictation: "Dictation", answer: "Answer Key" };
 
@@ -80,6 +98,7 @@ td.editable-vocab:hover { box-shadow: inset 0 0 0 2px #b7aefc; }
 
 export function initPreview() {
   shadow = $("paper").attachShadow({ mode: "open" });
+  themePicker = mountPaperThemePicker($("pageSettings"), { get: currentTheme, classId: () => state.data?.meta?.classProfile || state.profileId, onPick: pickTheme });
   for (let i = 1; i <= 20; i++) $("pageTarget").add(new Option(String(i), String(i)));
   $("pageSettings").addEventListener("change", (e) => {
     if (!state.data) return;
@@ -232,6 +251,8 @@ export function renderPreview() {
   $("optAnswers").checked = state.preview.showAnswers;
   renderLayoutControls();
   const has = !!state.data;
+  themePicker?.refresh();
+  $("paperThemeCard")?.classList.toggle("hidden", !has);
   ["btnExportPack", "btnDocx", "btnPdf", "btnPrint", "btnDuplicate"].forEach((id) => { $(id).disabled = !has; });
   if (has) {
     const names = papers().map((sh) => SHEET_NAME[sh]).join(", ").replace(/, (?=[^,]*$)/, " & ");
@@ -318,6 +339,7 @@ function paperPages(sheet, showAnswers = false) {
 function renderPaper() {
   if (!state.data) return;
   syncMeta();
+  ensurePaperThemeFonts(currentTheme());
   const sheet = state.preview.sheet;
   const tasks = sheet === "dictation" ? state.data.dictation.exercises : sheet === "lingo" ? state.data.lingoLauncher.practice : [];
   const mix = Object.entries(worksheetMix(tasks, state.data.meta.classProfile))
@@ -1423,7 +1445,8 @@ function savedToast(filePath, label) {
 
 /** Standalone A4 document for PDF export, with the worksheet fonts embedded. */
 async function pdfHtml(sheet) {
-  const fonts = await worksheetFontCss();
+  const fonts = await worksheetFontCss(currentTheme());
+  await ensurePaperThemeFonts(currentTheme());
   await document.fonts.ready;
   return inlinePictures(buildWorksheetPrintDocument(paperPages(sheet).html, SHEET_NAME[sheet], fonts));
 }
@@ -1491,7 +1514,8 @@ export async function printSheet(sheet = state.preview.sheet) {
   try {
     play("print");
     if (!papers().includes(sheet)) sheet = papers()[0];
-    const fontCss = await worksheetFontCss();
+    const fontCss = await worksheetFontCss(currentTheme());
+    await ensurePaperThemeFonts(currentTheme());
     await document.fonts.ready;
     openWorksheetPrint(state.data, sheet, { pagesHtml: paperPages(sheet).html, fontCss });
   } catch (e) {

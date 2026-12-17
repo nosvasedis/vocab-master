@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { PAPER_THEMES, PAPER_THEME_FONTS, paperThemeKey } from "../desktop/renderer/studio/paper-themes.js";
 import {
   engine, startJob, setStage, submitAnswer, jobState, cancelJob, readWorksheet, writeWorksheet, listWorksheets,
   newWorksheetId, exportDir, dataDir, RENDERER_DIR,
@@ -192,6 +193,19 @@ function sheetsOf(data) {
   return [data.lingoLauncher?.practice?.length || data.lingoLauncher?.vocabulary?.length ? "lingo" : null, data.dictation?.exercises?.length ? "dictation" : null, data.dictation?.exercises?.length || data.lingoLauncher?.practice?.length ? "answer" : null].filter(Boolean);
 }
 
+// A paper design's own fonts (studio/paper-themes.js), the same files the app embeds (js/fonts.js).
+const THEME_FONT_FILES = {
+  Literata: [["literata-latin.woff2", "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD", "400 800"], ["literata-greek.woff2", "U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF", "400 800"], ["literata-italic-latin.woff2", "U+0000-00FF, U+2000-206F", "400 700", "italic"]],
+  Geologica: [["geologica-latin.woff2", "U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212", "300 800"], ["geologica-greek.woff2", "U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF", "300 800"]],
+  Fredoka: [["fredoka-latin-wght-normal.woff2", "U+0000-00FF, U+2000-206F", "300 700"]],
+};
+function themeFontCss(theme) {
+  try {
+    return (PAPER_THEME_FONTS[paperThemeKey(theme)] || []).flatMap((family) => (THEME_FONT_FILES[family] || []).map(([file, range, weight, style = "normal"]) =>
+      `@font-face{font-family:"${family}";font-style:${style};font-weight:${weight};font-display:block;src:url(data:font/woff2;base64,${fs.readFileSync(path.join(RENDERER_DIR, "assets", "fonts", file)).toString("base64")}) format("woff2");unicode-range:${range};}`)).join("\n");
+  } catch { return ""; }
+}
+
 let fontCss = null;
 function worksheetFontCss() {
   if (fontCss != null) return fontCss;
@@ -207,11 +221,12 @@ function worksheetFontCss() {
   return fontCss;
 }
 
-function sheetHtml(app, data, sheet) {
-  const opts = { showAnswers: false };
+function sheetHtml(app, data, sheet, design) {
+  const opts = { showAnswers: false, ...(design ? { paperTheme: paperThemeKey(design) } : {}) };
+  const theme = paperThemeKey(design || data.meta?.paperTheme);
   const body = sheet === "lingo" ? app.renderLingoLauncher(data, opts) : sheet === "answer" ? app.renderAnswerKey(data, opts) : app.renderDictation(data, opts);
   // Pictures are the app's own files: the page points at them.
-  return app.buildWorksheetPrintDocument(body, SHEETS[sheet], worksheetFontCss())
+  return app.buildWorksheetPrintDocument(body, SHEETS[sheet], `${worksheetFontCss()}\n${themeFontCss(theme)}`)
     .replace("<head>", `<head>\n<base href="${pathToFileURL(RENDERER_DIR).href}/">`);
 }
 
@@ -466,9 +481,10 @@ export const TOOLS = [
         format: str('"pdf" (default), "docx" or "html".', { enum: ["pdf", "docx", "html"] }),
         sheets: { type: "array", items: { type: "string", enum: ["lingo", "dictation", "answer"] }, description: "Default: every sheet the worksheet has, plus the answer key." },
         folder: str("Optional folder for the files (default: Documents/Vocab Master Agent)."),
+        design: str(`Optional paper design for pdf/html (default: the worksheet's own, else classic). ${PAPER_THEMES.map((t) => `"${t.id}": ${t.name}, ${t.print === "bw" ? "black & white" : "colour"} printer, ${t.goodFor}`).join("; ")}. Word files keep the classic look.`, { enum: PAPER_THEMES.map((t) => t.id) }),
       },
     },
-    run: async ({ worksheetId, format = "pdf", sheets, folder }) => {
+    run: async ({ worksheetId, format = "pdf", sheets, folder, design }) => {
       const app = await engine();
       const entry = readWorksheet(worksheetId);
       const data = entry.data;
@@ -484,7 +500,7 @@ export const TOOLS = [
           const blob = sheet === "lingo" ? await app.buildLingoDocx(data) : sheet === "answer" ? await app.buildAnswerKeyDocx(data) : await app.buildDictationDocx(data);
           fs.writeFileSync(file, Buffer.from(await blob.arrayBuffer()));
         } else {
-          const html = sheetHtml(app, data, sheet);
+          const html = sheetHtml(app, data, sheet, design);
           const htmlFile = format === "html" ? file : path.join(dataDir(), "print", `${worksheetId}-${sheet}.html`);
           fs.mkdirSync(path.dirname(htmlFile), { recursive: true });
           fs.writeFileSync(htmlFile, html);

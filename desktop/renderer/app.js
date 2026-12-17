@@ -29,6 +29,7 @@ import { headerOptions, headerKindLine, headerMetaLines, headerExtra, studentFie
 import { isHalves, pairRows, pairSeed, pairProblem, pairRule } from "./studio/worksheet-halves.js";
 import { WS_KIND_OF, wsBlock, wsAllowed, wsTaskFit, exerciseSettingsBlock, itemsAt, settingsAt, planEntries, withEntries, cleanSettings } from "./studio/worksheet-tasks.js";
 import { PAPER_PARTS_CSS, gapsText } from "./studio/paper-parts.js";
+import { PAPER_THEMES_CSS, paperThemeClass } from "./studio/paper-themes.js";
 import { wsItemView, wsItemHtml, wsItemClass, wsPicLineHtml, itemHint, splitClue, WS_HELP, WS_CHOICE_TYPES } from "./studio/ws-paper.js";
 import { fitChoiceLetters } from "./studio/doc-model.js";
 import { RELATION_TYPES, repairRelationExercise, relationRoom, lineProblem, repairLine } from "./studio/ws-checks.js";
@@ -3099,7 +3100,7 @@ function renderLingoLauncher(data, options = {}) {
   });
 
   return `
-    <div class="worksheet lingo-sheet density-${escapeHtml(density)} text-${textSizeKey(options.textSize || meta.textSize)}${layout.handwriting ? " ws-writing" : ""}">
+    <div class="worksheet lingo-sheet density-${escapeHtml(density)} text-${textSizeKey(options.textSize || meta.textSize)}${layout.handwriting ? " ws-writing" : ""}${paperThemeClass(options.paperTheme || meta.paperTheme)}">
       ${worksheetHeaderHtml(meta, { title: "Lingo Launcher", kind: "Vocabulary study sheet", layout })}
       ${worksheetSectionHtml(`Words to learn · ${vocab.length}`)}
       <table class="vocab-table"><tbody>${rows.join("")}</tbody></table>
@@ -3157,7 +3158,7 @@ function renderDictation(data, options = {}) {
   });
 
   return `
-    <div class="worksheet dictation-sheet density-${escapeHtml(density)} text-${textSizeKey(options.textSize || meta.textSize)}${layout.handwriting ? " ws-writing" : ""}">
+    <div class="worksheet dictation-sheet density-${escapeHtml(density)} text-${textSizeKey(options.textSize || meta.textSize)}${layout.handwriting ? " ws-writing" : ""}${paperThemeClass(options.paperTheme || meta.paperTheme)}">
       ${worksheetHeaderHtml(meta, { title: "Dictation", kind: "Vocabulary test", layout })}
       ${body}
     </div>`;
@@ -3197,7 +3198,7 @@ function renderAnswerKey(data, options = {}) {
   const body = keySection("Lingo Launcher practice", data.lingoLauncher?.practice || [], "Lingo") + keySection("Dictation", data.dictation?.exercises || [], "Dictation");
 
   return `
-    <div class="worksheet answer-key-sheet density-${escapeHtml(density)} text-${textSizeKey(options.textSize || meta.textSize)}">
+    <div class="worksheet answer-key-sheet density-${escapeHtml(density)} text-${textSizeKey(options.textSize || meta.textSize)}${paperThemeClass(options.paperTheme || meta.paperTheme)}">
       ${worksheetHeaderHtml(meta, { title: "Answer Key", kind: "Teacher’s copy", layout })}
       ${body}
     </div>`;
@@ -4558,7 +4559,7 @@ ${PAPER_PARTS_CSS}
 .worksheet.density-comfortable .ex-item { font-size: 12pt; line-height: 2; margin-bottom: 2.4mm; }
 .worksheet.density-comfortable .ex-block { margin-bottom: 6mm; }
 .worksheet.density-comfortable .vocab-table td { padding: 3mm 3.6mm; }
-
+${PAPER_THEMES_CSS}
 .teacher-ans-pill { display: none; }
 `;
 
