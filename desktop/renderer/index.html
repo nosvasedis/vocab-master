@@ -69,6 +69,7 @@
   <link rel="stylesheet" href="./styles/studio.css" />
   <link rel="stylesheet" href="./styles/task-library.css" />
   <link rel="stylesheet" href="./styles/word-pool.css" />
+  <link rel="stylesheet" href="./styles/ws-steps.css" />
   <link rel="stylesheet" href="./styles/home.css" />
   <link rel="stylesheet" href="./styles/sync.css" />
 </head>
@@ -432,57 +433,71 @@
         <section class="view view-wide ws-view" data-view="words">
           <div class="mk mk-sheets">
           <header class="mk-top" data-ws-top></header>
-          <div class="mk-body ws-body">
+          <div class="mk-body ws-body ws-wide">
           <div class="view-inner">
-            <header class="mk-page-head"><div><h2>The words on the sheets</h2><p>Check the list. Lingo can fill in the Greek, a phrase, emojis and word families — or type and paste your own.</p></div></header>
-            <div class="linked-banner hidden" id="linkedBanner"></div>
+            <header class="mk-page-head"><div><h2>Check the words</h2><p>These words go on every sheet. Fix anything you like — Lingo fills what is missing when you ask.</p></div><div class="words-stats" id="wordsStats"></div></header>
 
-            <div class="words-top">
-              <div class="segmented" id="modeSeg" data-segmented>
-                <span class="seg-thumb"></span>
-                <button type="button" data-value="structured"><svg class="i i-sm"><use href="#i-list"/></svg>Word list</button>
-                <button type="button" data-value="freeform"><svg class="i i-sm"><use href="#i-file"/></svg>Describe the unit</button>
-              </div>
-              <div class="words-stats" id="wordsStats"></div>
-            </div>
+            <div class="wst-layout">
+              <div class="wst-main">
+                <div class="linked-banner hidden" id="linkedBanner"></div>
 
-            <div id="structuredPane">
-              <div class="words-toolbar card">
-                <div class="wt-left">
-                  <button type="button" class="btn btn-magic" id="btnAiFill"><svg class="i i-sm"><use href="#i-sparkles"/></svg>Fill everything with AI</button>
-                  <button type="button" class="btn btn-secondary" id="btnBulk"><svg class="i i-sm"><use href="#i-clipboard"/></svg>Paste a list</button>
+                <div class="wst-bar">
+                  <div class="segmented" id="modeSeg" data-segmented>
+                    <span class="seg-thumb"></span>
+                    <button type="button" data-value="structured"><svg class="i i-sm"><use href="#i-list"/></svg>Word list</button>
+                    <button type="button" data-value="freeform"><svg class="i i-sm"><use href="#i-file"/></svg>Describe the unit</button>
+                  </div>
+                  <div class="wst-tools" id="wordsTools">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnBulk"><svg class="i i-sm"><use href="#i-clipboard"/></svg>Paste a list</button>
+                    <span class="wst-sep" aria-hidden="true"></span>
+                    <button type="button" class="icon-btn sm" id="btnSortWords" data-tip="Sort A–Z" aria-label="Sort A to Z"><svg class="i i-sm"><use href="#i-sort"/></svg></button>
+                    <button type="button" class="icon-btn sm" id="btnCleanWords" data-tip="Remove empty rows" aria-label="Remove empty rows"><svg class="i i-sm"><use href="#i-eraser"/></svg></button>
+                    <button type="button" class="icon-btn sm danger" id="btnClearWords" data-tip="Clear all words" aria-label="Clear all words"><svg class="i i-sm"><use href="#i-trash"/></svg></button>
+                  </div>
                 </div>
-                <div class="wt-right">
-                  <button type="button" class="icon-btn" id="btnSortWords" data-tip="Sort A–Z" aria-label="Sort A to Z"><svg class="i"><use href="#i-sort"/></svg></button>
-                  <button type="button" class="icon-btn" id="btnCleanWords" data-tip="Remove empty rows" aria-label="Remove empty rows"><svg class="i"><use href="#i-eraser"/></svg></button>
-                  <button type="button" class="icon-btn danger" id="btnClearWords" data-tip="Clear all words" aria-label="Clear all words"><svg class="i"><use href="#i-trash"/></svg></button>
+
+                <div id="structuredPane">
+                  <div class="word-sheet" id="wordSheet">
+                    <div class="wl-head" id="wordsHead" aria-hidden="true"></div>
+                    <div class="word-list" id="wordList"></div>
+                    <button type="button" class="add-word" id="btnAddWord">
+                      <svg class="i i-sm"><use href="#i-plus"/></svg><span>Add a word</span><kbd>Enter</kbd>
+                    </button>
+                  </div>
                 </div>
-                <div class="wt-fields">
-                  <span class="wt-fields-label">On the worksheet</span>
-                  <div class="field-chips" id="fieldChips"></div>
+
+                <div id="freeformPane" class="hidden">
+                  <div class="card card-pad wst-brief">
+                    <div class="field">
+                      <label class="label" for="freeform">Describe the unit, paste a reading text, or list your lesson notes</label>
+                      <textarea class="textarea freeform-area" id="freeform" placeholder="Example: Unit 6 is about outdoor adventures and extreme sports. Target words: cliff, canyon, equipment, survive, rescue, exhausted, thrilling, brave…"></textarea>
+                    </div>
+                    <div class="callout info"><svg class="i"><use href="#i-sparkles"/></svg><span>Lingo chooses the right number of words for <strong id="freeformLevel">your level</strong> and builds the whole unit from this brief when you press Generate in Step 3.</span></div>
+                  </div>
                 </div>
               </div>
 
-              <div class="fill-progress hidden" id="fillProgress">
-                <div class="fp-orb"><span></span></div>
-                <div class="fp-text"><strong id="fillTitle">AI is writing…</strong><small id="fillSub"></small></div>
-              </div>
+              <aside class="wst-side" id="wordsSide" aria-label="Lingo's check and the columns on the sheets">
+                <section class="insp-card wst-lingo" id="wordsCheck" aria-labelledby="wordsCheckTitle">
+                  <div class="insp-title" id="wordsCheckTitle"><span class="wst-lingo-ico"><svg class="i i-sm"><use href="#i-sparkles"/></svg></span>Lingo's check</div>
+                  <ul class="wst-checks" id="wordsChecks"></ul>
+                  <div class="wst-fill" id="fillCard">
+                    <button type="button" class="btn btn-soft btn-block hidden" id="btnBookFill"><svg class="i i-sm"><use href="#i-book-open"/></svg><span>Meanings from the coursebook</span><small class="wst-free">free</small></button>
+                    <button type="button" class="btn btn-magic btn-block" id="btnAiFill"><svg class="i i-sm"><use href="#i-sparkles"/></svg><span>Fill what is missing</span></button>
+                    <p class="wst-cost" id="fillCost"></p>
+                    <div class="fill-progress hidden" id="fillProgress">
+                      <div class="fp-orb"><span></span></div>
+                      <div class="fp-text"><strong id="fillTitle">Lingo is writing…</strong><small id="fillSub"></small></div>
+                    </div>
+                  </div>
+                </section>
 
-              <div class="word-list" id="wordList"></div>
-
-              <button type="button" class="add-word" id="btnAddWord">
-                <svg class="i"><use href="#i-plus"/></svg><span>Add a word</span><kbd>Enter</kbd>
-              </button>
-            </div>
-
-            <div id="freeformPane" class="hidden">
-              <div class="card card-pad">
-                <div class="field">
-                  <label class="label" for="freeform">Describe the unit, paste a reading text, or list your lesson notes</label>
-                  <textarea class="textarea freeform-area" id="freeform" placeholder="Example: Unit 6 is about outdoor adventures and extreme sports. Target words: cliff, canyon, equipment, survive, rescue, exhausted, thrilling, brave…"></textarea>
-                </div>
-                <div class="callout info"><svg class="i"><use href="#i-sparkles"/></svg><span>AI will choose the right number of words for <strong id="freeformLevel">your level</strong> and build the whole unit from this brief.</span></div>
-              </div>
+                <section class="insp-card wst-cols" aria-labelledby="wordsColsTitle">
+                  <div class="insp-title" id="wordsColsTitle"><svg class="i i-sm"><use href="#i-list"/></svg>Columns on the sheets</div>
+                  <p class="insp-note">Each column you turn on goes in the word table, and the exercises that need it can use it.</p>
+                  <div class="field-list" id="fieldChips" role="group" aria-label="Columns on the sheets"></div>
+                </section>
+              </aside>
             </div>
           </div>
         </div>
@@ -493,122 +508,124 @@
         <section class="view view-wide ws-view" data-view="exercises">
           <div class="mk mk-sheets">
           <header class="mk-top" data-ws-top></header>
-          <div class="mk-body ws-body">
+          <div class="mk-body ws-body ws-wide">
           <div class="view-inner">
-            <header class="mk-page-head"><div><h2>Which exercises?</h2><p>Each row is one exercise on a sheet. Open the library to choose what the children do, then tune it: lines, difficulty, word box and your wish. Then Lingo writes the sheets — both, or just the Dictation or just the Lingo Launcher (“Leave out” on a sheet).</p></div><span class="mk-pill-sum" id="wsPlanSum"></span></header>
-            <div class="ws-plan-bar">
-              <div class="ws-plan-top">
-                <div class="preset-row" id="wsPresets">
-                  <span class="label">Start from</span>
-                  <button type="button" class="chip" data-preset="balanced">⚖️ Balanced</button>
-                  <button type="button" class="chip" data-preset="recognise">🎯 Recognise first</button>
-                  <button type="button" class="chip" data-preset="recall">✍️ Recall</button>
-                  <button type="button" class="chip" data-preset="exam">🎓 Cambridge style</button>
-                  <button type="button" class="chip" data-preset="families">🌳 Word families</button>
-                </div>
-              </div>
-              <div class="ws-plan-bottom">
-                <div class="ws-mix-ctl">
-                  <span class="label">Lingo's mix</span>
-                  <label class="field-inline"><span class="sr-only">Dictation exercises</span>
-                    <select class="select sm" id="dictCount" aria-label="Dictation exercises in a new mix">
-                      <option value="0">Dictation: 3–5</option>
-                      <option value="3">Dictation: 3</option>
-                      <option value="4">Dictation: 4</option>
-                      <option value="5">Dictation: 5</option>
-                      <option value="-1">No Dictation</option>
-                    </select>
-                  </label>
-                  <label class="field-inline"><span class="sr-only">Lingo practice exercises</span>
-                    <select class="select sm" id="lingoCount" aria-label="Lingo practice exercises in a new mix">
-                      <option value="0">Practice: 1–2</option>
-                      <option value="1">Practice: 1</option>
-                      <option value="2">Practice: 2</option>
-                      <option value="-1">No Lingo Launcher</option>
-                    </select>
-                  </label>
-                  <button type="button" class="btn btn-secondary btn-sm" id="btnShuffle"><svg class="i i-sm"><use href="#i-shuffle"/></svg>New mix for the class</button>
-                </div>
-                <span class="ws-plan-link">Every word is tested in Dictation · <button type="button" class="ex-crosslink" data-go="dictation" title="A dictation you read aloud and the class writes down">Try Read-aloud dictation →</button></span>
-              </div>
-            </div>
-            <div id="wsParts"></div>
+            <header class="mk-page-head"><div><h2>Plan the exercises</h2><p>Lingo chose a mix for your class. Tap an exercise to change it or open its settings — then write the sheets.</p></div><span class="mk-pill-sum" id="wsPlanSum"></span></header>
 
-            <div class="tune-card">
-              <div class="tune-panel hidden" id="tunePanel">
-                <div class="tune-head">
-                  <div class="tune-head-title">
-                    <span class="mk-card-ico"><svg class="i"><use href="#i-sliders"/></svg></span>
-                    <div>
-                      <div class="tune-title-row">
-                        <span class="tune-title">Every exercise</span>
-                        <span class="tune-sub">Applies across both sheets — individual row Settings still win.</span>
+            <div class="wst-layout">
+              <div class="wst-main">
+                <div id="wsParts"></div>
+              </div>
+
+              <aside class="wst-side" id="planSide" aria-label="Write the sheets, Lingo's check and the plan's settings">
+                <div class="generate-card wst-gen" id="generateCard">
+                  <div class="gen-glow" aria-hidden="true"></div>
+                  <div class="gen-idle" id="genIdle">
+                    <div class="gen-summary" id="genSummary"></div>
+                    <div class="gen-actions">
+                      <button type="button" class="btn btn-magic btn-lg btn-block" id="btnGenerate"><svg class="i"><use href="#i-sparkles"/></svg>Generate worksheets</button>
+                      <div class="gen-regen hidden" id="genRegen">
+                        <button type="button" class="btn btn-ghost btn-sm" id="btnRegenDict"><svg class="i i-sm"><use href="#i-refresh"/></svg>Only the Dictation</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="btnRegenLingo"><svg class="i i-sm"><use href="#i-refresh"/></svg>Only the Lingo practice</button>
                       </div>
-                      <small class="tune-hint" id="tuneHint"></small>
                     </div>
                   </div>
-                  <button type="button" class="btn btn-ghost btn-sm hidden" id="btnTuneReset"><svg class="i i-xs"><use href="#i-undo"/></svg>Back to class defaults</button>
+                  <div class="gen-busy hidden" id="genBusy">
+                    <div class="gen-orb"><span></span><span></span><span></span></div>
+                    <div class="gen-busy-text">
+                      <strong id="genBusyTitle">Writing your worksheets…</strong>
+                      <p id="genBusyStage">Planning the exercise mix</p>
+                      <div class="gen-bar"><span id="genBar"></span></div>
+                      <small id="genBusyTime">0s · usually 30–90 seconds</small>
+                    </div>
+                  </div>
+                  <div class="gen-error hidden" id="genError"></div>
                 </div>
-                <div class="tune-grid">
-                  <div class="tune-field">
-                    <span class="label">Lines in each exercise</span>
-                    <select class="sr-only" id="tuneItems" tabindex="-1" aria-hidden="true"></select>
-                    <div class="tune-pills" id="tuneItemsPills" role="radiogroup" aria-label="Lines in each exercise"></div>
-                  </div>
-                  <div class="tune-field">
-                    <span class="label">Sentence length</span>
-                    <div class="segmented sm" id="tuneLength" data-segmented>
-                      <span class="seg-thumb"></span>
-                      <button type="button" data-value="shorter">Shorter</button>
-                      <button type="button" data-value="class">For the class</button>
-                      <button type="button" data-value="longer">Longer</button>
-                    </div>
-                  </div>
-                  <div class="tune-field">
-                    <span class="label">Difficulty</span>
-                    <div class="segmented sm" id="tuneLevel" data-segmented>
-                      <span class="seg-thumb"></span>
-                      <button type="button" data-value="easier">A bit easier</button>
-                      <button type="button" data-value="class">Just right</button>
-                      <button type="button" data-value="harder">A bit harder</button>
-                    </div>
-                  </div>
-                  <div class="tune-field">
-                    <span class="label">Extra words in word boxes</span>
-                    <select class="sr-only" id="tuneExtras" tabindex="-1" aria-hidden="true">
-                      <option value="0">None (one per gap)</option>
-                      <option value="1">+1 extra word</option>
-                      <option value="2">+2 extra words</option>
-                      <option value="3">+3 extra words</option>
-                    </select>
-                    <div class="tune-pills" id="tuneExtrasPills" role="radiogroup" aria-label="Extra words in word boxes"></div>
-                  </div>
-                </div>
-              </div>
-            </div>
 
-            <div class="generate-card" id="generateCard">
-              <div class="gen-glow" aria-hidden="true"></div>
-              <div class="gen-idle" id="genIdle">
-                <div class="gen-summary" id="genSummary"></div>
-                <div class="gen-actions">
-                  <button type="button" class="btn btn-magic btn-xl" id="btnGenerate"><svg class="i"><use href="#i-sparkles"/></svg>Generate worksheets</button>
-                  <div class="gen-regen hidden" id="genRegen">
-                    <button type="button" class="btn btn-ghost btn-sm" id="btnRegenDict"><svg class="i i-sm"><use href="#i-refresh"/></svg>Rewrite Dictation only</button>
-                    <button type="button" class="btn btn-ghost btn-sm" id="btnRegenLingo"><svg class="i i-sm"><use href="#i-refresh"/></svg>Rewrite Lingo practice only</button>
+                <section class="insp-card wst-lingo" id="planCheck" aria-labelledby="planCheckTitle">
+                  <div class="insp-title" id="planCheckTitle"><span class="wst-lingo-ico"><svg class="i i-sm"><use href="#i-sparkles"/></svg></span>Lingo's check</div>
+                  <div id="planChecks"></div>
+                </section>
+
+                <section class="insp-card wst-start" aria-labelledby="planStartTitle">
+                  <div class="insp-title" id="planStartTitle"><svg class="i i-sm"><use href="#i-shuffle"/></svg>Start from</div>
+                  <div class="wst-mix">
+                    <div class="wst-mix-row">
+                      <label class="wst-mix-f"><span>Dictation</span>
+                        <select class="select sm" id="dictCount" aria-label="Dictation exercises in a new mix">
+                          <option value="0">3–5</option>
+                          <option value="3">3</option>
+                          <option value="4">4</option>
+                          <option value="5">5</option>
+                          <option value="-1">None</option>
+                        </select>
+                      </label>
+                      <label class="wst-mix-f"><span>Practice</span>
+                        <select class="select sm" id="lingoCount" aria-label="Lingo practice exercises in a new mix">
+                          <option value="0">1–2</option>
+                          <option value="1">1</option>
+                          <option value="2">2</option>
+                          <option value="-1">None</option>
+                        </select>
+                      </label>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm btn-block" id="btnShuffle"><svg class="i i-sm"><use href="#i-shuffle"/></svg>New mix for the class</button>
                   </div>
-                </div>
-              </div>
-              <div class="gen-busy hidden" id="genBusy">
-                <div class="gen-orb"><span></span><span></span><span></span></div>
-                <div class="gen-busy-text">
-                  <strong id="genBusyTitle">Writing your worksheets…</strong>
-                  <p id="genBusyStage">Planning the exercise mix</p>
-                  <div class="gen-bar"><span id="genBar"></span></div>
-                  <small id="genBusyTime">0s · usually 30–90 seconds</small>
-                </div>
-              </div>
-              <div class="gen-error hidden" id="genError"></div>
+                  <div class="wst-sub">Or a ready set</div>
+                  <div class="wst-presets" id="wsPresets">
+                    <button type="button" class="wst-preset" data-preset="balanced"><span aria-hidden="true">⚖️</span><b>Balanced</b><small>Choose, match and write</small></button>
+                    <button type="button" class="wst-preset" data-preset="recognise"><span aria-hidden="true">🎯</span><b>Recognise first</b><small>A gentle start: the answer is on the page</small></button>
+                    <button type="button" class="wst-preset" data-preset="recall"><span aria-hidden="true">✍️</span><b>Recall</b><small>The children write the words</small></button>
+                    <button type="button" class="wst-preset" data-preset="exam"><span aria-hidden="true">🎓</span><b>Cambridge style</b><small>Exam-like formats</small></button>
+                    <button type="button" class="wst-preset" data-preset="families"><span aria-hidden="true">🌳</span><b>Word families</b><small>Families, opposites, same meaning</small></button>
+                  </div>
+                  <p class="wst-cross">Every unit word is tested in the Dictation. <button type="button" class="ex-crosslink" data-go="dictation" title="A dictation you read aloud and the class writes down">Read-aloud dictation →</button></p>
+                </section>
+
+                <section class="insp-card tune-panel hidden" id="tunePanel" aria-labelledby="tuneTitle">
+                  <div class="tune-head">
+                    <div class="insp-title" id="tuneTitle"><svg class="i i-sm"><use href="#i-sliders"/></svg>Every exercise</div>
+                    <button type="button" class="insp-link hidden" id="btnTuneReset"><svg class="i i-xs"><use href="#i-undo"/></svg>Class defaults</button>
+                  </div>
+                  <small class="tune-hint" id="tuneHint"></small>
+                  <div class="tune-grid">
+                    <div class="tune-field">
+                      <span class="label">Lines in each exercise</span>
+                      <select class="sr-only" id="tuneItems" tabindex="-1" aria-hidden="true"></select>
+                      <div class="tune-pills" id="tuneItemsPills" role="radiogroup" aria-label="Lines in each exercise"></div>
+                    </div>
+                    <div class="tune-field">
+                      <span class="label">Sentence length</span>
+                      <div class="segmented sm" id="tuneLength" data-segmented>
+                        <span class="seg-thumb"></span>
+                        <button type="button" data-value="shorter">Shorter</button>
+                        <button type="button" data-value="class">For the class</button>
+                        <button type="button" data-value="longer">Longer</button>
+                      </div>
+                    </div>
+                    <div class="tune-field">
+                      <span class="label">Difficulty</span>
+                      <div class="segmented sm" id="tuneLevel" data-segmented>
+                        <span class="seg-thumb"></span>
+                        <button type="button" data-value="easier">Easier</button>
+                        <button type="button" data-value="class">Just right</button>
+                        <button type="button" data-value="harder">Harder</button>
+                      </div>
+                    </div>
+                    <div class="tune-field">
+                      <span class="label">Extra words in word boxes</span>
+                      <select class="sr-only" id="tuneExtras" tabindex="-1" aria-hidden="true">
+                        <option value="0">None (one per gap)</option>
+                        <option value="1">+1 extra word</option>
+                        <option value="2">+2 extra words</option>
+                        <option value="3">+3 extra words</option>
+                      </select>
+                      <div class="tune-pills" id="tuneExtrasPills" role="radiogroup" aria-label="Extra words in word boxes"></div>
+                    </div>
+                  </div>
+                  <p class="insp-note">For every exercise on both sheets; an exercise's own settings still win.</p>
+                </section>
+              </aside>
             </div>
           </div>
         </div>

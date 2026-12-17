@@ -18,7 +18,7 @@ import { WS_HELP, helpModes, defaultHelp } from "../../studio/ws-paper.js";
 import { openWorksheetLibrary, wsTask, wsBadges, sampleHtml } from "./task-library.js";
 import { wsRelationNote, wordListPairs, WS_REL_TASKS } from "../../studio/ws-relations.js";
 import {
-  worksheetPreset, WS_TASKS, WS_SHEETS, WS_KINDS, WS_LEVELS, WS_ITEMS, WS_EXTRAS, wsTaskFit, wsBlock, planEntries, withEntries,
+  worksheetPreset, WS_TASKS, WS_SHEETS, WS_KINDS, WS_LEVELS, WS_ITEMS, WS_EXTRAS, wsTaskFit, wsBlock, planEntries, withEntries, wsTasksFor,
 } from "../../studio/worksheet-tasks.js";
 
 let lengthSeg;
@@ -84,6 +84,14 @@ export function initExercises() {
   on("data", () => { renderGenerateCard(); if (state.view === "exercises") renderParts(); });
   on("setup", detachIfUnitChanged);
   $("genSummary").addEventListener("click", (e) => { const b = e.target.closest("[data-write-changed]"); if (b) writeChanged(b); });
+  // Lingo's check: its buttons only do free things (add a suggested exercise, open one, go to Step 2).
+  $("planChecks").addEventListener("click", (e) => {
+    const add = e.target.closest("[data-suggest]");
+    if (add) { addSuggested(add.dataset.suggestSheet, add.dataset.suggest); return; }
+    const open = e.target.closest("[data-open-ex]");
+    if (open) { openKey = open.dataset.openEx; renderParts(); $("wsParts").querySelector(`[data-key="${openKey}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+    if (e.target.closest("[data-go-words]")) actions.go("words");
+  });
 }
 
 /** A different book or unit was chosen: the open worksheets belong to the old unit. Put them away
@@ -235,7 +243,7 @@ function applyPreset(name) {
   openKey = null;
   emit("plan");
   renderExercises();
-  const label = $("wsPresets").querySelector(`[data-preset="${name}"]`)?.textContent.replace(/^\W+/u, "").trim() || name;
+  const label = $("wsPresets").querySelector(`[data-preset="${name}"] b`)?.textContent.trim() || name;
   toast(`Started from “${label}” — change any exercise below.`, "ok", {
     ms: 3200, actions: hasExercises(before) ? [{ label: "Undo", run: () => { state.plan = before; emit("plan"); renderExercises(); } }] : [],
   });
@@ -274,8 +282,8 @@ function linesOf(e) {
 /** What a closed row says on one line. */
 function facts(e) {
   const t = WS_TASKS[e.type];
-  const out = [plural(linesOf(e), "line")];
-  out.push(WS_LEVELS[e.level || 3].label);
+  const out = [];
+  if ((e.level || 3) !== 3) out.push(WS_LEVELS[e.level].label);
   if (t?.knobs?.includes("extras")) {
     const n = e.extras ?? normalizeTune(state.ex.tune).extras;
     out.push(n ? `Word box: +${n} extra` : "Word box: one per gap");
@@ -323,24 +331,27 @@ function rowHtml(sheet, e, i, count, f, st = "") {
   const block = wsBlock(e.type, f);
   const lv = e.level || 3;
   const fit = wsTaskFit(e.type, state.profileId);
+  const flag = block ? `<p class="pc-flag">${icon("alert", "i-xs")}<span>${esc(block[0].toUpperCase() + block.slice(1))}</span></p>`
+    : st ? `<p class="pc-flag pc-flag-st">${icon("refresh", "i-xs")}<span>${esc(STATUS_TEXT[st][0].toUpperCase() + STATUS_TEXT[st].slice(1))}</span></p>` : "";
+  const fx = facts(e);
   const head = `<div class="pc-head" data-expand="${key}">
-      <span class="pc-num" aria-hidden="true"><b>${i + 1}</b><span>${WS_SHEETS[sheet].icon}</span></span>
+      <span class="pc-num" aria-hidden="true">${i + 1}</span>
       <div class="pc-main">
-        <small class="pc-skill">${esc(sheet === "dictation" ? "Dictation" : "Lingo practice")} · ${esc(e.type)}${block ? ` · <em>${esc(block)}</em>` : ""}${st ? ` · <em class="ws-changed">${esc(STATUS_TEXT[st])}</em>` : ""}</small>
         <div class="pc-name">
-          <button type="button" class="pc-task" data-pick="${key}" data-tip="Change the exercise" aria-label="Change exercise ${i + 1}: ${esc(t.label)}"><span>${esc(t.label)}</span>${icon("chevron-down", "i-sm")}</button>
+          <button type="button" class="pc-task" data-pick="${key}" data-tip="Change the exercise (${esc(e.type)})" aria-label="Change exercise ${i + 1}: ${esc(t.label)}"><span>${esc(t.label)}</span>${icon("chevron-down", "i-sm")}</button>
           <span class="tk-kind kind-${esc(t.kind)}">${esc(WS_KINDS[t.kind].label)}</span>
         </div>
-        <p class="pc-facts">${facts(e).map((x) => `<span${x === fit.label ? ` class="ws-fit-${fit.fit}"` : ""}>${esc(x)}</span>`).join("")}${e.note ? `<span class="pc-wish">${icon("pencil", "i-xs")}${esc(e.note)}</span>` : ""}</p>
+        ${fx.length || e.note ? `<p class="pc-facts">${fx.map((x) => `<span${x === fit.label ? ` class="ws-fit-${fit.fit}"` : ""}>${esc(x)}</span>`).join("")}${e.note ? `<span class="pc-wish">${icon("pencil", "i-xs")}${esc(e.note)}</span>` : ""}</p>` : ""}
+        ${flag}
       </div>
-      <span class="pc-pts"><b>${linesOf(e)}</b><small>lines</small></span>
+      <span class="pc-lines" data-tip="Lines in this exercise"><b>${linesOf(e)}</b> lines</span>
       <span class="part-acts">
-        ${state.data ? `<button type="button" class="icon-btn sm ws-write${st ? " on" : ""}" data-write="${key}" ${canWriteOne() ? "" : "disabled"} data-tip="${esc(canWriteOne() ? WRITE_LABEL[st] : "Your word list changed — Generate again below")}" aria-label="${esc(WRITE_LABEL[st])}">${icon("refresh", "i-sm")}</button>` : ""}
+        ${state.data ? `<button type="button" class="icon-btn sm ws-write${st ? " on" : ""}" data-write="${key}" ${canWriteOne() ? "" : "disabled"} data-tip="${esc(canWriteOne() ? `${WRITE_LABEL[st]} · one Lingo request` : "Your word list changed — Generate again")}" aria-label="${esc(WRITE_LABEL[st])}">${icon("refresh", "i-sm")}</button>` : ""}
         <button type="button" class="icon-btn sm" data-move="-1" data-key="${key}" data-tip="Move up" aria-label="Move exercise ${i + 1} up" ${i === 0 ? "disabled" : ""}>${icon("chevron-up", "i-sm")}</button>
         <button type="button" class="icon-btn sm" data-move="1" data-key="${key}" data-tip="Move down" aria-label="Move exercise ${i + 1} down" ${i === count - 1 ? "disabled" : ""}>${icon("chevron-down", "i-sm")}</button>
         <button type="button" class="icon-btn sm danger" data-remove="${key}" data-tip="${count <= 1 && !otherHas(sheet) ? "The unit needs at least one exercise" : count <= 1 ? `Remove it — this unit then has no ${esc(SHEET_SHORT[sheet])}` : "Remove this exercise"}" aria-label="Remove exercise ${i + 1}" ${count <= 1 && !otherHas(sheet) ? "disabled" : ""}>${icon("trash", "i-sm")}</button>
       </span>
-      <button type="button" class="pc-toggle" data-expand="${key}" aria-expanded="${expanded}" aria-controls="wsBody-${key.replace(":", "-")}">${icon(expanded ? "chevron-up" : "sliders", "i-sm")}<span>${expanded ? "Done" : "Settings"}</span></button>
+      <button type="button" class="pc-toggle" data-expand="${key}" aria-expanded="${expanded}" aria-controls="wsBody-${key.replace(":", "-")}" aria-label="${expanded ? "Close the settings" : "Settings"}">${icon(expanded ? "chevron-up" : "sliders", "i-sm")}<span>${expanded ? "Done" : "Settings"}</span></button>
     </div>`;
   const cls = `part-card${block || st ? " stale" : ""}${expanded ? " open" : ""}`;
   if (!expanded) return `<li class="${cls}" data-key="${key}" data-skill="ws-${sheet}">${head}</li>`;
@@ -376,7 +387,7 @@ function rowHtml(sheet, e, i, count, f, st = "") {
         ${block ? `<p class="pc-new-words ws-block">${icon("alert", "i-xs")}<span>This exercise ${esc(block)}. Change the exercise, or add them in Step 2.</span></p>` : ""}
         ${state.data ? `<div class="pc-write">
           <button type="button" class="btn ${st ? "btn-primary" : "btn-ghost"} btn-sm part-rewrite" data-write="${key}" ${canWriteOne() && !block ? "" : "disabled"}>${icon("refresh", "i-sm")}${esc(WRITE_LABEL[st])}</button>
-          <small>${!canWriteOne() ? "Your word list changed — <b>Generate again</b> below writes everything with the new words." : st === "new" ? "Lingo writes just this exercise and adds it to the sheet; the rest stays as it is." : st ? "Lingo writes just this exercise again; the rest of the worksheet stays as it is." : "A new version of just this exercise; the rest stays as it is."}</small>
+          <small>${!canWriteOne() ? "Your word list changed — <b>Generate again</b> writes everything with the new words." : st === "new" ? "Lingo writes just this exercise and adds it to the sheet; the rest stays as it is. One Lingo request (another only if a line needs fixing)." : st ? "Lingo writes just this exercise again; the rest stays as it is. One Lingo request (another only if a line needs fixing)." : "A new version of just this exercise; the rest stays as it is. One Lingo request (another only if a line needs fixing)."}</small>
         </div>` : ""}
       </div>
     </div>
@@ -404,18 +415,12 @@ function renderParts() {
   if (!state.profileId) {
     host.innerHTML = `<div class="callout warning plan-empty">${icon("info")}<span>Choose a class level in Step 1 to see the exercises.</span></div>`;
     $("wsPlanSum").textContent = "";
+    $("planChecks").innerHTML = "";
     return;
   }
   const f = features();
   const lists = Object.fromEntries(SHEETS.map((sh) => [sh, planEntries(state.plan, sh)]));
   const all = [...lists.dictation, ...lists.lingo];
-  const mix = Object.entries(all.reduce((m, e) => { const k = WS_TASKS[e.type]?.kind; if (k) m[k] = (m[k] || 0) + 1; return m; }, {}));
-  const hasKind = kind => mix.some(([k]) => k === kind);
-  const advice = !hasKind("recognise") ? "Try a choice or matching task first."
-    : !hasKind("recall") ? "Include a task where pupils write the word."
-    : hasKind("create") ? "Recognition, recall and independent writing."
-    : state.profileId === "A_SENIOR" ? "Recognition and recall suit this class."
-    : lists.dictation.length ? "For independent writing, try Own sentence." : "For independent writing, try a personal question.";
   const lines = all.reduce((n, e) => n + linesOf(e), 0);
   const status = statuses();
   const section = (sheet) => {
@@ -438,16 +443,78 @@ function renderParts() {
       <button type="button" class="add-tile ws-add" data-add="${sheet}" data-skill="ws-${sheet}"><span>${sh.icon}</span>Add a ${SHEET_SHORT[sheet]} exercise${icon("plus", "i-xs")}</button>
     </section>`;
   };
-  host.innerHTML = `${all.length ? `<div class="pc-overview">
-      <div class="pc-bar" aria-label="Each exercise's share of the lines">${SHEETS.flatMap((sheet) => lists[sheet].map((e, i) => `<button type="button" class="pc-seg" data-skill="ws-${sheet}" data-expand="${sheet}:${i}" style="flex:${linesOf(e)}" data-tip="${esc(`${sheet === "dictation" ? "Dictation" : "Lingo"} ${i + 1} · ${EXERCISE_LABELS[e.type] || e.type} · ${plural(linesOf(e), "line")}`)}" aria-label="${esc(`${sheet === "dictation" ? "Dictation" : "Lingo"} exercise ${i + 1}`)}">${WS_SHEETS[sheet].icon}</button>`)).join("")}</div>
-      <div class="pc-mix">${icon("layers", "i-sm")}<span>This worksheet:</span>${mix.map(([k, n]) => `<span class="tk-kind kind-${k}">${n} × ${esc(WS_KINDS[k].label)}</span>`).join("")}<small>${advice}</small></div>
-    </div>` : ""}
-    <div class="ws-sheets">${section("dictation")}${section("lingo")}</div>`;
+  host.innerHTML = `<div class="ws-sheets">${section("dictation")}${section("lingo")}</div>`;
   $("wsPlanSum").textContent = [
     lists.dictation.length ? plural(lists.dictation.length, "Dictation exercise") : "",
     lists.lingo.length ? plural(lists.lingo.length, "practice exercise") : "",
     `≈ ${lines} lines`,
   ].filter(Boolean).join(" · ");
+  renderPlanCheck(lists, f);
+}
+
+/* ── Lingo's check: the plan's balance, what it needs from the word list, and free one-tap fixes ──────────── */
+const KIND_ORDER = ["recognise", "recall", "create"];
+
+/** The best exercise of a kind the plan could add (fits the class, works with the word list, not used yet). */
+function suggestion(kind, lists, f) {
+  const used = new Set([...lists.dictation, ...lists.lingo].map((e) => e.type));
+  const sheets = state.ex.dictCount < 0 ? ["lingo"] : state.ex.lingoCount < 0 ? ["dictation"] : ["dictation", "lingo"];
+  for (const sheet of sheets) {
+    const pick = wsTasksFor(sheet, state.profileId).find((t) => t.kind === kind && !used.has(t.id) && !wsBlock(t.id, f) && wsTaskFit(t.id, state.profileId).fit === "great");
+    if (pick) return { sheet, id: pick.id, label: EXERCISE_LABELS[pick.id] || pick.label || pick.id };
+  }
+  return null;
+}
+
+function addSuggested(sheet, id) {
+  if (!WS_TASKS[id] || !SHEETS.includes(sheet)) return;
+  const before = state.plan;
+  const list = planEntries(state.plan, sheet);
+  list.push({ type: id });
+  if (sheet === "dictation" && state.ex.dictCount < 0) state.ex.dictCount = 0;
+  if (sheet === "lingo" && state.ex.lingoCount < 0) state.ex.lingoCount = 0;
+  openKey = `${sheet}:${list.length - 1}`;
+  commit(sheet, list);
+  requestAnimationFrame(() => $("wsParts").querySelector(`[data-key="${openKey}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
+  toast(`Added “${EXERCISE_LABELS[id] || id}” to the ${SHEET_SHORT[sheet]}.`, "ok", { ms: 3200, actions: [{ label: "Undo", run: () => { state.plan = before; openKey = null; emit("plan"); renderExercises(); } }] });
+}
+
+function renderPlanCheck(lists, f) {
+  const all = [...lists.dictation, ...lists.lingo];
+  const host = $("planChecks");
+  if (!all.length) { host.innerHTML = `<p class="insp-note">Add an exercise, or start from Lingo's mix below.</p>`; return; }
+  const count = Object.fromEntries(KIND_ORDER.map((k) => [k, all.filter((e) => WS_TASKS[e.type]?.kind === k).length]));
+  const bar = `<div class="pk-bar" role="img" aria-label="${esc(KIND_ORDER.map((k) => `${count[k]} ${WS_KINDS[k].label}`).join(", "))}">${KIND_ORDER.filter((k) => count[k]).map((k) => `<i class="kind-${k}" style="flex:${count[k]}"></i>`).join("")}</div>
+    <div class="pk-legend">${KIND_ORDER.map((k) => `<span class="${count[k] ? "" : "zero"}" data-tip="${esc(WS_KINDS[k].hint)}"><i class="kind-${k}"></i>${count[k]} ${esc(WS_KINDS[k].label)}</span>`).join("")}</div>`;
+  const items = [];
+  const add = (tone, html, act = "") => items.push(`<li class="wc-${tone}">${icon(tone === "ok" ? "check" : tone === "warn" ? "alert" : "info", "i-sm")}<span>${html}</span>${act}</li>`);
+  const tryAdd = (kind, text) => {
+    const s = suggestion(kind, lists, f);
+    add("todo", text, s ? `<button type="button" class="wc-act" data-suggest="${esc(s.id)}" data-suggest-sheet="${s.sheet}" data-tip="Adds it to the ${esc(SHEET_SHORT[s.sheet])} — no Lingo request">Add ${esc(s.label)}</button>` : "");
+  };
+  if (!count.recognise) tryAdd("recognise", "No exercise where the answer is on the page — a gentle start helps.");
+  if (!count.recall) tryAdd("recall", "No exercise where the children write the word themselves.");
+  if (count.recognise && count.recall && !count.create && state.profileId !== "A_SENIOR") tryAdd("create", "Room for one exercise where they write freely.");
+  if (count.recognise && count.recall && (count.create || state.profileId === "A_SENIOR")) add("ok", "A good balance: recognise, then recall" + (count.create ? ", then write freely." : "."));
+  // Exercises the word list can't feed yet: say which, and where to fix it (Step 2; filling there is its own button).
+  for (const sheet of SHEETS) {
+    lists[sheet].forEach((e, i) => {
+      const block = wsBlock(e.type, f);
+      if (block) add("warn", `<b>${esc(EXERCISE_LABELS[e.type] || e.type)}</b> ${esc(block.replace(/ \(Step 2\)$/, ""))}.`, `<button type="button" class="wc-act" data-go-words>Step 2</button>`);
+    });
+  }
+  // A stretch for the class, picked on purpose or not.
+  const hard = all.filter((e) => wsTaskFit(e.type, state.profileId).fit === "stretch");
+  if (hard.length) {
+    const sheet = lists.dictation.includes(hard[0]) ? "dictation" : "lingo";
+    add("info", `${hard.length === 1 ? `<b>${esc(EXERCISE_LABELS[hard[0].type] || hard[0].type)}</b> is` : `${hard.length} exercises are`} a stretch for ${esc(levelName())}.`, `<button type="button" class="wc-act" data-open-ex="${sheet}:${lists[sheet].indexOf(hard[0])}">Show</button>`);
+  }
+  const n = filledWords().length;
+  const dictLines = lists.dictation.reduce((m, e) => m + linesOf(e), 0);
+  if (lists.dictation.length && n && dictLines < n) add("warn", `The Dictation has ${dictLines} lines for ${n} words — some words can't be tested. Add lines or an exercise.`);
+  const taught = wordListPairs(filledWords(), state.rel).filter((p) => p.mine && all.some((e) => WS_REL_TASKS[p.kind]?.includes(e.type))).length;
+  if (taught) add("ok", `${plural(taught, "pair")} your class learned ${taught === 1 ? "is" : "are"} used first.`);
+  host.innerHTML = `${bar}<ul class="wst-checks">${items.join("")}</ul>`;
 }
 
 /* ── Interaction ─────────────────────────────────────────────────── */
@@ -646,45 +713,47 @@ function renderGenerateCard() {
   const profile = CLASS_PROFILES[state.profileId];
   const n = filledWords().length;
   const err = planError();
+  const dn = state.plan?.dictationTypes?.length || 0;
+  const ln = state.plan?.lingoTypes?.length || 0;
   const facts = [
     profile ? `<span class="badge brand">${esc(profile.label)} · ${esc(profile.cefr)}</span>` : "",
-    bookTitle() ? `<span class="badge">${icon("book", "i-xs")}${esc(bookTitle())}${unitNumber() ? ` · Unit ${esc(unitNumber())}` : ""}${pageRange() ? ` · p. ${esc(pageRange())}` : ""}</span>` : "",
-    state.inputMode === "structured" ? `<span class="badge">${plural(n, "word")}</span>` : `<span class="badge">Freeform brief</span>`,
-    state.plan ? `<span class="badge">${[
-      state.plan.dictationTypes?.length ? `${state.plan.dictationTypes.length} Dictation` : "",
-      state.plan.lingoTypes?.length ? `${state.plan.lingoTypes.length} Lingo` : "",
-    ].filter(Boolean).join(" · ") || "No exercises"}</span>` : "",
+    state.inputMode === "structured" ? `<span class="badge">${plural(n, "word")}</span>` : `<span class="badge">Your brief</span>`,
+    state.plan ? `<span class="badge">${[dn ? `${dn} Dictation` : "", ln ? `${ln} practice` : ""].filter(Boolean).join(" + ") || "No exercises"}</span>` : "",
   ].join("");
   const fr = worksheetFreshness();
   const st = statuses();
-  const changed = SHEETS.reduce((n, sh) => n + st[sh].filter(Boolean).length, 0);
+  const changed = SHEETS.reduce((m, sh) => m + st[sh].filter(Boolean).length, 0);
+  const sheetsToWrite = SHEETS.filter((sh) => st[sh].some(Boolean)).length;
   const staleNote = fr?.wordsChanged
-    ? `<div class="callout info">${icon("info")}<span>Your word list changed since these worksheets were written. <strong>Generate again</strong> writes everything with the new words — rewriting only one sheet would mix old and new words, so that option is off until then.</span></div>`
+    ? `<div class="callout info">${icon("info")}<span>Your word list changed since these sheets were written. <strong>Generate again</strong> writes everything with the new words.</span></div>`
     : changed
-      ? `<div class="callout info ws-changed-note">${icon("refresh")}<div><span>${changed === 1 ? "One exercise has" : `${changed} exercises have`} changed in Step 3 since the sheets were written. Lingo can write just ${changed === 1 ? "that one" : "those"} — everything else stays as it is.</span>
-          <button type="button" class="btn btn-primary btn-sm" data-write-changed>${icon("refresh", "i-sm")}Write the ${changed === 1 ? "changed exercise" : `${changed} changed exercises`}</button></div></div>`
+      ? `<div class="callout info ws-changed-note">${icon("refresh")}<div><span>${changed === 1 ? "One exercise has" : `${changed} exercises have`} changed since the sheets were written. Lingo can write just ${changed === 1 ? "that one" : "those"}: ${sheetsToWrite > 1 ? "one Lingo request per sheet" : "one Lingo request"}.</span>
+          <button type="button" class="btn btn-primary btn-sm" data-write-changed>${icon("refresh", "i-sm")}Write the ${changed === 1 ? "changed exercise" : `${changed} changed`}</button></div></div>`
       : "";
   $("genSummary").innerHTML = `
-    <h3>${state.data ? (fr?.wordsChanged ? "New word list — time for fresh worksheets" : "Worksheets ready — want a fresh version?") : "Ready to write your worksheets"}</h3>
+    <div class="gs-eyebrow">${icon("sparkles", "i-xs")}Write the sheets</div>
+    <h3>${state.data ? (fr?.wordsChanged ? "New words — write them again" : "Your sheets are written") : "Ready when you are"}</h3>
     <div class="gs-facts">${facts}</div>
-    ${err ? `<div class="callout warning">${icon("alert")}<span>${esc(err)}</span></div>` : ""}${staleNote || (err ? "" : `<p class="hint">${esc(madeLine())} — usually 30–90 seconds.</p>`)}`;
+    ${err ? `<div class="callout warning">${icon("alert")}<span>${esc(err)}</span></div>` : ""}${staleNote}
+    ${err ? "" : `<p class="gs-what">${esc(madeLine())}.</p><p class="gs-cost">${icon("info", "i-xs")}<span>One Lingo request (a retry only if a line needs fixing) · usually 30–90 seconds. Nothing is sent until you press.</span></p>`}`;
   $("btnGenerate").disabled = !!err;
   $("btnGenerate").innerHTML = `${icon("sparkles")}${state.data ? "Generate again" : "Generate worksheets"}`;
   $("genRegen").classList.toggle("hidden", !state.data || !!fr?.wordsChanged);
   $("btnRegenDict").disabled = $("btnRegenLingo").disabled = !!err;
   // "Rewrite … only" is for a unit with both sheets: with one sheet, Generate again rewrites it.
-  const both = !!(state.plan?.dictationTypes?.length && state.plan?.lingoTypes?.length && state.data?.dictation?.exercises?.length && state.data?.lingoLauncher?.practice?.length);
+  const both = !!(dn && ln && state.data?.dictation?.exercises?.length && state.data?.lingoLauncher?.practice?.length);
   $("btnRegenDict").classList.toggle("hidden", !both);
   $("btnRegenLingo").classList.toggle("hidden", !both);
+  $("genRegen").classList.toggle("hidden", !both || !state.data || !!fr?.wordsChanged);
 }
 
 /** What Generate makes, in the plan's words ("Lingo Launcher study sheet, Dictation test and a full teacher answer key"). */
 function madeLine() {
   const dict = !!state.plan?.dictationTypes?.length;
   const lingo = !!state.plan?.lingoTypes?.length;
-  if (dict && !lingo) return "Only the Dictation test (no Lingo Launcher) and the teacher answer key";
-  if (lingo && !dict) return "Only the Lingo Launcher study sheet (no Dictation) and the teacher answer key";
-  return "Lingo Launcher study sheet, Dictation test and a full teacher answer key";
+  if (dict && !lingo) return "Makes the Dictation test (no Lingo Launcher) and your answer key";
+  if (lingo && !dict) return "Makes the Lingo Launcher study sheet (no Dictation) and your answer key";
+  return "Makes the Lingo Launcher study sheet, the Dictation test and your answer key";
 }
 
 /* ── Writing some exercises of a written worksheet ───────────────────────────────────────────────────────────── */

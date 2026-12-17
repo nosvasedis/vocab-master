@@ -1,0 +1,262 @@
+/* ── Worksheets Steps 2 and 3 ─────────────────────────────────────────────────────────────────────────────
+ * Like Step 4: the work on the left (the word table · the two sheets' exercises), a 340px side on the right with
+ * Lingo's check (what is missing, what it costs, free one-tap fixes) and the step's settings. Under 1100px the side
+ * comes in line: above the words in Step 2, under the exercises in Step 3. Scoped to the two views. */
+
+.ws-body.ws-wide { max-width: 1380px; }
+.wst-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.wst-layout.wst-solo { grid-template-columns: minmax(0, 1fr); }
+.wst-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.wst-side {
+  position: sticky; top: calc(var(--mk-top-h, 64px) + 12px); z-index: 3;
+  display: flex; flex-direction: column; gap: 12px; min-width: 0;
+  max-height: calc(100vh - var(--maker-topbar-h, 0px) - var(--mk-top-h, 64px) - 112px);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  padding: 2px 2px 10px; margin: -2px -2px 0;
+}
+.wst-side > * { flex: none; }
+.wst-side .insp-card { gap: 10px; }
+.wst-side .insp-title { font-size: 13.5px; }
+.wst-sub { margin: 4px 2px -2px; font: 750 10.5px/1 var(--font-ui); letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-3); }
+
+/* Lingo's card: the brand mark, the checks and their small free buttons */
+.wst-lingo {
+  border-color: color-mix(in srgb, var(--mk, var(--brand)) 24%, var(--border));
+  background: radial-gradient(130% 80% at 100% 0%, color-mix(in srgb, var(--mk, var(--brand)) 9%, transparent), transparent 62%), var(--surface);
+}
+.wst-lingo-ico { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; flex: none; background: linear-gradient(135deg, var(--mk, var(--brand)), var(--mk-2, var(--brand-2))); box-shadow: 0 3px 8px color-mix(in srgb, var(--mk, var(--brand)) 30%, transparent); }
+.wst-lingo .insp-title .wst-lingo-ico .i { width: 13px; height: 13px; color: #fff; }
+.wst-checks { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.wst-checks li { display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px; border-radius: 10px; font-size: 12.5px; line-height: 1.42; color: var(--text-2); animation: wc-in 220ms var(--ease-out, ease) both; }
+.wst-checks li > .i { flex: none; margin-top: 1px; color: var(--text-3); }
+.wst-checks li > span { flex: 1; min-width: 0; }
+.wst-checks b { color: var(--text); font-weight: 700; }
+.wst-checks .wc-ok > .i { color: var(--success); }
+.wst-checks .wc-todo > .i { color: var(--mk, var(--brand)); }
+.wst-checks .wc-warn { background: var(--warning-soft); color: var(--warning-ink); }
+.wst-checks .wc-warn > .i { color: var(--warning); }
+.wst-checks .wc-warn b { color: inherit; }
+.wc-act {
+  display: inline-flex; align-items: center; gap: 4px; flex: none; align-self: center; max-width: 150px; height: 24px; padding: 0 9px;
+  border: 1px solid var(--border); border-radius: 99px; background: var(--surface);
+  font: 650 11.5px/1 var(--font-ui); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+  transition: color var(--dur-fast), border-color var(--dur-fast), background var(--dur-fast);
+}
+.wc-act:hover { color: var(--mk-ink, var(--brand-ink)); border-color: color-mix(in srgb, var(--mk, var(--brand)) 55%, var(--border)); background: var(--mk-soft, var(--brand-soft)); }
+.wc-act:focus-visible { outline: none; box-shadow: var(--ring); }
+@keyframes wc-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+/* ── Step 2 · the words ───────────────────────────────────────────────────────────────────────────────── */
+[data-view="words"] .mk-page-head { align-items: flex-end; }
+[data-view="words"] .words-stats { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+.ws-count { display: inline-flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--text-2); }
+.ws-count .count-big { font: 800 26px/1 var(--font-display); color: var(--text); letter-spacing: -0.02em; }
+[data-view="words"] .target-meter small { font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+[data-view="words"] .target-meter .tm-bar { width: 110px; }
+
+.wst-main .linked-banner { padding: 8px 10px 8px 8px; gap: 12px; border-radius: 14px; }
+.wst-main .lb-art { width: 64px; height: 40px; border-radius: 9px; }
+.wst-main .lb-text strong { font: 700 14px/1.3 var(--font-display); }
+.wst-main .lb-text span { font-size: 12px; }
+.wst-main .linked-banner .btn { color: var(--text-2); }
+
+.wst-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.wst-tools { display: flex; align-items: center; gap: 2px; }
+.wst-sep { width: 1px; height: 20px; margin: 0 6px; background: var(--border); }
+
+/* The word table: one head, one line per word, the same columns in both */
+.word-sheet { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-xs); overflow: clip; }
+.wl-head {
+  position: sticky; top: var(--mk-top-h, 64px); z-index: 2;
+  display: grid; grid-template-columns: var(--wl-cols); gap: 8px; align-items: center; padding: 10px 12px 9px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--surface-2) 92%, transparent); backdrop-filter: blur(12px);
+  font: 750 10.5px/1 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3);
+}
+.wl-head span:nth-child(2) { text-align: center; }
+.word-sheet .word-list { gap: 0; }
+.word-sheet .word-row {
+  grid-template-columns: var(--wl-cols); gap: 8px; align-items: center; padding: 5px 12px;
+  border: 0; border-bottom: 1px solid var(--divider); border-radius: 0; box-shadow: none; background: transparent;
+  animation: wc-in 240ms var(--ease-out, ease) both;
+}
+.word-sheet .word-row:hover { border-color: var(--divider); box-shadow: none; background: color-mix(in oklab, var(--mk, var(--brand)) 2.5%, var(--surface)); }
+.word-sheet .word-row:focus-within { border-color: var(--divider); background: color-mix(in oklab, var(--mk, var(--brand)) 5%, var(--surface)); box-shadow: inset 3px 0 0 var(--mk, var(--brand)); }
+.word-sheet .word-row.dup { box-shadow: inset 3px 0 0 var(--warning); background: color-mix(in oklab, var(--warning) 7%, var(--surface)); }
+.word-sheet .word-row.drop-before::before { top: -2px; }
+.word-sheet .word-row.drop-after::after { bottom: -2px; }
+.word-sheet .word-row.flash { animation: wr-flash 1.1s var(--ease-out, ease); }
+@keyframes wr-flash { 0%, 30% { background: color-mix(in oklab, var(--mk, var(--brand)) 16%, var(--surface)); } 100% { background: transparent; } }
+.word-sheet .wr-grip { height: 34px; opacity: 0; transition: opacity var(--dur-fast); }
+.word-sheet .word-row:hover .wr-grip, .word-sheet .word-row:focus-within .wr-grip { opacity: 0.6; }
+.word-sheet .wr-num { height: 34px; font: 700 12px/1 var(--font-display); color: var(--text-3); }
+.word-sheet .wr-main { min-width: 0; }
+.word-sheet .wr-english, .word-sheet .wr-f .input {
+  width: 100%; height: 34px; padding: 0 9px; border: 1px solid transparent; border-radius: 9px; background: transparent; box-shadow: none;
+  transition: background var(--dur-fast), border-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+.word-sheet .wr-english { font: 700 14.5px/1 var(--font-display); letter-spacing: -0.01em; color: var(--text); }
+.word-sheet .wr-f .input { font-size: 13px; color: var(--text); }
+.word-sheet .wr-f.greek .input { font-weight: 550; }
+.word-sheet .wr-f.type .input { text-align: center; font-size: 12.5px; color: var(--text-2); }
+.word-sheet .wr-f.emojis .input { text-align: center; font-size: 17px; padding: 0 4px; }
+.word-sheet .wr-english:hover, .word-sheet .wr-f .input:hover { border-color: var(--border); background: var(--surface); }
+.word-sheet .wr-english:focus, .word-sheet .wr-f .input:focus { border-color: var(--mk, var(--brand)); background: var(--surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mk, var(--brand)) 16%, transparent); }
+/* An empty cell of a column that is on: a soft dashed box, so what is missing shows at a glance. */
+.word-sheet .wr-f .input.is-empty { border: 1px dashed color-mix(in oklab, var(--text-3) 32%, transparent); background: color-mix(in oklab, var(--mk, var(--brand)) 3%, transparent); }
+.word-sheet .wr-f .input.is-empty::placeholder { color: color-mix(in oklab, var(--text-3) 70%, transparent); }
+.word-sheet .wr-f .input.is-empty:focus { border-style: solid; }
+.word-sheet .wr-f { position: static; min-width: 0; }
+.word-sheet .wr-f label { display: none; }
+.word-sheet .wr-actions { display: flex; flex-direction: row; gap: 0; opacity: 0.4; transition: opacity var(--dur-fast); }
+.word-sheet .word-row:hover .wr-actions, .word-sheet .word-row:focus-within .wr-actions { opacity: 1; }
+.word-sheet .add-word { height: 44px; justify-content: flex-start; padding: 0 16px 0 52px; border: 0; border-radius: 0; font-size: 13px; color: var(--text-3); }
+.word-sheet .add-word:hover { background: color-mix(in oklab, var(--mk, var(--brand)) 5%, var(--surface)); }
+.word-sheet .add-word kbd { margin-left: auto; }
+
+/* Too many columns for the room: each word becomes a small card, its fields under it with their names. */
+.word-sheet.stacked .wl-head { display: none; }
+.word-sheet.stacked .word-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 12px 12px; }
+.word-sheet.stacked .wr-grip { width: 22px; flex: none; }
+.word-sheet.stacked .wr-num { width: 22px; flex: none; }
+.word-sheet.stacked .wr-main { flex: 1 1 calc(100% - 170px); }
+.word-sheet.stacked .wr-actions { flex: none; }
+.word-sheet.stacked .wr-f { flex: 1 1 150px; order: 2; display: flex; flex-direction: column; gap: 3px; }
+.word-sheet.stacked .wr-f.type, .word-sheet.stacked .wr-f.emojis { flex: 0 0 86px; }
+.word-sheet.stacked .wr-f label { position: static; transform: none; overflow: hidden; text-overflow: ellipsis; display: block; padding-left: 2px; font: 700 10px/1 var(--font-ui); letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-3); }
+.word-sheet.stacked .wr-f .input { background: var(--surface-2); }
+
+.wst-brief .freeform-area { min-height: 300px; }
+
+/* The fill: free from the coursebook, then Lingo with its cost */
+.wst-fill { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--divider); }
+.wst-fill .btn { justify-content: center; }
+#btnBookFill { justify-content: flex-start; }
+#btnBookFill span { flex: 1; text-align: left; }
+.wst-free { flex: none; padding: 3px 7px; border-radius: 99px; background: var(--success-soft); color: var(--success-ink); font: 750 10.5px/1 var(--font-ui); letter-spacing: 0.03em; text-transform: uppercase; }
+.wst-cost { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--text-3); }
+.wst-cost:empty { display: none; }
+.wst-fill .fill-progress { padding: 10px 12px; gap: 12px; }
+
+/* Columns on the sheets: a switch, what the column is for (or which exercise uses it), and how full it is */
+.field-list { display: flex; flex-direction: column; gap: 1px; margin: 0 -6px; }
+.fl-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 10px;
+  background: transparent; text-align: left; font-family: var(--font-ui); color: var(--text); cursor: pointer;
+  transition: background var(--dur-fast);
+}
+.fl-row:hover { background: var(--surface-2); }
+.fl-row:focus-visible { outline: none; box-shadow: var(--ring); }
+.fl-switch { position: relative; flex: none; width: 30px; height: 18px; border-radius: 99px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border); transition: background 160ms var(--ease); }
+.fl-switch i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(16, 19, 42, 0.25); transition: transform 200ms var(--spring, var(--ease)); }
+.fl-row.on .fl-switch { background: var(--mk, var(--brand)); box-shadow: none; }
+.fl-row.on .fl-switch i { transform: translateX(12px); }
+.fl-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.fl-text b { font-size: 13px; font-weight: 650; line-height: 1.2; }
+.fl-row:not(.on) .fl-text b { color: var(--text-2); }
+.fl-text small { overflow: hidden; font-size: 11px; line-height: 1.3; color: var(--text-3); white-space: nowrap; text-overflow: ellipsis; }
+.fl-count { display: inline-flex; align-items: center; gap: 6px; flex: none; font: 700 11px/1 var(--font-ui); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.fl-count i { width: 26px; height: 4px; border-radius: 4px; background: linear-gradient(90deg, var(--mk, var(--brand)) var(--p, 0%), var(--surface-3) var(--p, 0%)); }
+.fl-count.full { color: var(--success-ink); }
+.fl-count.full i { background: var(--success); }
+
+/* ── Step 3 · the exercises ───────────────────────────────────────────────────────────────────────────── */
+[data-view="exercises"] .ws-sheets { gap: 16px; }
+[data-view="exercises"] .ws-sheet { padding: 14px 16px 16px; border-radius: 18px; }
+[data-view="exercises"] .ws-sheet-head { margin-bottom: 10px; }
+[data-view="exercises"] .ws-sheet-head b { font-size: 15.5px; }
+[data-view="exercises"] .part-list { gap: 6px; }
+[data-view="exercises"] .pc-head { grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 12px; min-height: 60px; padding: 9px 12px 9px 16px; }
+[data-view="exercises"] .pc-num {
+  width: 30px; height: 30px; border-radius: 10px; font: 800 13px/1 var(--font-display);
+  color: color-mix(in srgb, var(--skill) 80%, var(--text)); background: color-mix(in srgb, var(--skill) 14%, transparent);
+}
+[data-view="exercises"] .pc-main { gap: 2px; }
+[data-view="exercises"] .pc-task { height: 30px; font-size: 14.5px; }
+[data-view="exercises"] .pc-facts { font-size: 11.5px; }
+[data-view="exercises"] .pc-facts:empty { display: none; }
+.pc-flag { display: flex; align-items: center; gap: 5px; margin: 1px 0 0; font: 650 11.5px/1.3 var(--font-ui); color: var(--warning-ink); }
+.pc-flag .i { flex: none; color: var(--warning); }
+.pc-flag span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pc-lines { flex: none; font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+.pc-lines b { font: 800 15px/1 var(--font-display); color: var(--text); margin-right: 1px; }
+[data-view="exercises"] .pc-toggle { height: 32px; }
+[data-view="exercises"] .ws-add { margin-top: 6px; padding: 9px 12px; }
+
+/* The side: the Generate card on top (like Step 4's Export), then Lingo's check, Start from, Every exercise */
+.wst-gen { padding: 18px; border-radius: 20px; }
+.wst-gen .gen-idle { flex-direction: column; align-items: stretch; gap: 14px; }
+.wst-gen .gen-summary { gap: 8px; }
+.wst-gen .gen-summary h3 { margin: 0; font: 750 18px/1.2 var(--font-display); }
+.wst-gen .gen-actions { align-items: stretch; }
+.wst-gen .gen-regen { justify-content: center; flex-wrap: wrap; }
+.wst-gen .gen-regen .btn { font-size: 12px; }
+.wst-gen .gen-busy { flex-direction: column; align-items: stretch; gap: 14px; text-align: center; }
+.wst-gen .gen-orb { align-self: center; width: 58px; height: 58px; }
+.wst-gen .gen-busy-text strong { font-size: 16px; }
+.wst-gen .gen-error { margin-top: 12px; }
+.wst-gen .callout { font-size: 12.5px; }
+.wst-gen .ws-changed-note .btn { margin-top: 8px; }
+.gs-eyebrow { display: inline-flex; align-items: center; gap: 5px; font: 750 10.5px/1 var(--font-ui); letter-spacing: 0.07em; text-transform: uppercase; color: var(--mk-ink, var(--brand-ink)); }
+.gs-what { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-2); }
+.gs-cost { display: flex; gap: 6px; margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--text-3); }
+.gs-cost .i { flex: none; margin-top: 2px; }
+
+.pk-bar { display: flex; gap: 2px; height: 8px; border-radius: 99px; overflow: hidden; background: var(--surface-3); }
+.pk-bar i { display: block; height: 100%; background: var(--k); transition: flex var(--dur) var(--ease); }
+.pk-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 6px; font: 650 11.5px/1.2 var(--font-ui); color: var(--text-2); }
+.pk-legend span { display: inline-flex; align-items: center; gap: 5px; cursor: default; }
+.pk-legend span.zero { color: var(--text-3); }
+.pk-legend i { width: 8px; height: 8px; border-radius: 3px; background: var(--k); }
+.pk-legend span.zero i { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border); }
+
+.wst-mix { display: flex; flex-direction: column; gap: 8px; }
+.wst-mix-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wst-mix-f { display: flex; flex-direction: column; gap: 4px; font: 650 11.5px/1 var(--font-ui); color: var(--text-3); }
+.wst-mix-f .select { width: 100%; height: 34px; font-weight: 650; }
+.wst-mix #btnShuffle { justify-content: center; }
+.wst-mix #btnShuffle:hover:not(:disabled) .i { transform: rotate(14deg); transition: transform 200ms var(--spring, var(--ease)); }
+.wst-presets { display: flex; flex-direction: column; gap: 2px; margin: 0 -6px; }
+.wst-preset {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; align-items: center;
+  width: 100%; padding: 7px 8px; border: 1px solid transparent; border-radius: 10px; background: transparent;
+  text-align: left; font-family: var(--font-ui); color: var(--text); cursor: pointer; transition: background var(--dur-fast), border-color var(--dur-fast);
+}
+.wst-preset > span { grid-row: 1 / 3; font-size: 17px; text-align: center; }
+.wst-preset b { font-size: 13px; font-weight: 650; line-height: 1.2; }
+.wst-preset small { font-size: 11px; line-height: 1.3; color: var(--text-3); }
+.wst-preset:hover { background: var(--surface-2); border-color: var(--border); }
+.wst-preset:focus-visible { outline: none; box-shadow: var(--ring); }
+.wst-cross { margin: 2px 0 0; padding-top: 10px; border-top: 1px solid var(--divider); font-size: 11.5px; line-height: 1.45; color: var(--text-3); }
+
+.wst-side .tune-panel { margin: 0; padding: 14px; border-radius: 14px; }
+.wst-side .tune-panel.tuned { box-shadow: 0 0 0 3px color-mix(in oklab, var(--mk, var(--brand)) 10%, transparent), var(--shadow-xs); }
+.wst-side .tune-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
+.wst-side .tune-head .insp-link { margin: 0; }
+.wst-side .tune-hint { margin-top: -4px; font-size: 11.5px; }
+.wst-side .tune-grid { grid-template-columns: 1fr; gap: 12px; }
+.wst-side .tune-field { gap: 6px; padding: 0; border: 0; background: none; }
+.wst-side .tune-field .label { font-size: 12px; }
+.wst-side .tune-pills { gap: 4px; }
+.wst-side .tune-pill { height: 28px; padding: 0 10px; font-size: 12px; }
+.wst-side .tune-field .segmented button { padding: 0 6px; font-size: 12px; }
+.wst-side .tune-panel .insp-note { margin: 0; }
+
+/* ── Every screen ─────────────────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 1280px) {
+  .wst-layout { grid-template-columns: minmax(0, 1fr) 304px; gap: 16px; }
+}
+@media (max-width: 1100px) {
+  .wst-layout { grid-template-columns: minmax(0, 1fr); }
+  .wst-side { position: static; display: block; max-height: none; overflow: visible; margin: 0; padding: 0; columns: 2 290px; column-gap: 12px; }
+  .wst-side > * { break-inside: avoid; margin-bottom: 12px; }
+  #wordsSide { order: -1; }
+  [data-view="words"] .words-stats { display: none; }
+}
+@media (max-width: 720px) {
+  [data-view="exercises"] .pc-lines, [data-view="exercises"] .pc-toggle span { display: none; }
+  .wst-tools .btn span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wst-checks li, .word-sheet .word-row, .word-sheet .word-row.flash { animation: none !important; }
+}
