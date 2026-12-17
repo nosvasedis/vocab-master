@@ -38,7 +38,7 @@ import { initHome, renderHome } from "./views/home.js";
 import { initUpdates } from "./updates.js";
 import { initAgentInbox } from "./agent-inbox.js";
 import { openCommandPalette, closeCommandPalette, isCommandPaletteOpen } from "./command-palette.js";
-import { initFluentMotion, syncSidebarIndicator, triggerThemeMorph } from "./fluent.js";
+import { initFluentMotion, triggerThemeMorph, runViewTransition } from "./fluent.js";
 
 const FLOW = ["setup", "words", "exercises", "preview"];
 const VIEW_META = {
@@ -76,35 +76,47 @@ function go(view, { force = false, silent = false } = {}) {
     const order = ["home", ...FLOW, ...Object.keys(STUDIO_VIEWS), "lessons", "library"];
     play(order.indexOf(view) < order.indexOf(from) ? "navBack" : "nav");
   }
+  const navOrder = ["home", "assistant", ...FLOW, "tests", "dictation", "lessons", "library"];
+  const flowFrom = FLOW.indexOf(from), flowTo = FLOW.indexOf(view);
+  const dir = flowFrom >= 0 && flowTo >= 0
+    ? (flowTo >= flowFrom ? "forward" : "backward")
+    : (navOrder.indexOf(view) < navOrder.indexOf(from) ? "nav-up" : "nav-down");
   state.view = view;
   if (from !== view) { leaveView(from, view); closeWordFinder(); }
   if (FLOW.includes(view)) lastFlow = view;
-  $$(".view").forEach((v) => v.classList.toggle("active", v.dataset.view === view));
-  $("scroller").scrollTo({ top: 0, behavior: "instant" });
-  if (view === "setup") renderSetup();
-  if (view === "words") renderWords();
-  if (view === "exercises") enterExercises();
-  if (view === "preview") renderPreview();
-  if (view === "library") renderLibrary();
-  if (view === "lessons") renderLessons();
-  if (view === "home") renderHome();
-  STUDIO_VIEWS[view]?.render();
-  renderChrome();
-  emit("view");
+  const applyView = () => {
+    $$(".view").forEach((v) => {
+      const on = v.dataset.view === view;
+      if (on) v.dataset.navDir = dir;
+      v.classList.toggle("active", on);
+    });
+    $("scroller").scrollTo({ top: 0, behavior: "instant" });
+    if (view === "setup") renderSetup();
+    if (view === "words") renderWords();
+    if (view === "exercises") enterExercises();
+    if (view === "preview") renderPreview();
+    if (view === "library") renderLibrary();
+    if (view === "lessons") renderLessons();
+    if (view === "home") renderHome();
+    STUDIO_VIEWS[view]?.render();
+    renderChrome();
+    emit("view");
+  };
+  if (!silent && from && from !== view && !isArcadeOpen()) {
+    runViewTransition(applyView, { types: [dir] });
+  } else {
+    applyView();
+  }
 }
 
 /* ── Sidebar: architectural dock, expanded by default on desktop, clean 72px compact dock on Ctrl+B / < 1100px ── */
 const narrow = window.matchMedia("(max-width: 1100px)");
-let sbIndTimer = 0;
 function applySidebar() {
   const compact = !!prefs.sidebarCompact || narrow.matches;
   prefs.sidebarPinned = !prefs.sidebarCompact;
   $("app").classList.toggle("sb-compact", compact);
   $("sbPin").setAttribute("aria-pressed", String(!compact));
   $("sbPin").dataset.ftip = compact ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)";
-  requestAnimationFrame(syncSidebarIndicator);
-  clearTimeout(sbIndTimer);
-  sbIndTimer = setTimeout(syncSidebarIndicator, 290);
 }
 function toggleSidebarPin() {
   if (narrow.matches) return;
@@ -118,7 +130,6 @@ function initSidebar() {
   if (prefs.sidebarCompact === undefined) prefs.sidebarCompact = false;
   prefs.sidebarPinned = !prefs.sidebarCompact;
   $("sbPin").addEventListener("click", toggleSidebarPin);
-  $("sbNav")?.addEventListener("scroll", syncSidebarIndicator, { passive: true });
   narrow.addEventListener?.("change", applySidebar);
   applySidebar();
 }
@@ -171,7 +182,6 @@ function renderChrome() {
   $("app").dataset.view = view;
   $("app").dataset.mode = (inFlow || view === "tests" || view === "dictation") ? "maker" : "studio";
   $$(".sb-item[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === view || (inFlow && b.dataset.nav === "worksheets")));
-  requestAnimationFrame(syncSidebarIndicator);
   if (inFlow) renderWorksheetsTop(view);
   $("navSub-worksheets").textContent = state.data ? `${bookTitle() || "Your unit"}${unitNumber() ? ` · Unit ${unitNumber()}` : ""} · ready` : filledWords().length ? `${plural(filledWords().length, "word")} · in progress` : "Lingo Launcher + Dictation";
   const p = CLASS_PROFILES[state.profileId];
@@ -440,18 +450,17 @@ function wire() {
   });
   initSidebar();
   initFluentMotion();
-  window.addEventListener("resize", () => requestAnimationFrame(syncSidebarIndicator), { passive: true });
   $("sbCmdBtn")?.addEventListener("click", () => openCommandPalette({ newUnit }));
   $("btnCmdPalette")?.addEventListener("click", () => openCommandPalette({ newUnit }));
   $("btnSettings").addEventListener("click", () => openSettings({ tab: "ai" }));
   $("aiStatusCard").addEventListener("click", () => openSettings({ tab: "ai", focusKey: true }));
   $("btnHelp").addEventListener("click", openHelp);
   const toggleTheme = () => {
-    triggerThemeMorph();
-    prefs.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    const nextDark = document.documentElement.dataset.theme !== "dark";
+    prefs.theme = nextDark ? "dark" : "light";
     play(prefs.theme === "dark" ? "themeDark" : "themeLight");
     savePrefs();
-    applyTheme();
+    triggerThemeMorph(() => applyTheme(), $("btnTheme"));
   };
   actions.toggleTheme = toggleTheme;
   actions.openCommandPalette = () => openCommandPalette({ newUnit });

@@ -191,7 +191,6 @@
       </button>
 
       <nav class="sb-nav" id="sbNav" aria-label="Main">
-        <span class="sb-indicator" id="sbIndicator" aria-hidden="true"></span>
         <button type="button" class="sb-item sb-home" data-nav="home" data-ftip="Home" data-ftip-pos="right">
           <span class="sb-ico home"><svg class="i"><use href="#i-home"/></svg></span>
           <span class="sb-item-text"><span>Home</span><small>Start here</small></span>
@@ -242,12 +241,15 @@
 
       <div class="sb-foot">
         <button type="button" class="ai-card" id="aiStatusCard" data-ftip="AI &amp; model settings" data-ftip-pos="right">
-          <span class="ai-dot" id="aiDot"></span>
+          <span class="ai-badge-ico" aria-hidden="true">
+            <svg class="i i-sm"><use href="#i-sparkles"/></svg>
+            <span class="ai-dot" id="aiDot"></span>
+          </span>
           <span class="ai-text">
             <strong id="aiTitle">AI not connected</strong>
             <small id="aiSub">Add your DeepSeek key</small>
           </span>
-          <svg class="i i-sm"><use href="#i-chevron-right"/></svg>
+          <svg class="i i-xs ai-chev"><use href="#i-chevron-right"/></svg>
         </button>
         <div class="sb-foot-dock">
           <button type="button" class="icon-btn sb-foot-btn" id="btnSettings" data-ftip="Settings" aria-label="Settings"><svg class="i"><use href="#i-settings"/></svg></button>

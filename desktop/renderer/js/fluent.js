@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════════
-   Vocab Master — Fluid-Fluent Motion, Pointer Light & Sliding Indicator
+   Vocab Master — Fluid-Fluent Motion & Pointer Light System
    ══════════════════════════════════════════════════════════════════ */
 
 const FLUENT_SELECTOR = [
@@ -15,12 +15,16 @@ const FLUENT_SELECTOR = [
   ".lsn-unit",
   ".provider-opt",
   ".as-starter",
+  ".game-card",
+  ".dp-book",
+  ".dp-unit",
+  ".dp-card",
 ].join(", ");
 
 let fluentReady = false;
 let morphTimer = 0;
 
-/** Track pointer coordinates inside interactive cards and nav items for Fluent radial sheen. */
+/** Track pointer coordinates inside interactive cards for Fluent radial sheen. */
 export function initFluentMotion() {
   if (fluentReady) return;
   fluentReady = true;
@@ -67,37 +71,53 @@ export function initFluentMotion() {
   }, { passive: true });
 }
 
-/** Smoothly cross-fade surface colors when switching between Light & Dark themes. */
-export function triggerThemeMorph() {
+/** Smoothly run a DOM state change using the View Transitions API with graceful fallback. */
+export function runViewTransition(update, { types = [], origin = null } = {}) {
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  if (reduced) return;
+  const root = document.documentElement;
+  if (origin && typeof origin.getBoundingClientRect === "function") {
+    const r = origin.getBoundingClientRect();
+    root.style.setProperty("--vt-x", `${(r.left + r.width / 2).toFixed(1)}px`);
+    root.style.setProperty("--vt-y", `${(r.top + r.height / 2).toFixed(1)}px`);
+  } else if (origin && typeof origin.x === "number" && typeof origin.y === "number") {
+    root.style.setProperty("--vt-x", `${origin.x.toFixed(1)}px`);
+    root.style.setProperty("--vt-y", `${origin.y.toFixed(1)}px`);
+  } else {
+    root.style.setProperty("--vt-x", "50%");
+    root.style.setProperty("--vt-y", "50%");
+  }
+  if (reduced || typeof document.startViewTransition !== "function") {
+    return update();
+  }
+  try {
+    const vt = types.length
+      ? document.startViewTransition({ update, types })
+      : document.startViewTransition(update);
+    vt?.finished?.catch?.(() => {});
+    return vt;
+  } catch {
+    try {
+      const vt = document.startViewTransition(update);
+      vt?.finished?.catch?.(() => {});
+      return vt;
+    } catch {
+      return update();
+    }
+  }
+}
+
+/** Radial ripple (or fallback surface cross-fade) when switching between Light & Dark themes. */
+export function triggerThemeMorph(applyFn, originEl = null) {
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (reduced) {
+    return typeof applyFn === "function" ? applyFn() : undefined;
+  }
   const root = document.documentElement;
   root.classList.add("theme-morph");
   clearTimeout(morphTimer);
-  morphTimer = setTimeout(() => root.classList.remove("theme-morph"), 280);
-}
-
-/** Position and tint the sliding glass active pill inside the sidebar nav. */
-export function syncSidebarIndicator() {
-  const nav = document.getElementById("sbNav");
-  const ind = document.getElementById("sbIndicator");
-  if (!nav || !ind) return;
-
-  const active = nav.querySelector(".sb-item.active");
-  if (!active || active.offsetHeight === 0) {
-    ind.style.opacity = "0";
-    return;
+  morphTimer = setTimeout(() => root.classList.remove("theme-morph"), 480);
+  if (typeof applyFn === "function") {
+    return runViewTransition(applyFn, { types: ["theme-ripple"], origin: originEl });
   }
-
-  const navRect = nav.getBoundingClientRect();
-  const itemRect = active.getBoundingClientRect();
-  const top = itemRect.top - navRect.top + nav.scrollTop;
-  const height = itemRect.height;
-
-  const tone = getComputedStyle(active).getPropertyValue("--nav-tone").trim();
-  if (tone) ind.style.setProperty("--ind-tone", tone);
-
-  ind.style.height = `${Math.round(height)}px`;
-  ind.style.transform = `translate3d(0, ${Math.round(top)}px, 0)`;
-  ind.style.opacity = "1";
+  return undefined;
 }

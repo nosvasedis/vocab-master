@@ -9,7 +9,7 @@ import { actions } from "./actions.js";
 import { accountSectionHtml, mountAccount } from "./sync/account-ui.js";
 import { updatesSectionHtml, wireUpdatesSection } from "./updates.js";
 import { ENGINES } from "../studio/voice-cast.js";
-import { syncSidebarIndicator, triggerThemeMorph } from "./fluent.js";
+import { triggerThemeMorph } from "./fluent.js";
 import { chosenEngine, setEngine, activeEngine, studioAvailable, naturalSupported, naturalDownloaded, prepareNatural, playSample, NATURAL_DOWNLOAD_MB } from "./voices/listening.js";
 
 /** Settings → Sound → Listening voices: choose, download the natural voices, hear a sample. */
@@ -280,8 +280,6 @@ export function openSettings({ focusKey = true, tab = "ai" } = {}) {
         const compact = !!prefs.sidebarCompact || window.matchMedia("(max-width: 1100px)").matches;
         document.getElementById("app")?.classList.toggle("sb-compact", compact);
         document.getElementById("sbPin")?.setAttribute("aria-pressed", String(!compact));
-        requestAnimationFrame(syncSidebarIndicator);
-        setTimeout(syncSidebarIndicator, 290);
       });
       const renderProvider = () => {
         const p = PROVIDERS[provider];
@@ -342,11 +340,12 @@ export function openSettings({ focusKey = true, tab = "ai" } = {}) {
         }
       });
       root.querySelectorAll("[data-theme-opt]").forEach((b) => b.addEventListener("click", () => {
-        triggerThemeMorph();
         prefs.theme = b.dataset.themeOpt;
         savePrefs();
-        applyTheme();
-        root.querySelectorAll("[data-theme-opt]").forEach((x) => x.classList.toggle("active", x === b));
+        triggerThemeMorph(() => {
+          applyTheme();
+          root.querySelectorAll("[data-theme-opt]").forEach((x) => x.classList.toggle("active", x === b));
+        }, b);
       }));
       // Sound settings apply at once, so the teacher hears the change.
       const applySound = () => { savePrefs(); configureAudio(soundPrefs()); };

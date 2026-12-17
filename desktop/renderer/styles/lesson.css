@@ -40,7 +40,12 @@
 .lsn-tab.on { background: var(--book); border-color: var(--book); box-shadow: 0 6px 18px color-mix(in srgb, var(--book) 40%, transparent); }
 .lsn-tab.on b, .lsn-tab.on small { color: #fff; }
 .lsn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
-.lsn-unit { position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl); corner-shape: squircle; padding: 16px; box-shadow: var(--shadow-sm); animation: rise-in var(--dur-slow) var(--ease-out) both; border-top: 4px solid var(--book); transition: transform 200ms var(--spring), box-shadow 200ms ease, border-color 180ms ease; }
+.lsn-unit { position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl); corner-shape: squircle; padding: 16px; box-shadow: var(--shadow-sm); animation: rise-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both; border-top: 4px solid var(--book); transition: transform 200ms var(--spring), box-shadow 200ms ease, border-color 180ms ease; }
+.lsn-unit:nth-child(2) { animation-delay: 25ms; }
+.lsn-unit:nth-child(3) { animation-delay: 50ms; }
+.lsn-unit:nth-child(4) { animation-delay: 75ms; }
+.lsn-unit:nth-child(5) { animation-delay: 100ms; }
+.lsn-unit:nth-child(n+6) { animation-delay: 125ms; }
 .lsn-unit:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
 .lsn-unit header { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
 .lsn-hero-emoji { width: 52px; height: 52px; display: grid; place-items: center; font-size: 30px; border-radius: 16px; background: color-mix(in srgb, var(--book) 14%, transparent); flex: none; }

@@ -90,22 +90,35 @@ export function openArcade({ deck = [], title = "", prefs = {}, onPrefs, picture
     gamesStarted: 0,         // each game starts with the next team, so one team doesn't always go first
     lastUp: null,            // players mode: who was up when the last game ended (the next game carries on after them)
     intro: null,             // a game's title screen while it is showing
+    stage: null,             // active stage ("picker" | "hub" | "game") for directional transitions
   };
   if (!currentClass()) session.classId = classes[0]?.id || null;
   if (standalone) restorePick();
   buildPlay();
 
   const root = document.createElement("div");
-  root.className = "arcade";
+  root.className = "arcade arc-entering";
+  const trigger = (document.activeElement && document.activeElement !== document.body && document.activeElement.getBoundingClientRect)
+    ? document.activeElement
+    : document.querySelector('.sb-item[data-action="open-arcade"]');
+  if (trigger) {
+    const tr = trigger.getBoundingClientRect();
+    if (tr.width > 0 && tr.height > 0) {
+      root.style.setProperty("--arc-ox", `${(tr.left + tr.width / 2).toFixed(1)}px`);
+      root.style.setProperty("--arc-oy", `${(tr.top + tr.height / 2).toFixed(1)}px`);
+    }
+  }
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-modal", "true");
   root.setAttribute("aria-label", "Lingo Arcade");
   root.innerHTML = `
     <div class="arc-bg" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="arc-veil" aria-hidden="true"></div>
     <header class="arc-top">
       <button type="button" class="arc-brand" data-hub aria-label="All games">
-        <span class="arc-logo">🎮</span><span class="arc-brand-text"><b>Lingo Arcade</b><small>${esc(title)}</small></span>
+        <span class="arc-logo">${svg("gamepad")}</span><span class="arc-brand-text"><b>Lingo Arcade</b><small>${esc(title)}</small></span>
       </button>
+      <nav class="arc-steps" id="arcSteps" aria-label="Arcade steps"></nav>
       <div class="arc-crumb" id="arcCrumb"></div>
       <div class="arc-teams" id="arcTeams"></div>
       <div class="arc-tools">
@@ -119,9 +132,22 @@ export function openArcade({ deck = [], title = "", prefs = {}, onPrefs, picture
     <main class="arc-main" id="arcMain"></main>`;
   document.getElementById("overlayRoot").appendChild(root);
   session.root = root;
+  setTimeout(() => root.classList.remove("arc-entering"), 1360);
   syncToggles();
 
-  root.querySelector("[data-hub]").addEventListener("click", () => showHub());
+  root.querySelector("[data-hub]").addEventListener("click", () => {
+    if (session.picker) session.picker.applyIfReady();
+    else showHub();
+  });
+  root.querySelector("#arcSteps").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-arc-step]");
+    if (!b || b.disabled) return;
+    if (b.dataset.arcStep === "picker") openPicker();
+    else if (b.dataset.arcStep === "hub") {
+      if (session.picker) session.picker.applyIfReady();
+      else if (session.deck.length >= 3) showHub();
+    }
+  });
   root.querySelector("[data-greek-toggle]").addEventListener("click", toggleGreek);
   root.querySelector("[data-close]").addEventListener("click", closeArcade);
   root.querySelector("[data-full]").addEventListener("click", () => {
@@ -145,10 +171,13 @@ export function openArcade({ deck = [], title = "", prefs = {}, onPrefs, picture
     if (card && !card.contains(e.relatedTarget)) sfx.hover();
   });
   window.addEventListener("keydown", onKey, true);
-  showHub();
+  if (standalone && session.deck.length < 3) {
+    openPicker();
+  } else {
+    showHub();
+    if (start && GAMES.some((g) => g.id === start)) startGame(start);
+  }
   sfx.enter();
-  if (standalone && session.deck.length < 3) openPicker();
-  else if (start && GAMES.some((g) => g.id === start)) startGame(start);
 }
 
 export function closeArcade() {
@@ -161,8 +190,9 @@ export function closeArcade() {
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   const root = session.root;
   session = null;
+  root.classList.remove("arc-entering");
   root.classList.add("closing");
-  setTimeout(() => root.remove(), 260);
+  setTimeout(() => root.remove(), 320);
 }
 
 export function isArcadeOpen() { return !!session; }
@@ -465,9 +495,9 @@ const GAME_META = {
   live: { skills: ["Meaning", "Reading", "Listening"], best: "A full-class quiz", how: "Everyone answers on a phone or tablet; the board shows the results." },
 };
 const HUB_GROUPS = [
-  { id: "meet", title: "Meet the words", sub: "See them, hear them, remember them", ids: ["flashcards", "memory"] },
-  { id: "practise", title: "Practise", sub: "Spell, choose, collect points", ids: ["spelling", "board"] },
-  { id: "speak", title: "Speak & show off", sub: "Use the words out loud", ids: ["feud", "taboo"] },
+  { id: "meet", num: "01", title: "Meet the words", sub: "See them, hear them, remember them", ids: ["flashcards", "memory"] },
+  { id: "practise", num: "02", title: "Practise", sub: "Spell, choose, collect points", ids: ["spelling", "board"] },
+  { id: "speak", num: "03", title: "Speak & show off", sub: "Use the words out loud", ids: ["feud", "taboo"] },
 ];
 /** A ready-made lesson: each game picks up where the last one ended. */
 const CLASS_PLAN = ["flashcards", "memory", "spelling", "board", "feud"];
@@ -479,35 +509,76 @@ const deckStats = (deck) => {
   return `${bits.map(([n, l]) => `${n} ${l}`).join(" · ")}${pics ? ` · ${pics} with pictures` : ""}`;
 };
 
+function renderArcSteps(stage, liveCount = session?.deck?.length || 0) {
+  if (!session?.root) return;
+  const prev = session.stage;
+  let trans = "open";
+  if (prev && prev !== stage) {
+    if ((prev === "picker" && stage === "hub") || (prev === "hub" && stage === "game")) trans = "forward";
+    else if ((prev === "hub" && stage === "picker") || (prev === "game" && stage === "hub")) trans = "backward";
+  }
+  if (prev !== stage) session.root.dataset.trans = trans;
+  session.stage = stage;
+  session.root.dataset.stage = stage;
+  const nav = session.root.querySelector("#arcSteps");
+  if (!nav) return;
+  if (stage === "game") { nav.innerHTML = ""; return; }
+  const ready = liveCount >= 3;
+  const step1Done = stage === "hub" && ready;
+  nav.innerHTML = `
+    <button type="button" class="arc-step${stage === "picker" ? " active" : ""}${step1Done ? " done" : ""}" data-arc-step="picker"${stage === "picker" ? ` aria-current="step"` : ""}>
+      <span class="arc-step-n"><span>1</span>${svg("check", "i-xs")}</span>
+      <span class="arc-step-t"><b>Choose words</b><small>${ready ? `${liveCount} selected` : "Book, unit or own"}</small></span>
+    </button>
+    <i class="arc-step-sep" aria-hidden="true"></i>
+    <button type="button" class="arc-step${stage === "hub" ? " active" : ""}" data-arc-step="hub"${stage === "hub" ? ` aria-current="step"` : ""}${ready ? "" : ` disabled title="Pick at least 3 words first"`}>
+      <span class="arc-step-n"><span>2</span>${svg("check", "i-xs")}</span>
+      <span class="arc-step-t"><b>Let's play</b><small>${ready ? `${HUB_GAMES().filter((g) => liveCount >= g.minWords).length} games unlocked` : "Needs 3+ words"}</small></span>
+    </button>`;
+}
+
 function gameCard(g, deck, i) {
   const locked = deck.length < g.minWords;
   const meta = GAME_META[g.id] || { skills: g.tags, best: "", how: g.description };
   if (g.featured) {
     return `<button type="button" class="game-card featured g-${g.id}${locked ? " locked" : ""}" data-game="${g.id}" ${locked ? "disabled" : ""}>
-      <span class="gc-art"><span class="gc-shapes" aria-hidden="true"><i class="s-tri"></i><i class="s-dia"></i><i class="s-cir"></i><i class="s-sq"></i></span><span class="gc-emoji">${g.emoji}</span></span>
+      <span class="gc-aura" aria-hidden="true"></span>
+      <span class="gc-art">
+        <span class="gc-shapes" aria-hidden="true"><i class="s-tri"></i><i class="s-dia"></i><i class="s-cir"></i><i class="s-sq"></i></span>
+        <span class="gc-emblem lg"><span class="gc-emoji">${g.emoji}</span></span>
+      </span>
       <span class="gc-body">
         <span class="gc-badge">Live show · whole class</span>
         <span class="gc-title">${esc(g.title)}</span>
         <span class="gc-desc">${esc(g.description)}</span>
         <span class="gc-skills">${meta.skills.map((s) => `<span>${esc(s)}</span>`).join("")}</span>
       </span>
-      <span class="gc-play">${locked ? `Needs ${g.minWords}+ words` : `${svg("play", "i-sm")}Start the show`}</span>
+      <span class="gc-cta-wrap">
+        <span class="gc-play">${locked ? `Needs ${g.minWords}+ words` : `${svg("play", "i-sm")}Start Live Show ${svg("arrow-right", "i-xs")}`}</span>
+      </span>
     </button>`;
   }
-  return `<button type="button" class="game-card g-${g.id}${locked ? " locked" : ""}" data-game="${g.id}" style="animation-delay:${i * 80}ms" ${locked ? "disabled" : ""}>
-    <span class="gc-art"><span class="gc-emoji">${g.emoji}</span></span>
+  return `<button type="button" class="game-card g-${g.id}${locked ? " locked" : ""}" data-game="${g.id}" style="--i:${i}" ${locked ? "disabled" : ""}>
+    <span class="gc-aura" aria-hidden="true"></span>
+    <span class="gc-top">
+      <span class="gc-emblem"><span class="gc-emoji">${g.emoji}</span></span>
+      ${meta.best ? `<span class="gc-best">${esc(meta.best)}</span>` : ""}
+    </span>
     <span class="gc-body">
       <span class="gc-title">${esc(g.title)}</span>
       <span class="gc-desc">${esc(meta.how)}</span>
       <span class="gc-skills">${meta.skills.map((s) => `<span>${esc(s)}</span>`).join("")}</span>
-      ${meta.best ? `<span class="gc-best">★ ${esc(meta.best)}</span>` : ""}
     </span>
-    <span class="gc-play">${locked ? `Needs ${g.minWords}+ words` : `${svg("play", "i-sm")}Play`}</span>
+    <span class="gc-foot">
+      <span class="gc-foot-state">${locked ? `Needs ${g.minWords}+ words` : `${deck.length} words ready`}</span>
+      <span class="gc-play">${locked ? "Locked" : `Play ${svg("arrow-right", "i-xs")}`}</span>
+    </span>
   </button>`;
 }
 
 function showHub() {
   clearFx();
+  closePicker({ silent: true });
   if (session.gameDef) sfx.back();
   session.game?.destroy?.();
   session.game = null;
@@ -518,6 +589,7 @@ function showHub() {
   const main = session.root.querySelector("#arcMain");
   session.root.querySelector("#arcCrumb").innerHTML = "";
   session.root.querySelector(".arc-brand-text small").textContent = session.title;
+  renderArcSteps("hub");
   renderTeams();
   const deck = session.deck;
   const byId = new Map(GAMES.map((g) => [g.id, g]));
@@ -527,28 +599,31 @@ function showHub() {
   const track = ribbon.length >= 4 ? ribbon.concat(ribbon).map((p) => `<span>${p}</span>`).join("") : "";
   main.innerHTML = `
     <div class="arc-hub">
-      <section class="hub-hero">
-        <div class="hh-copy">
-          <h1>Let's play!</h1>
-          <p>Choose the words, then choose a game — every game uses exactly your words.</p>
-        </div>
-        <div class="hh-deck">
-          <div class="hhd-main">
-            <div class="hhd-count"><b data-countup="${deck.length}">${deck.length}</b><span>words</span></div>
-            <div class="hhd-info"><b>${esc(session.title)}</b><small>${esc(deckStats(deck))}</small></div>
-            <button type="button" class="arc-btn primary hhd-pick" data-pick-words>${svg("book-open", "i-sm")}Choose words</button>
+      <section class="hub-stage${planIds.length >= 3 ? "" : " no-plan"}">
+        <div class="hub-hero-main">
+          <div class="hub-kicker">${svg("sparkles", "i-xs")}Lingo Arcade · Smartboard Studio</div>
+          <div class="hh-copy">
+            <h1>Let's play</h1>
+            <p>Pick a smartboard game below — every round runs on your active class deck.</p>
           </div>
-          ${track ? `<div class="hhd-ribbon" aria-hidden="true"><div class="hhd-track">${track}</div></div>` : ""}
+          <div class="hub-deck-bar">
+            <div class="hhd-main">
+              <div class="hhd-count"><b data-countup="${deck.length}">${deck.length}</b><span>words</span></div>
+              <div class="hhd-info"><b>${esc(session.title)}</b><small>${esc(deckStats(deck) || "Ready for every classroom game")}</small></div>
+              <button type="button" class="arc-btn primary hhd-pick" data-pick-words>${svg("book-open", "i-sm")}Edit words</button>
+            </div>
+            ${track ? `<div class="hhd-ribbon" aria-hidden="true"><div class="hhd-track">${track}</div></div>` : ""}
+          </div>
         </div>
+        ${planIds.length >= 3 ? `<div class="hub-lesson-card">
+          <div class="hp-head"><span class="hp-pill">Ready-made flow</span><small>${planIds.length} linked games</small></div>
+          <p class="hp-sub">Run the whole lesson sequentially — scores carry into each next round.</p>
+          <ol class="hp-steps">${planIds.map((id, i) => `<li><span class="hp-n">${i + 1}</span><span>${byId.get(id).emoji} ${esc(byId.get(id).title)}</span></li>`).join("")}</ol>
+          <button type="button" class="arc-btn primary hp-start" data-plan>${svg("play", "i-sm")}Start the lesson${svg("arrow-right", "i-xs")}</button>
+        </div>` : ""}
       </section>
 
       <section class="hub-teams" id="hubWho">${whoHtml()}</section>
-
-      ${planIds.length >= 3 ? `<section class="hub-plan">
-        <div class="hp-copy"><b>Ready-made lesson</b><span>${planIds.length} games, one after another — each picks up where the last ended.</span></div>
-        <ol class="hp-steps">${planIds.map((id, i) => `<li><span class="hp-n">${i + 1}</span>${byId.get(id).emoji} ${esc(byId.get(id).title)}</li>`).join("")}</ol>
-        <button type="button" class="arc-btn primary" data-plan>${svg("play", "i-sm")}Start the lesson</button>
-      </section>` : ""}
 
       <section class="hub-games">
         ${live && live.hub !== false ? gameCard(live, deck, 0) : ""}
@@ -556,7 +631,7 @@ function showHub() {
       ${HUB_GROUPS.map((grp) => {
         const games = grp.ids.map((id) => byId.get(id)).filter((g) => g && g.hub !== false);
         return games.length ? `<section class="hub-group g-${grp.id}">
-          <header><h2>${esc(grp.title)}</h2><span>${esc(grp.sub)}</span></header>
+          <header><span class="hg-num">${grp.num}</span><h2>${esc(grp.title)}</h2><span>${esc(grp.sub)}</span></header>
           <div class="hub-games two">${games.map((g, i) => gameCard(g, deck, i + 1)).join("")}</div>
         </section>` : "";
       }).join("")}
@@ -568,7 +643,6 @@ function showHub() {
   main.querySelectorAll("[data-game]").forEach((b) => b.addEventListener("click", () => startGame(b.dataset.game)));
   main.querySelectorAll("[data-pick-words]").forEach((b) => b.addEventListener("click", openPicker));
   main.querySelector("[data-plan]")?.addEventListener("click", () => { session.plan = { ids: planIds, i: 0 }; startGame(planIds[0]); });
-  main.querySelectorAll(".game-card:not(.featured):not(:disabled)").forEach(tilt);
   countUp(main.querySelector("[data-countup]"));
 }
 
@@ -622,13 +696,25 @@ function restorePick() {
   session.source = "book";
 }
 
-/** Open "Choose your words": book → unit → lesson → word, with the deck growing alongside. */
+/** Open "Choose your words" inline as Step 1 of Lingo Arcade. */
 function openPicker() {
   if (session.picker) return;
+  clearFx();
+  session.game?.destroy?.();
+  session.game = null;
+  session.gameDef = null;
+  stopSpeaking();
   sfx.whoosh();
+  const main = session.root.querySelector("#arcMain");
+  main.innerHTML = "";
+  session.root.querySelector("#arcCrumb").innerHTML = "";
+  session.root.querySelector(".arc-brand-text small").textContent = "Step 1 · Choose words";
+  renderArcSteps("picker");
   const minWords = HUB_GAMES().map((g) => ({ title: g.title, min: g.minWords }));
   session.picker = openDeckPicker({
     root: session.root,
+    container: main,
+    inline: true,
     esc,
     svg,
     sfx,
@@ -640,11 +726,20 @@ function openPicker() {
     minWords,
     hasWorksheet: !!session.baseDeck.length && session.source !== "start",
     hasVoice: (row) => hasVoiceFor(row.english),
-    onClose: closePicker,
+    onPickChange(count) { renderArcSteps("picker", count); },
+    onClose() {
+      if (session.deck.length >= 3) showHub();
+      else closeArcade();
+    },
     onApply: applyPick,
   });
 }
-function closePicker() { session.picker?.destroy(); session.picker = null; }
+function closePicker({ silent = false } = {}) {
+  if (!session.picker) return;
+  session.picker.destroy();
+  session.picker = null;
+  if (!silent && session.deck.length >= 3) showHub();
+}
 
 /** A coursebook word's picture (the illustrated picture when it has one), drawn in the chosen style. */
 function rowPicture(row) {
@@ -654,7 +749,7 @@ function rowPicture(row) {
 
 /** ids = the picked coursebook words, own = the teacher's own words; ids null = go back to the words the arcade was opened with. */
 function applyPick(ids, own = []) {
-  closePicker();
+  closePicker({ silent: true });
   if (!ids) {
     session.deck = session.baseDeck;
     session.title = session.baseTitle;
@@ -671,7 +766,6 @@ function applyPick(ids, own = []) {
   if (ids) store(PICK_KEY, { ids, own }); else { try { localStorage.removeItem(PICK_KEY); } catch { /* storage unavailable */ } }
   sfx.win();
   showHub();
-  confetti(session.root, { count: 90, originY: 0.2 });
 }
 
 /** Re-render only the "Who's playing?" panel (keeps the page scroll and focus calm). */
@@ -860,6 +954,7 @@ function startGame(id, { quick = false } = {}) {
   store("vm_arcade_played", logPlayed(safeJSON(localStorage.getItem("vm_arcade_played"), {}), session.deck));
   renderTeams();
   sfx.whoosh();
+  renderArcSteps("game");
   const main = session.root.querySelector("#arcMain");
   session.root.querySelector("#arcCrumb").innerHTML = `
     <button type="button" class="arc-back" data-back>${svg("arrow-left", "i-sm")}<span>Games</span></button>
@@ -992,7 +1087,7 @@ function onKey(e) {
   if (e.key === "Escape") {
     e.preventDefault();
     e.stopPropagation();
-    if (session.picker) { closePicker(); return; }
+    if (session.picker) { if (session.deck.length >= 3) showHub(); else closeArcade(); return; }
     const overlay = session.root.querySelector(".avp, .arc-spinner, .arc-board");
     if (overlay) { overlay.dispatchEvent(new CustomEvent("arc-close")); overlay.remove(); return; }
     if (session.gameDef) showHub();

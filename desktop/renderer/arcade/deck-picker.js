@@ -1,12 +1,6 @@
-/* "Choose your words" — the arcade's deck picker. The teacher goes Book → Unit → lesson section (Big Question,
-   Lesson A/B, Workbook), ticks whole sections, the lesson's ten key words, or single words, and watches the deck grow
-   on the right. Finer controls:
-     • By page — "pp. 34–41" of the Student's Book and/or Workbook, across units and sections
-     • Quick picks — key words, whole unit, tricky words, a review of the units so far, saved decks
-     • Filters — word groups, single words / phrases, level, length, with a picture, with a recording,
-       hide words played in the last week
-     • Save the deck under a name (vm_arcade_decks) and load it next lesson
-   Nothing here plays a game: it calls onApply(ids) and the arcade rebuilds its deck. */
+/* "Choose your words" — Lingo Arcade Step 1 Word Studio.
+   The teacher goes Book → Unit → lesson section (Big Question, Lesson A/B, Workbook),
+   ticks whole sections, key words, pages or single words, and watches the deck grow live on the right. */
 import {
   listBooks, unitSections, unitInfo, filterWords, describePick, pickBreakdown, searchWords, randomPick, rowById, typeGroup,
   TYPE_GROUPS, SECTION_INFO, LEVELS, LENGTHS, wordLevel, wordsOnPages, pagesSummary, recentWords, saveDeck, deleteDeck, reviewPick,
@@ -41,13 +35,16 @@ const write = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); 
 const bookOrder = new Map(CPP_WORDBANK.map((w, i) => [w.id, i]));
 const inBookOrder = (ids) => [...ids].sort((a, b) => bookOrder.get(a) - bookOrder.get(b));
 
+const BOOK_COLOR = { CPP1: "#0d9488", CPP2: "#10b981", CPP3: "#e85d2c" };
+
 /**
- * @param {{ root: HTMLElement, esc: Function, svg: Function, sfx: object, pic: (row)=>string, picked: string[],
+ * @param {{ root: HTMLElement, container?: HTMLElement, inline?: boolean, esc: Function, svg: Function, sfx: object, pic: (row)=>string, picked: string[],
  *   minWords: {title:string, min:number}[], hasWorksheet: boolean, hasVoice?: (row)=>boolean,
- *   onApply: (ids:string[]|null)=>void, onClose: ()=>void }} o
+ *   onPickChange?: (count:number)=>void, onApply: (ids:string[]|null, own?:object[])=>void, onClose: ()=>void }} o
  */
 export function openDeckPicker(o) {
   const { esc, svg, sfx } = o;
+  const host = o.container || o.root;
   const hasVoice = o.hasVoice || (() => true);
   const books = listBooks();
   const first = [...o.picked].map((id) => rowById.get(id)).find(Boolean);
@@ -70,16 +67,15 @@ export function openDeckPicker(o) {
     pageSrc: "sb", // sb | wb | both
     decks: read("vm_arcade_decks", []),
     naming: false,
-    own: (o.own || []).map((w) => ({ english: w.english, greek: w.greek || "" })), // the teacher's own words
+    own: (o.own || []).map((w) => ({ english: w.english, greek: w.greek || "" })),
   };
-  /** Words in the deck: the picked book words (a word picked in two units or sections counts once) plus the own words that aren't among them. */
   const deckSize = () => new Set([...st.picked].map((id) => rowById.get(id)?.english.trim().toLowerCase())).size + ownNotPicked(st.picked, st.own).length;
   const recent = recentWords(read("vm_arcade_played", {}), { days: 7 });
   const el = document.createElement("div");
-  el.className = "dp";
-  el.setAttribute("role", "dialog");
+  el.className = `dp${o.inline ? " dp-inline" : ""}`;
+  el.setAttribute("role", "region");
   el.setAttribute("aria-label", "Choose your words");
-  o.root.appendChild(el);
+  host.appendChild(el);
 
   const filt = () => ({ groups: st.groups, pictureOnly: st.pictureOnly, voiceOnly: st.voiceOnly, phrases: st.phrases, levels: st.levels, lengths: st.lengths, exclude: st.hideRecent ? recent : null });
   const filtersOn = () => st.groups.size || st.pictureOnly || st.voiceOnly || st.phrases !== "any" || st.levels.size || st.lengths.size || st.hideRecent;
@@ -99,26 +95,31 @@ export function openDeckPicker(o) {
     if (el.isConnected && k === `${st.bookId}|${st.unit}`) { st.keys = got; renderBrowse(); }
   }
 
-  /* ── Quick picks: one tap to a good deck ─────────────────────────── */
+  /* ── Quick picks: one tap to a ready deck ─────────────────────────── */
   function quickHtml() {
     const tricky = withFilter(unitRows()).filter((w) => wordLevel(w) === 3);
     const key = withFilter(keyRows());
     return `<div class="dp-quick">
-      <span class="dp-quick-l">⚡ Quick picks</span>
-      ${key.length ? `<button type="button" class="dp-qp" data-qp="key" title="The words this unit's animated lessons teach">★ Unit ${st.unit} key words <b>${key.length}</b></button>` : ""}
-      <button type="button" class="dp-qp" data-qp="unit">📗 Whole Unit ${st.unit} <b>${withFilter(unitRows()).length}</b></button>
-      ${tricky.length >= 3 ? `<button type="button" class="dp-qp" data-qp="tricky" title="The longest, hardest words of the unit">🧗 Tricky words <b>${tricky.length}</b></button>` : ""}
-      ${st.unit > 1 ? `<button type="button" class="dp-qp" data-qp="review" title="12 words from Units 1–${st.unit}, more from this unit">🔁 Review Units 1–${st.unit} <b>12</b></button>` : ""}
-      <button type="button" class="dp-qp" data-qp="book" title="12 words from anywhere in the book">🎲 12 from ${esc(bookShort(st.bookId))}</button>
-      ${st.decks.length ? `<span class="dp-quick-l mine">💾 My decks</span>${st.decks.map((d) => `<span class="dp-deck"><button type="button" data-load="${esc(d.id)}" title="${esc(describePick(d.ids))}">${esc(d.name)} <b>${d.ids.length}</b></button><button type="button" class="x" data-unsave="${esc(d.id)}" aria-label="Delete the deck ${esc(d.name)}">×</button></span>`).join("")}` : ""}
+      <span class="dp-quick-l">${svg("zap", "i-xs")}Quick start</span>
+      ${key.length ? `<button type="button" class="dp-qp" data-qp="key" title="The words this unit's animated lessons teach">${svg("star", "i-xs")}Unit ${st.unit} key words <b>${key.length}</b></button>` : ""}
+      <button type="button" class="dp-qp" data-qp="unit">${svg("book-open", "i-xs")}Whole Unit ${st.unit} <b>${withFilter(unitRows()).length}</b></button>
+      ${tricky.length >= 3 ? `<button type="button" class="dp-qp" data-qp="tricky" title="The longest, hardest words of the unit">${svg("target", "i-xs")}Tricky words <b>${tricky.length}</b></button>` : ""}
+      ${st.unit > 1 ? `<button type="button" class="dp-qp" data-qp="review" title="12 words from Units 1–${st.unit}, more from this unit">${svg("rotate", "i-xs")}Review Units 1–${st.unit} <b>12</b></button>` : ""}
+      <button type="button" class="dp-qp" data-qp="book" title="12 words from anywhere in the book">${svg("shuffle", "i-xs")}12 from ${esc(bookShort(st.bookId))}</button>
+      ${st.decks.length ? `<span class="dp-quick-l mine">${svg("folder", "i-xs")}My decks</span>${st.decks.map((d) => `<span class="dp-deck"><button type="button" data-load="${esc(d.id)}" title="${esc(describePick(d.ids))}">${esc(d.name)} <b>${d.ids.length}</b></button><button type="button" class="x" data-unsave="${esc(d.id)}" aria-label="Delete the deck ${esc(d.name)}">×</button></span>`).join("")}` : ""}
     </div>`;
   }
 
   function booksHtml() {
     return `<div class="dp-books">${books.map((b) => {
       const n = b.units.reduce((s, u) => s + unitPicked(b.id, u), 0);
-      return `<button type="button" class="dp-book${b.id === st.bookId ? " on" : ""}" data-book="${b.id}">
-        <b>${esc(b.short)}</b><span>${esc(b.cefr)}</span>${n ? `<i class="dp-badge">${n}</i>` : ""}</button>`;
+      const num = b.id.replace(/\D+/g, "") || b.short.slice(-1);
+      const clr = BOOK_COLOR[b.id] || "#0d9488";
+      return `<button type="button" class="dp-book${b.id === st.bookId ? " on" : ""}" data-book="${b.id}" style="--bk:${clr}">
+        <span class="dp-book-spine">${esc(num)}</span>
+        <span class="dp-book-copy"><b>${esc(b.short)}</b><span>${esc(b.cefr)}</span></span>
+        ${n ? `<i class="dp-badge">${n}</i>` : ""}
+      </button>`;
     }).join("")}</div>`;
   }
 
@@ -137,17 +138,17 @@ export function openDeckPicker(o) {
     const rows = st.pages.trim() ? pageRows() : [];
     const allOn = rows.length > 0 && rows.every((w) => st.picked.has(w.id));
     return `<div class="dp-pages">
-      <label class="dp-pg-in"><span>📖 By page</span><input id="dpPages" value="${esc(st.pages)}" placeholder="e.g. 34–41 or 34, 36, 40" autocomplete="off" spellcheck="false" maxlength="40"></label>
+      <label class="dp-pg-in">${svg("book", "i-xs")}<span>By page</span><input id="dpPages" value="${esc(st.pages)}" placeholder="e.g. 34–41 or 34, 36, 40" autocomplete="off" spellcheck="false" maxlength="40"></label>
       <div class="arc-seg sm" id="dpPgSrc">${[["sb", "Student's Book"], ["wb", "Workbook"], ["both", "Both"]].map(([k, l]) => `<button type="button" data-pgsrc="${k}" class="${st.pageSrc === k ? "on" : ""}">${l}</button>`).join("")}</div>
-      <button type="button" class="dp-act${allOn ? " on" : ""}" data-pages-add ${rows.length ? "" : "disabled"}>${allOn ? "✓ " : "＋ "}${rows.length ? `${rows.length} words` : "Add the pages"}</button>
-      <small class="dp-pg-note" id="dpPgNote">${st.pages.trim() ? (rows.length ? esc(pagesSummary(rows)) : "No words on those pages") : `${esc(bookShort(st.bookId))} · type the pages you taught`}</small>
+      <button type="button" class="dp-act${allOn ? " on" : ""}" data-pages-add ${rows.length ? "" : "disabled"}>${allOn ? "✓ " : "＋ "}${rows.length ? `${rows.length} words` : "Add pages"}</button>
+      <small class="dp-pg-note" id="dpPgNote">${st.pages.trim() ? (rows.length ? esc(pagesSummary(rows)) : "No words on those pages") : `${esc(bookShort(st.bookId))} · type taught pages`}</small>
     </div>`;
   }
 
   function filterHtml() {
     const chip = (on, attr, label, title = "") => `<button type="button" class="dp-fchip${on ? " on" : ""}" ${attr}${title ? ` title="${esc(title)}"` : ""}>${label}</button>`;
-    return `<div class="dp-filter"><span>Show</span>${TYPE_GROUPS.map((g) => chip(st.groups.has(g.id), `data-group="${g.id}"`, g.label)).join("")}
-      ${chip(st.pictureOnly, "data-pic", "🖼 With a picture")}
+    return `<div class="dp-filter"><span>Filter</span>${TYPE_GROUPS.map((g) => chip(st.groups.has(g.id), `data-group="${g.id}"`, g.label)).join("")}
+      ${chip(st.pictureOnly, "data-pic", "With picture")}
       <button type="button" class="dp-fchip more${st.more ? " on" : ""}" data-more>${st.more ? "▾" : "▸"} More filters${!st.more && (st.levels.size || st.lengths.size || st.voiceOnly || st.hideRecent || st.phrases !== "any") ? " •" : ""}</button>
       ${filtersOn() ? `<button type="button" class="dp-fchip clear" data-fclear>Show all</button>` : ""}</div>
       ${st.more ? `<div class="dp-filter more-row">
@@ -156,8 +157,8 @@ export function openDeckPicker(o) {
       </div>
       <div class="dp-filter more-row">
         ${chip(st.phrases === "none", "data-nophrase", "Single words only", "Leave out phrases like “go out”")}
-        ${chip(st.voiceOnly, "data-voice", "🔊 With a recording", "Only words the studio voice has recorded")}
-        ${chip(st.hideRecent, "data-recent", `🕘 Hide words played this week${recent.size ? ` (${recent.size})` : ""}`, "Leave out words your class played in the arcade in the last 7 days")}
+        ${chip(st.voiceOnly, "data-voice", "With recording", "Only words the studio voice has recorded")}
+        ${chip(st.hideRecent, "data-recent", `Hide words played this week${recent.size ? ` (${recent.size})` : ""}`, "Leave out words your class played in the arcade in the last 7 days")}
       </div>` : ""}`;
   }
 
@@ -174,7 +175,7 @@ export function openDeckPicker(o) {
       <header>
         <div class="dp-sec-title"><span class="dp-sec-tag">${esc(s.short)}</span><div><b>${esc(s.label)}</b><small>${esc(range)}${range ? " · " : ""}${s.words.length} words${n ? ` · <em>${n} picked</em>` : ""}</small></div></div>
         <div class="dp-sec-actions">
-          ${key.length ? `<button type="button" class="dp-act${keyOn ? " on" : ""}" data-sec-key="${s.key}" title="The words this lesson's animated lesson teaches">★ ${keyShown.length} key words</button>` : ""}
+          ${key.length ? `<button type="button" class="dp-act${keyOn ? " on" : ""}" data-sec-key="${s.key}" title="The words this lesson's animated lesson teaches">★ ${keyShown.length} key</button>` : ""}
           <button type="button" class="dp-act${allOn ? " on" : ""}" data-sec-all="${s.key}" ${shown.length ? "" : "disabled"}>${allOn ? "✓ " : ""}All ${shown.length}</button>
           ${n ? `<button type="button" class="dp-act ghost" data-sec-none="${s.key}">Clear</button>` : ""}
         </div>
@@ -191,20 +192,31 @@ export function openDeckPicker(o) {
     const allKey = withFilter(keyRows());
     const unitAllOn = allShown.length > 0 && allShown.every((w) => st.picked.has(w.id));
     return `
-      ${quickHtml()}
-      <div class="dp-step"><span class="dp-sn">1</span><h3>Book</h3></div>${booksHtml()}
-      ${pagesHtml()}
-      <div class="dp-step"><span class="dp-sn">2</span><h3>Unit</h3></div>${unitsHtml()}
-      <div class="dp-step"><span class="dp-sn">3</span><h3>Lessons &amp; words</h3></div>
-      <div class="dp-uhero">
-        <div><b>Unit ${info.unit} · ${esc(info.title)}</b><small>${info.reading.map(esc).join(" · ")}</small></div>
-        <div class="dp-uactions">
-          ${allKey.length ? `<button type="button" class="dp-act" data-unit-key>★ Key words of the unit (${allKey.length})</button>` : ""}
-          <button type="button" class="dp-act${unitAllOn ? " on" : ""}" data-unit-all>${unitAllOn ? "✓ " : ""}Whole unit (${allShown.length})</button>
+      <header class="dp-intro">
+        <div>
+          <h2>Choose words for your class</h2>
+          <p>Select a book and unit, tap a quick pick or individual words, then continue straight to the games.</p>
         </div>
-      </div>
-      ${filterHtml()}
-      <div class="dp-secs">${secs.map(sectionHtml).join("")}</div>`;
+      </header>
+      ${quickHtml()}
+      <section class="dp-card">
+        <div class="dp-step"><span class="dp-sn">1</span><h3>Coursebook &amp; unit</h3></div>
+        ${booksHtml()}
+        ${unitsHtml()}
+        ${pagesHtml()}
+      </section>
+      <section class="dp-card">
+        <div class="dp-step"><span class="dp-sn">2</span><h3>Lessons &amp; words</h3></div>
+        <div class="dp-uhero">
+          <div><b>Unit ${info.unit} · ${esc(info.title)}</b><small>${info.reading.map(esc).join(" · ")}</small></div>
+          <div class="dp-uactions">
+            ${allKey.length ? `<button type="button" class="dp-act" data-unit-key>★ Key words (${allKey.length})</button>` : ""}
+            <button type="button" class="dp-act${unitAllOn ? " on" : ""}" data-unit-all>${unitAllOn ? "✓ " : ""}Whole unit (${allShown.length})</button>
+          </div>
+        </div>
+        ${filterHtml()}
+        <div class="dp-secs">${secs.map(sectionHtml).join("")}</div>
+      </section>`;
   }
 
   function cartHtml() {
@@ -216,30 +228,30 @@ export function openDeckPicker(o) {
     const stale = [...st.picked].filter((id) => recent.has(rowById.get(id)?.english.toLowerCase()));
     return `
       <div class="dp-cart-top">
-        <div class="dp-count"><b id="dpCount">${n}</b><span>${n === 1 ? "word" : "words"} in your deck</span></div>
+        <div class="dp-count"><b id="dpCount">${n}</b><span>${n === 1 ? "word" : "words"} in deck</span></div>
         <p class="dp-desc">${esc(describeDeck(st.picked, st.own))}</p>
       </div>
-      <div class="dp-breakdown">${parts.map((p) => `<span class="dp-part" data-bk="${p.bookId}" data-bu="${p.unit}"><button type="button" data-goto="${p.bookId}|${p.unit}" title="Show this unit">${esc(p.label)} <b>${p.count}</b></button><button type="button" class="x" data-rm="${p.ids.join(",")}" aria-label="Remove these ${p.count} words">×</button></span>`).join("") || `<p class="dp-empty">Nothing picked yet. Tap a quick pick, a unit's ★ key words, type the pages you taught, or tap single words.</p>`}</div>
+      <div class="dp-breakdown">${parts.map((p) => `<span class="dp-part" data-bk="${p.bookId}" data-bu="${p.unit}"><button type="button" data-goto="${p.bookId}|${p.unit}" title="Show this unit">${esc(p.label)} <b>${p.count}</b></button><button type="button" class="x" data-rm="${p.ids.join(",")}" aria-label="Remove these ${p.count} words">×</button></span>`).join("") || `<p class="dp-empty">Pick a quick start on the left, a unit or single words — or search below.</p>`}</div>
       <label class="dp-search"><span>Find a word</span><input id="dpSearch" value="${esc(st.search)}" placeholder="type: apple, travel, uncle…" autocomplete="off" spellcheck="false" maxlength="30"></label>
       ${hits.length ? `<div class="dp-hits">${hits.map((w) => `<button type="button" class="dp-word${st.picked.has(w.id) ? " on" : ""}" data-word="${w.id}" title="${esc(`${w.bookId.replace("CPP", "Book ")} · Unit ${w.unit} · p. ${w.page}`)}"><span class="dp-wp">${o.pic(w)}</span><span class="dp-we">${esc(w.english)}</span><small>${esc(w.bookId.replace("CPP", "B"))}·U${w.unit}</small></button>`).join("")}</div>` : st.search.length > 1 ? `<p class="dp-empty">No word like “${esc(st.search)}”.</p>` : ""}
       <div class="dp-own">
-        <label class="dp-search"><span>Add your own words</span><input id="dpOwn" placeholder="e.g. crater, ash cloud, volcano - ηφαίστειο" autocomplete="off" spellcheck="false"></label>
+        <label class="dp-search"><span>Add your own words</span><input id="dpOwn" placeholder="e.g. crater, volcano - ηφαίστειο" autocomplete="off" spellcheck="false"></label>
         <button type="button" class="arc-btn ghost sm" data-own-add>＋ Add</button>
-        ${st.own.length ? `<div class="dp-own-list">${st.own.map((w, i) => `<span class="dp-own-w"><b>${esc(w.english)}</b>${w.greek ? `<small>${esc(w.greek)}</small>` : ""}<button type="button" class="x" data-own-del="${i}" aria-label="Remove ${esc(w.english)}">×</button></span>`).join("")}</div>` : `<p class="dp-empty">Words that aren't in the books, or from another unit — they play alongside the words you picked. Separate them with commas.</p>`}
+        ${st.own.length ? `<div class="dp-own-list">${st.own.map((w, i) => `<span class="dp-own-w"><b>${esc(w.english)}</b>${w.greek ? `<small>${esc(w.greek)}</small>` : ""}<button type="button" class="x" data-own-del="${i}" aria-label="Remove ${esc(w.english)}">×</button></span>`).join("")}</div>` : `<p class="dp-empty">Custom words play alongside your unit pick — separate with commas.</p>`}
       </div>
       <div class="dp-tools">
-        ${n > 12 ? `<button type="button" class="arc-btn ghost sm" data-trim="12">🎲 Keep 12 at random</button>` : ""}
-        ${stale.length && stale.length < n ? `<button type="button" class="arc-btn ghost sm" data-unstale title="Leave out words the class played in the last 7 days">🕘 Leave out ${stale.length} played this week</button>` : ""}
-        ${o.worksheetWords?.length ? `<button type="button" class="arc-btn ghost sm" data-worksheet-add title="Add the words of your worksheet (Worksheets → Step 2) to these">＋ My worksheet words</button>` : ""}
-        ${o.hasWorksheet ? `<button type="button" class="arc-btn ghost sm" data-worksheet title="Play only the words of your worksheet">📄 Only my worksheet words</button>` : ""}
-        ${n ? `<button type="button" class="arc-btn ghost sm" data-clear>Clear all</button>` : ""}
+        ${n > 12 ? `<button type="button" class="arc-btn ghost sm" data-trim="12">${svg("shuffle", "i-xs")}Keep 12</button>` : ""}
+        ${stale.length && stale.length < n ? `<button type="button" class="arc-btn ghost sm" data-unstale title="Leave out words the class played in the last 7 days">Skip ${stale.length} recent</button>` : ""}
+        ${o.worksheetWords?.length ? `<button type="button" class="arc-btn ghost sm" data-worksheet-add title="Add the words of your worksheet (Worksheets → Step 2) to these">＋ Worksheet words</button>` : ""}
+        ${o.hasWorksheet ? `<button type="button" class="arc-btn ghost sm" data-worksheet title="Play only the words of your worksheet">Use worksheet only</button>` : ""}
+        ${n ? `<button type="button" class="arc-btn ghost sm" data-clear>Clear</button>` : ""}
       </div>
       ${n >= 3 ? (st.naming
         ? `<div class="dp-save"><input id="dpDeckName" value="${esc(describeDeck(st.picked, st.own))}" maxlength="40" spellcheck="false" aria-label="Deck name"><button type="button" class="arc-btn primary sm" data-save-ok>Save</button><button type="button" class="arc-btn ghost sm" data-save-cancel>Cancel</button></div>`
-        : `<button type="button" class="arc-btn ghost sm dp-save-btn" data-save>💾 Save this deck for next time</button>`) : ""}
-      <ul class="dp-ready">${ready.map((g) => `<li class="${g.ok ? "ok" : ""}">${g.ok ? "✓" : "○"} ${esc(g.title)}${g.ok ? "" : ` <small>needs ${g.min}+</small>`}</li>`).join("")}</ul>
-      <button type="button" class="arc-btn primary dp-go" data-apply ${n < 3 ? "disabled" : ""}>${svg("play", "i-sm")}${n < 3 ? "Pick at least 3 words" : `Play with ${n} words`}</button>
-      ${short.length && n >= 3 ? `<p class="dp-tip">Tip: ${short.length === 1 ? esc(short[0].title) + " needs" : "a few games need"} more words — pick another lesson to unlock ${short.length === 1 ? "it" : "them"}.</p>` : ""}`;
+        : `<button type="button" class="arc-btn ghost sm dp-save-btn" data-save>${svg("star", "i-xs")}Save deck for next time</button>`) : ""}
+      <ul class="dp-ready">${ready.map((g) => `<li class="${g.ok ? "ok" : ""}">${g.ok ? "✓" : "○"} ${esc(g.title)}${g.ok ? "" : ` <small>${g.min}+</small>`}</li>`).join("")}</ul>
+      <button type="button" class="arc-btn primary dp-go" data-apply ${n < 3 ? "disabled" : ""}>${n < 3 ? "Pick at least 3 words" : `Continue to Games (${n})${svg("arrow-right", "i-sm")}`}</button>
+      ${short.length && n >= 3 ? `<p class="dp-tip">Pick ${short.length === 1 ? "more words for " + esc(short[0].title) : "a few more words to unlock every game"}.</p>` : ""}`;
   }
 
   const browse = () => el.querySelector(".dp-browse");
@@ -258,16 +270,16 @@ export function openDeckPicker(o) {
     cart().innerHTML = cartHtml();
     if (had) { const i = cart().querySelector("#dpSearch"); i.focus(); i.setSelectionRange(pos, pos); }
     if (st.naming) { const i = cart().querySelector("#dpDeckName"); i?.focus(); i?.select(); }
+    o.onPickChange?.(deckSize());
   }
   function renderAll() { renderBrowse(); renderCart(); }
-  /** The count in the cart pops when it changes. */
-  function bumpCount() { el.querySelector("#dpCount")?.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 380, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" }); }
+  function bumpCount() { el.querySelector("#dpCount")?.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.3)" }, { transform: "scale(1)" }], { duration: 360, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" }); }
 
   el.innerHTML = `
-    <header class="dp-head">
-      <div><h2>Choose your words</h2><p>Pick a book and a unit, then tick the lessons you taught — or type the pages, or just the words you want. Every game will use exactly these words.</p></div>
+    ${o.inline ? "" : `<header class="dp-head">
+      <div><h2>Choose your words</h2><p>Pick a book and a unit, then tick lessons or individual words.</p></div>
       <button type="button" class="arc-btn ghost" data-close>${svg("x", "i-sm")}Close</button>
-    </header>
+    </header>`}
     <div class="dp-body"><section class="dp-browse"></section><aside class="dp-cart"></aside></div>`;
   renderAll();
   loadKeys();
@@ -278,7 +290,6 @@ export function openDeckPicker(o) {
   const filtersChanged = () => { saveFilters(); sfx.tap(); renderBrowse(); };
   const flipIn = (set, v) => { set.has(v) ? set.delete(v) : set.add(v); };
 
-  /** Add typed or pasted own words to the deck. */
   function addOwn(text) {
     const before = st.own.length;
     st.own = addOwnWords(st.own, text);
@@ -305,7 +316,6 @@ export function openDeckPicker(o) {
     if (d.book) { st.bookId = d.book; st.unit = books.find((b) => b.id === d.book).units[0]; sfx.tap(); renderAll(); loadKeys(); return; }
     if (d.unit) { st.unit = Number(d.unit); sfx.tap(); renderAll(); loadKeys(); return; }
     if (d.goto) { const [b, u] = d.goto.split("|"); st.bookId = b; st.unit = Number(u); sfx.tap(); renderAll(); loadKeys(); return; }
-    // Filters (remembered for next time)
     if (d.group) { flipIn(st.groups, d.group); filtersChanged(); return; }
     if (t.hasAttribute("data-pic")) { st.pictureOnly = !st.pictureOnly; filtersChanged(); return; }
     if (t.hasAttribute("data-voice")) { st.voiceOnly = !st.voiceOnly; filtersChanged(); return; }
@@ -315,10 +325,8 @@ export function openDeckPicker(o) {
     if (d.len) { flipIn(st.lengths, d.len); filtersChanged(); return; }
     if (t.hasAttribute("data-more")) { st.more = !st.more; sfx.tap(); renderBrowse(); return; }
     if (t.hasAttribute("data-fclear")) { st.groups.clear(); st.levels.clear(); st.lengths.clear(); st.pictureOnly = false; st.voiceOnly = false; st.phrases = "any"; st.hideRecent = false; filtersChanged(); return; }
-    // By page
     if (d.pgsrc) { st.pageSrc = d.pgsrc; sfx.tap(); renderBrowse(); return; }
     if (t.hasAttribute("data-pages-add")) { flip(pageRows()); sfx.pop(); renderAll(); bumpCount(); return; }
-    // Quick picks
     if (d.qp) {
       const rows = d.qp === "key" ? withFilter(keyRows())
         : d.qp === "unit" ? withFilter(unitRows())
@@ -333,7 +341,6 @@ export function openDeckPicker(o) {
     }
     if (d.load) { const deck = st.decks.find((x) => x.id === d.load); if (deck) { st.picked = new Set(deck.ids.filter((id) => rowById.has(id))); st.own = (deck.own || []).map((w) => ({ ...w })); const r = rowById.get(deck.ids[0]); if (r) { st.bookId = r.bookId; st.unit = r.unit; loadKeys(); } sfx.whoosh(); renderAll(); bumpCount(); } return; }
     if (d.unsave) { st.decks = deleteDeck(st.decks, d.unsave); write("vm_arcade_decks", st.decks); sfx.pointsDown(); renderBrowse(); return; }
-    // Sections, units, words
     const sec = d.secKey || d.secAll || d.secNone;
     if (sec) {
       const s = unitSections(st.bookId, st.unit).find((x) => x.key === sec);
@@ -352,7 +359,6 @@ export function openDeckPicker(o) {
     if (d.trim) { st.picked = new Set(randomPick([...st.picked], Number(d.trim))); sfx.whoosh(); renderAll(); bumpCount(); return; }
     if (t.hasAttribute("data-unstale")) { [...st.picked].forEach((id) => { if (recent.has(rowById.get(id)?.english.toLowerCase())) st.picked.delete(id); }); sfx.pointsDown(); renderAll(); bumpCount(); return; }
     if (t.hasAttribute("data-clear")) { st.picked.clear(); st.own = []; sfx.pointsDown(); renderAll(); return; }
-    // The teacher's own words
     if (t.hasAttribute("data-own-add")) { addOwn(el.querySelector("#dpOwn")?.value); return; }
     if (d.ownDel !== undefined) { st.own = st.own.filter((_, i) => i !== Number(d.ownDel)); sfx.pointsDown(); renderCart(); return; }
     if (t.hasAttribute("data-worksheet-add")) { addOwn(o.worksheetWords.map((w) => (w.greek ? `${w.english} = ${w.greek}` : w.english)).join("\n")); return; }
@@ -360,7 +366,6 @@ export function openDeckPicker(o) {
     if (t.hasAttribute("data-save-cancel")) { st.naming = false; sfx.tap(); renderCart(); return; }
     if (t.hasAttribute("data-save-ok")) { saveNamed(); return; }
     if (t.hasAttribute("data-worksheet")) { o.onApply(null); return; }
-    // Keep the book's own order so decks read like the unit.
     if (t.hasAttribute("data-apply") && deckSize() >= 3) o.onApply(inBookOrder(st.picked), ownNotPicked(st.picked, st.own));
   });
   el.addEventListener("input", (e) => {
@@ -374,7 +379,12 @@ export function openDeckPicker(o) {
     if (e.key === "Enter" && e.target.id === "dpPages") { e.preventDefault(); const rows = pageRows(); if (rows.length) { toggle(rows.map((w) => w.id), true); sfx.pop(); renderAll(); bumpCount(); } }
   }, true);
 
-  return { destroy() { el.remove(); } };
+  return {
+    destroy() { el.remove(); },
+    applyIfReady() {
+      if (deckSize() >= 3) o.onApply(inBookOrder(st.picked), ownNotPicked(st.picked, st.own));
+    },
+  };
 }
 
 export { typeGroup, SECTION_INFO };

@@ -765,17 +765,56 @@ kbd {
 @keyframes sheen { from { background-position: 150% 0; } to { background-position: -60% 0; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fade-out { to { opacity: 0; } }
-@keyframes dialog-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } to { opacity: 1; transform: none; } }
-@keyframes dialog-out { to { opacity: 0; transform: translateY(8px) scale(0.98); } }
-@keyframes sheet-in { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
-@keyframes sheet-out { to { opacity: 0; transform: translateX(30px); } }
-@keyframes toast-in { from { opacity: 0; transform: translateY(16px) scale(0.94); } to { opacity: 1; transform: none; } }
-@keyframes toast-out { to { opacity: 0; transform: translateX(30px) scale(0.96); } }
-@keyframes rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@keyframes pop-in { 0% { opacity: 0; transform: scale(0.85); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(16px) scale(0.955); } to { opacity: 1; transform: none; } }
+@keyframes dialog-out { to { opacity: 0; transform: translateY(10px) scale(0.975); } }
+@keyframes sheet-in { from { opacity: 0; transform: translateX(48px) scale(0.99); } to { opacity: 1; transform: none; } }
+@keyframes sheet-out { to { opacity: 0; transform: translateX(36px); } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(18px) scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes toast-out { to { opacity: 0; transform: translateX(34px) scale(0.95); } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { 0% { opacity: 0; transform: scale(0.86); } 100% { opacity: 1; transform: scale(1); } }
 @keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(91, 76, 245, 0.45); } 100% { box-shadow: 0 0 0 14px rgba(91, 76, 245, 0); } }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @keyframes shake { 10%, 90% { transform: translateX(-1px); } 20%, 80% { transform: translateX(3px); } 30%, 50%, 70% { transform: translateX(-5px); } 40%, 60% { transform: translateX(5px); } }
+
+/* ── View Transitions: directional screen switches + radial theme ripple ── */
+@keyframes vt-stage-fwd-out { to { opacity: 0; transform: translateX(-18px) scale(0.992); } }
+@keyframes vt-stage-fwd-in { from { opacity: 0; transform: translateX(24px) scale(0.994); } }
+@keyframes vt-stage-back-out { to { opacity: 0; transform: translateX(18px) scale(0.992); } }
+@keyframes vt-stage-back-in { from { opacity: 0; transform: translateX(-24px) scale(0.994); } }
+@keyframes vt-stage-down-out { to { opacity: 0; transform: translateY(-14px) scale(0.992); } }
+@keyframes vt-stage-down-in { from { opacity: 0; transform: translateY(18px) scale(0.994); } }
+@keyframes vt-stage-up-out { to { opacity: 0; transform: translateY(14px) scale(0.992); } }
+@keyframes vt-stage-up-in { from { opacity: 0; transform: translateY(-18px) scale(0.994); } }
+@keyframes vt-theme-ripple {
+  from { clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%)); }
+  to { clip-path: circle(150vmax at var(--vt-x, 50%) var(--vt-y, 50%)); }
+}
+
+::view-transition-group(app-sidebar) { animation: none; }
+::view-transition-group(main-stage) { animation: none; }
+::view-transition-old(main-stage),
+::view-transition-new(main-stage) {
+  animation-duration: 300ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: both;
+}
+html:active-view-transition-type(forward)::view-transition-old(main-stage) { animation-name: vt-stage-fwd-out; }
+html:active-view-transition-type(forward)::view-transition-new(main-stage) { animation-name: vt-stage-fwd-in; }
+html:active-view-transition-type(backward)::view-transition-old(main-stage) { animation-name: vt-stage-back-out; }
+html:active-view-transition-type(backward)::view-transition-new(main-stage) { animation-name: vt-stage-back-in; }
+html:active-view-transition-type(nav-down)::view-transition-old(main-stage) { animation-name: vt-stage-down-out; }
+html:active-view-transition-type(nav-down)::view-transition-new(main-stage) { animation-name: vt-stage-down-in; }
+html:active-view-transition-type(nav-up)::view-transition-old(main-stage) { animation-name: vt-stage-up-out; }
+html:active-view-transition-type(nav-up)::view-transition-new(main-stage) { animation-name: vt-stage-up-in; }
+
+html:active-view-transition-type(theme-ripple)::view-transition-old(root) { animation: none; z-index: 1; }
+html:active-view-transition-type(theme-ripple)::view-transition-new(root) {
+  z-index: 2;
+  animation: vt-theme-ripple 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+html:active-view-transition-type(theme-ripple) .sidebar,
+html:active-view-transition-type(theme-ripple) .scroller { view-transition-name: none; }
 
 .anim-rise { animation: rise-in var(--dur-slow) var(--ease-out) both; }
 .anim-pop { animation: pop-in var(--dur-slow) var(--spring) both; }
@@ -808,6 +847,7 @@ html.theme-morph .mk-card {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 @media (forced-colors: active) {
   .card, .dialog, .btn, .chip, .icon-btn, .switch .track, .check .box { border: 1px solid ButtonBorder; }
