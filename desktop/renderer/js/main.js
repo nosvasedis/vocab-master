@@ -31,6 +31,7 @@ import { initInterfaceSounds } from "./sound-ui.js";
 import { initVoice } from "../arcade/voice.js";
 import { ensurePictureStyle, pictureSvg } from "./pictures.js";
 import { initPics, picImg } from "./pics.js";
+import { wireImageFallback } from "./img-fallback.js";
 import { initLessons, renderLessons, lessonsToast } from "./views/lessons.js";
 import { openLesson, isLessonOpen, loadLesson, lessonWords, lessonDeck, lessonLiveChecks, bookLabel } from "../lesson/lesson.js";
 import { STUDIO_VIEWS, initStudio } from "./views/studio-views.js";
@@ -549,6 +550,7 @@ async function startSync() {
 
 /* ── Boot ────────────────────────────────────────────────────────── */
 async function boot() {
+  wireImageFallback();
   try {
     const splash = window.__splash || { step() {}, done() {} };
     splash.step("Loading your units…", 18);
