@@ -6,7 +6,7 @@
  * data-pool-smart and data-pool-search in the bar). */
 import { esc, icon, plural } from "./ui.js";
 import { CLASS_PROFILES } from "../app.js";
-import { poolGroups, poolMeter, wordFit, firstMet, GROUP_LABEL, relationRequestCount } from "../studio/word-pool.js";
+import { poolGroups, poolMeter, wordFit, firstMet, GROUP_LABEL, lingoRequestText } from "../studio/word-pool.js";
 import { REL_KINDS } from "../studio/word-relations.js";
 
 const key = (s) => String(s || "").trim().toLowerCase();
@@ -124,10 +124,9 @@ export function legendHtml(levelId) {
  */
 export function relIdeasHtml(ideas = [], { levelId = "", askN = 0, asking = false, max = 30 } = {}) {
   const lv = CLASS_PROFILES[levelId]?.label || "the class";
-  const reqs = relationRequestCount(askN);
   return `<div class="rel-suggest">
     <div class="rel-suggest-head">${icon("bulb", "i-sm")}<b>${ideas.length ? `Ideas for ${esc(lv)}` : "No more free ideas for these words"}</b><small>${ideas.length ? "Free — from the coursebooks and Lingo’s word lists. Tap one to add it." : "Lingo can look further."}</small><span class="spacer"></span>${ideas.length > 1 ? `<button type="button" class="btn btn-ghost btn-sm" data-sp-sugg-all>${icon("plus", "i-xs")}Add all ${ideas.length}</button>` : ""}</div>
     ${ideas.length ? `<div class="mk-words">${ideas.slice(0, max).map((p, i) => `<button type="button" class="word-chip rel sugg${p.known ? "" : " new"}" data-sp-sugg="${i}" title="${esc(`${REL_KINDS[p.kind].label}${p.known ? "" : " — a word the class may not have met yet"}\nTap to add it`)}">${icon("plus", "i-xs")}<span>${esc(p.english)}</span><i>${REL_KINDS[p.kind].sign}</i><span>${esc(p.term)}</span></button>`).join("")}${ideas.length > max ? `<span class="rel-more">+${ideas.length - max} more with Add all</span>` : ""}</div>` : ""}
-    ${askN ? `<div class="rel-ai"><small>Lingo can find word families, opposites and same-meaning words for ${plural(askN, "word")}, checked for ${esc(lv)}. ${reqs > 2 ? `Up to ${reqs} Lingo requests` : "One or two Lingo requests"} — nothing is sent until you press the button.</small><button type="button" class="btn btn-magic btn-sm${asking ? " is-loading" : ""}" data-sp-rel-ai ${asking ? "disabled" : ""}>${icon("sparkles", "i-sm")}Ask Lingo</button></div>` : ""}
+    ${askN ? `<div class="rel-ai"><small>Lingo can find word families, opposites and same-meaning words for ${plural(askN, "word")}, checked for ${esc(lv)}. ${esc(lingoRequestText(askN))} — nothing is sent until you press the button.</small><button type="button" class="btn btn-magic btn-sm${asking ? " is-loading" : ""}" data-sp-rel-ai ${asking ? "disabled" : ""}>${icon("sparkles", "i-sm")}Ask Lingo</button></div>` : ""}
   </div>`;
 }

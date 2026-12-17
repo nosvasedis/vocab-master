@@ -421,13 +421,30 @@ export function selectSmartCoursebookWords(words, maxCount = 0) {
   return picked.sort((a, b) => a.idx - b.idx).map((x) => x.w);
 }
 
-/** Look up one English word, preferring the active book and unit. */
-export function lookupCoursebookWord(english, bookTitleOrId = "", unitNum = 0) {
+const POS_ALIASES = {
+  n: "n", noun: "n", v: "v", verb: "v", adj: "adj", adjective: "adj", adv: "adv", adverb: "adv",
+  phr: "phr", phrase: "phr", phrv: "phrv", phrasalverb: "phrv", pron: "pron", pronoun: "pron",
+  prep: "prep", preposition: "prep", num: "num", number: "num", modalv: "modalv", modal: "modalv", modalverb: "modalv",
+  conj: "conj", conjunction: "conj", title: "title",
+};
+/** A part of speech in one spelling ("n.", "N", "noun" → "n"); "" for empty, the squashed text for anything unknown. */
+export function normalizePartOfSpeech(type) {
+  const k = String(type || "").toLowerCase().replace(/[^a-z]/g, "");
+  return POS_ALIASES[k] || k;
+}
+
+/**
+ * Look up one English word, preferring the active book and unit.
+ * With `type` (the Part of speech the teacher chose), only entries of that part of speech count, so
+ * "seal (n.)" never gets the verb's Greek; no match gives null.
+ */
+export function lookupCoursebookWord(english, bookTitleOrId = "", unitNum = 0, { type = "" } = {}) {
   const key = String(english || "").trim().toLowerCase();
   if (!key) return null;
   const bookId = CPP_BOOKS[bookTitleOrId] ? bookTitleOrId : resolveCoursebookId(bookTitleOrId);
   const u = Number(unitNum) || 0;
-  const same = (e) => e.english.toLowerCase().trim() === key;
+  const pos = normalizePartOfSpeech(type);
+  const same = (e) => e.english.toLowerCase().trim() === key && (!pos || normalizePartOfSpeech(e.type) === pos);
   if (bookId && u >= 1 && u <= 9) {
     const hit = CPP_WORDBANK.find((e) => e.bookId === bookId && e.unit === u && same(e));
     if (hit) return hit;
