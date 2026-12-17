@@ -137,6 +137,28 @@ test("exports Word and HTML files of every sheet", async () => {
   assert.match(html, /swallows/);
 });
 
+test("a failed PDF export fails and keeps no old PDF in its place; a good one replaces it", async (t) => {
+  const before = process.env.VM_BRIDGE_BROWSER;
+  t.after(() => { if (before == null) delete process.env.VM_BRIDGE_BROWSER; else process.env.VM_BRIDGE_BROWSER = before; });
+  const folder = path.join(DIR, "pdf-exports");
+  // Node refuses the browser's flags and prints nothing: a browser that fails.
+  process.env.VM_BRIDGE_BROWSER = process.execPath;
+  const { files: [{ file }] } = await callTool("export_worksheet", { worksheetId, format: "html", sheets: ["dictation"], folder });
+  const pdf = file.replace(/\.html$/, ".pdf");
+  fs.writeFileSync(pdf, "%PDF-1.4 old");
+  await assert.rejects(callTool("export_worksheet", { worksheetId, format: "pdf", sheets: ["dictation"], folder }), /PDF export failed/);
+  assert.equal(fs.readFileSync(pdf, "utf8"), "%PDF-1.4 old", "the earlier PDF is left as it was");
+  assert.deepEqual(fs.readdirSync(folder).filter((f) => f.includes(".part.")), [], "no half-written file is left behind");
+  if (process.platform === "win32") return; // the stand-in browser below is a shell script
+  const fake = path.join(DIR, "fake-browser.sh");
+  fs.writeFileSync(fake, '#!/bin/sh\nfor a in "$@"; do case "$a" in --print-to-pdf=*) printf "%%PDF-1.7 new" > "${a#--print-to-pdf=}";; esac; done\n', { mode: 0o755 });
+  process.env.VM_BRIDGE_BROWSER = fake;
+  const res = await callTool("export_worksheet", { worksheetId, format: "pdf", sheets: ["dictation"], folder });
+  assert.equal(res.files[0].file, pdf);
+  assert.equal(fs.readFileSync(pdf, "utf8"), "%PDF-1.7 new");
+  assert.deepEqual(fs.readdirSync(folder).filter((f) => f.includes(".part.")), []);
+});
+
 test("bad requests come back as messages the agent can act on", async () => {
   await assert.rejects(callTool("create_worksheet", { book: "CPP2", unit: 4, classProfile: "A_SENIOR", dictationTypes: ["D99"] }), /Not allowed for A Senior: D99/);
   await assert.rejects(callTool("create_worksheet", { book: "My own book", classProfile: "C_SENIOR", words: ["volcano"], fillWords: false }), /no part of speech or Greek|type/i);
