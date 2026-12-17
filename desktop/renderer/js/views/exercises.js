@@ -13,6 +13,7 @@ import { state, emit, on, buildForm, filledWords, bookTitle, unitNumber, pageRan
 import { getApiKey, isAiReady, getProvider, chatgptUsageLimited, manageChatGPTUsage } from "../bridge.js";
 import { actions } from "../actions.js";
 import { stepperHtml } from "./studio-common.js";
+import { patchChecks } from "./check-list.js";
 import { persistSession } from "./preview.js";
 import { WS_HELP, helpModes, defaultHelp } from "../../studio/ws-paper.js";
 import { openWorksheetLibrary, wsTask, wsBadges, sampleHtml } from "./task-library.js";
@@ -353,7 +354,7 @@ function rowHtml(sheet, e, i, count, f, st = "") {
       </span>
       <button type="button" class="pc-toggle" data-expand="${key}" aria-expanded="${expanded}" aria-controls="wsBody-${key.replace(":", "-")}" aria-label="${expanded ? "Close the settings" : "Settings"}">${icon(expanded ? "chevron-up" : "sliders", "i-sm")}<span>${expanded ? "Done" : "Settings"}</span></button>
     </div>`;
-  const cls = `part-card${block || st ? " stale" : ""}${expanded ? " open" : ""}`;
+  const cls = `part-card${block || st ? " stale" : ""}${expanded ? " open" : ""}${expanded && key !== shownOpen ? " just-open" : ""}`;
   if (!expanded) return `<li class="${cls}" data-key="${key}" data-skill="ws-${sheet}">${head}</li>`;
   const extras = t.knobs?.includes("extras")
     ? `<div class="pc-knob"><span class="pc-lbl">Word box</span><div class="pc-chips" role="radiogroup" aria-label="Extra words in the word box">${[["", "Like every exercise"], ...WS_EXTRAS].map(([v, label]) => {
@@ -410,6 +411,19 @@ function helpHtml(e, key) {
   }).join("")}</div><small class="pc-knob-note">For the whole exercise, made by the app (no AI) — on the paper, click a line to choose its own letters.</small></div>`;
 }
 
+/** The exercise whose settings were open at the last redraw (its body only slides open the first time). */
+let shownOpen = null;
+
+/** A selector that finds the focused control again after a redraw ("" when the focus is elsewhere). */
+function focusKey(host) {
+  const el = document.activeElement;
+  if (!el || !host.contains(el) || el === host) return "";
+  const attrs = [...el.attributes].filter((a) => a.name.startsWith("data-") && !a.name.startsWith("data-tip"));
+  const sel = attrs.map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join("");
+  const stepper = el.closest("[data-stepper]");
+  return sel ? `${stepper ? `[data-stepper="${CSS.escape(stepper.dataset.stepper)}"] ` : ""}${el.tagName.toLowerCase()}${sel}` : "";
+}
+
 function renderParts() {
   const host = $("wsParts");
   if (!state.profileId) {
@@ -443,7 +457,11 @@ function renderParts() {
       <button type="button" class="add-tile ws-add" data-add="${sheet}" data-skill="ws-${sheet}"><span>${sh.icon}</span>Add a ${SHEET_SHORT[sheet]} exercise${icon("plus", "i-xs")}</button>
     </section>`;
   };
+  // A redraw (a stepper, a slider, a move) keeps the focus where it was and doesn't open the open card again.
+  const keep = focusKey(host);
   host.innerHTML = `<div class="ws-sheets">${section("dictation")}${section("lingo")}</div>`;
+  shownOpen = openKey;
+  if (keep) host.querySelector(keep)?.focus({ preventScroll: true });
   $("wsPlanSum").textContent = [
     lists.dictation.length ? plural(lists.dictation.length, "Dictation exercise") : "",
     lists.lingo.length ? plural(lists.lingo.length, "practice exercise") : "",
@@ -483,38 +501,41 @@ function renderPlanCheck(lists, f) {
   const all = [...lists.dictation, ...lists.lingo];
   const host = $("planChecks");
   if (!all.length) { host.innerHTML = `<p class="insp-note">Add an exercise, or start from Lingo's mix below.</p>`; return; }
+  if (!host.querySelector(".wst-checks")) host.innerHTML = `<div class="pk-head"></div><ul class="wst-checks"></ul>`;
   const count = Object.fromEntries(KIND_ORDER.map((k) => [k, all.filter((e) => WS_TASKS[e.type]?.kind === k).length]));
   const bar = `<div class="pk-bar" role="img" aria-label="${esc(KIND_ORDER.map((k) => `${count[k]} ${WS_KINDS[k].label}`).join(", "))}">${KIND_ORDER.filter((k) => count[k]).map((k) => `<i class="kind-${k}" style="flex:${count[k]}"></i>`).join("")}</div>
     <div class="pk-legend">${KIND_ORDER.map((k) => `<span class="${count[k] ? "" : "zero"}" data-tip="${esc(WS_KINDS[k].hint)}"><i class="kind-${k}"></i>${count[k]} ${esc(WS_KINDS[k].label)}</span>`).join("")}</div>`;
   const items = [];
-  const add = (tone, html, act = "") => items.push(`<li class="wc-${tone}">${icon(tone === "ok" ? "check" : tone === "warn" ? "alert" : "info", "i-sm")}<span>${html}</span>${act}</li>`);
+  const add = (key, tone, html, act = "") => items.push({ key, tone, html: `${icon(tone === "ok" ? "check" : tone === "warn" ? "alert" : "info", "i-sm")}<span>${html}</span>${act}` });
   const tryAdd = (kind, text) => {
     const s = suggestion(kind, lists, f);
-    add("todo", text, s ? `<button type="button" class="wc-act" data-suggest="${esc(s.id)}" data-suggest-sheet="${s.sheet}" data-tip="Adds it to the ${esc(SHEET_SHORT[s.sheet])} — no Lingo request">Add ${esc(s.label)}</button>` : "");
+    add(`kind-${kind}`, "todo", text, s ? `<button type="button" class="wc-act" data-suggest="${esc(s.id)}" data-suggest-sheet="${s.sheet}" data-tip="Adds it to the ${esc(SHEET_SHORT[s.sheet])} — no Lingo request">Add ${esc(s.label)}</button>` : "");
   };
   if (!count.recognise) tryAdd("recognise", "No exercise where the answer is on the page — a gentle start helps.");
   if (!count.recall) tryAdd("recall", "No exercise where the children write the word themselves.");
   if (count.recognise && count.recall && !count.create && state.profileId !== "A_SENIOR") tryAdd("create", "Room for one exercise where they write freely.");
-  if (count.recognise && count.recall && (count.create || state.profileId === "A_SENIOR")) add("ok", "A good balance: recognise, then recall" + (count.create ? ", then write freely." : "."));
+  if (count.recognise && count.recall && (count.create || state.profileId === "A_SENIOR")) add("balance", "ok", "A good balance: recognise, then recall" + (count.create ? ", then write freely." : "."));
   // Exercises the word list can't feed yet: say which, and where to fix it (Step 2; filling there is its own button).
   for (const sheet of SHEETS) {
     lists[sheet].forEach((e, i) => {
       const block = wsBlock(e.type, f);
-      if (block) add("warn", `<b>${esc(EXERCISE_LABELS[e.type] || e.type)}</b> ${esc(block.replace(/ \(Step 2\)$/, ""))}.`, `<button type="button" class="wc-act" data-go-words>Step 2</button>`);
+      if (block) add(`block-${sheet}-${i}`, "warn", `<b>${esc(EXERCISE_LABELS[e.type] || e.type)}</b> ${esc(block.replace(/ \(Step 2\)$/, ""))}.`, `<button type="button" class="wc-act" data-go-words>Step 2</button>`);
     });
   }
   // A stretch for the class, picked on purpose or not.
   const hard = all.filter((e) => wsTaskFit(e.type, state.profileId).fit === "stretch");
   if (hard.length) {
     const sheet = lists.dictation.includes(hard[0]) ? "dictation" : "lingo";
-    add("info", `${hard.length === 1 ? `<b>${esc(EXERCISE_LABELS[hard[0].type] || hard[0].type)}</b> is` : `${hard.length} exercises are`} a stretch for ${esc(levelName())}.`, `<button type="button" class="wc-act" data-open-ex="${sheet}:${lists[sheet].indexOf(hard[0])}">Show</button>`);
+    add("stretch", "info", `${hard.length === 1 ? `<b>${esc(EXERCISE_LABELS[hard[0].type] || hard[0].type)}</b> is` : `${hard.length} exercises are`} a stretch for ${esc(levelName())}.`, `<button type="button" class="wc-act" data-open-ex="${sheet}:${lists[sheet].indexOf(hard[0])}">Show</button>`);
   }
   const n = filledWords().length;
   const dictLines = lists.dictation.reduce((m, e) => m + linesOf(e), 0);
-  if (lists.dictation.length && n && dictLines < n) add("warn", `The Dictation has ${dictLines} lines for ${n} words — some words can't be tested. Add lines or an exercise.`);
+  if (lists.dictation.length && n && dictLines < n) add("lines", "warn", `The Dictation has ${dictLines} lines for ${n} words — some words can't be tested. Add lines or an exercise.`);
   const taught = wordListPairs(filledWords(), state.rel).filter((p) => p.mine && all.some((e) => WS_REL_TASKS[p.kind]?.includes(e.type))).length;
-  if (taught) add("ok", `${plural(taught, "pair")} your class learned ${taught === 1 ? "is" : "are"} used first.`);
-  host.innerHTML = `${bar}<ul class="wst-checks">${items.join("")}</ul>`;
+  if (taught) add("taught", "ok", `${plural(taught, "pair")} your class learned ${taught === 1 ? "is" : "are"} used first.`);
+  const head = host.querySelector(".pk-head");
+  if (head.dataset.html !== bar) { head.innerHTML = bar; head.dataset.html = bar; }
+  patchChecks(host.querySelector(".wst-checks"), items);
 }
 
 /* ── Interaction ─────────────────────────────────────────────────── */

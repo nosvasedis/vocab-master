@@ -12,6 +12,7 @@ import { actions } from "../actions.js";
 import { loadPoolWords } from "./setup.js";
 import { speak } from "../../arcade/audio.js";
 import { emojiDrawableCheck } from "../pictures.js";
+import { patchChecks } from "./check-list.js";
 import { WS_TASKS } from "../../studio/worksheet-tasks.js";
 import { lingoRequestText } from "../../studio/word-pool.js";
 
@@ -23,14 +24,14 @@ const COLS = {
   type: { label: "Part of speech", head: "Type", ph: "n. / v.", why: "n., v., adj. beside the word" },
   emojis: { label: "Picture", head: "Pic", ph: "🙂", why: "An emoji beside the word, and picture exercises" },
   greek: { label: "Greek", head: "Greek", ph: "ελληνικά", why: "The meaning in Greek" },
-  collocation: { label: "Phrase", head: "Phrase", ph: "a short natural phrase", why: "A phrase that shows the word in use" },
+  collocation: { label: "Phrase", head: "Phrase", ph: "a short phrase", why: "A phrase that shows the word in use" },
   derivatives: { label: "Word family", head: "Word family", ph: "e.g. competition (n.)", why: "Word families and word-building exercises" },
   synonyms: { label: "Same meaning", head: "Same meaning", ph: "same meaning", why: "Same-meaning exercises" },
   antonyms: { label: "Opposite", head: "Opposite", ph: "opposite meaning", why: "Opposite exercises" },
 };
 const COL_ORDER = ["type", "emojis", "greek", "collocation", "derivatives", "synonyms", "antonyms"];
 /** Each column's width in the table: [smallest px, share of the room left]. */
-const COL_W = { type: [70, 0], emojis: [54, 0], greek: [110, 1], collocation: [140, 1.4], derivatives: [150, 1.5], synonyms: [110, 1], antonyms: [110, 1] };
+const COL_W = { type: [70, 0], emojis: [54, 0], greek: [130, 1.35], collocation: [140, 1.2], derivatives: [150, 1.5], synonyms: [110, 1], antonyms: [110, 1] };
 const REL_KEYS = ["derivatives", "synonyms", "antonyms"];
 const colLabel = (k) => COLS[k]?.label || FIELD_LABELS[k] || k;
 const onCols = () => COL_ORDER.filter((k) => state.fields[k]);
@@ -192,10 +193,12 @@ function fitTable() {
 function rowHtml(w, i) {
   const input = (k, extra = "") => {
     const v = String(w[k] ?? "");
-    return `<input class="input wr-${k}${v.trim() ? "" : " is-empty"}" data-k="${k}" value="${esc(v)}" placeholder="${esc(COLS[k].ph)}" aria-label="${esc(colLabel(k))} of word ${i + 1}" ${extra} autocomplete="off" spellcheck="false" />`;
+    return `<input class="input wr-${k}${v.trim() ? "" : " is-empty"}" data-k="${k}" value="${esc(v)}" title="${esc(v)}" placeholder="${esc(COLS[k].ph)}" aria-label="${esc(colLabel(k))} of word ${i + 1}" ${extra} autocomplete="off" spellcheck="false" />`;
   };
   const cells = onCols().map((k) => `<div class="wr-f ${k}"><label>${esc(COLS[k].head)}</label>${input(k, k === "greek" ? 'lang="el"' : "")}</div>`).join("");
-  return `<article class="word-row" data-id="${esc(w.id)}" style="animation-delay:${Math.min(i, 20) * 14}ms">
+  // Only a row that was not on screen before slides in; a redraw (a column, sort, an added word) leaves the rest still.
+  const fresh = !shownRows.has(w.id);
+  return `<article class="word-row${fresh ? " wr-new" : ""}" data-id="${esc(w.id)}"${fresh ? ` style="animation-delay:${Math.min(i, 20) * 14}ms"` : ""}>
     <div class="wr-grip" draggable="true" title="Drag to reorder (or Alt + ↑/↓)">${icon("grip", "i-sm")}</div>
     <div class="wr-num">${i + 1}</div>
     <div class="wr-main"><input class="input wr-english" data-k="english" value="${esc(w.english)}" placeholder="English word or phrase" aria-label="Word ${i + 1}" autocomplete="off" spellcheck="false" /></div>
@@ -208,14 +211,19 @@ function rowHtml(w, i) {
   </article>`;
 }
 
+/** The words on screen at the last redraw. */
+let shownRows = new Set();
+
 function renderList() {
   if (!state.words.length) state.words.push(makeWord(), makeWord(), makeWord());
   const cols = onCols();
   const sheet = $("wordSheet");
   sheet.style.setProperty("--wl-cols", gridCols(cols));
   $("wordsHead").innerHTML = `<span></span><span>#</span><span>Word</span>${cols.map((k) => `<span>${esc(COLS[k].head)}</span>`).join("")}<span></span>`;
-  $("wordList").innerHTML = state.words.map(rowHtml).join("");
+  // Card or table is decided before the rows go in, so they never switch (and transition) right after.
   fitTable();
+  $("wordList").innerHTML = state.words.map(rowHtml).join("");
+  shownRows = new Set(state.words.map((w) => w.id));
   markDuplicates();
 }
 
@@ -294,42 +302,44 @@ function renderCheck() {
   const words = filledWords();
   const n = words.length;
   const items = [];
-  const add = (tone, html, act = "") => items.push(`<li class="wc-${tone}">${icon(tone === "ok" ? "check" : tone === "warn" ? "alert" : "info", "i-sm")}<span>${html}</span>${act}</li>`);
+  // Each line has a key, so typing only changes the lines whose words changed (see patchChecks).
+  let auto = 0;
+  const add = (tone, html, act = "", key = `${tone}-${auto++}`) => items.push({ key, tone, html: `${icon(tone === "ok" ? "check" : tone === "warn" ? "alert" : "info", "i-sm")}<span>${html}</span>${act}` });
   const target = WORD_TARGETS[state.profileId];
   const cls = CLASS_PROFILES[state.profileId]?.label;
-  if (!n) add("info", "Add the unit's words, or load them in Step 1.");
+  if (!n) add("info", "Add the unit's words, or load them in Step 1.", "", "count");
   else if (target && cls) {
-    if (n < target[0]) add("info", `<b>${n} ${n === 1 ? "word" : "words"}</b> — ${esc(cls)} units usually have ${targetText(state.profileId)}.`);
-    else if (n > target[1] && !isOpenTarget(state.profileId)) add("warn", `<b>${n} words</b> is a lot for ${esc(cls)} (${targetText(state.profileId)}). The sheets get long.`);
-    else add("ok", `<b>${n} words</b> — right for ${esc(cls)}.`);
+    if (n < target[0]) add("info", `<b>${n} ${n === 1 ? "word" : "words"}</b> — ${esc(cls)} units usually have ${targetText(state.profileId)}.`, "", "count");
+    else if (n > target[1] && !isOpenTarget(state.profileId)) add("warn", `<b>${n} words</b> is a lot for ${esc(cls)} (${targetText(state.profileId)}). The sheets get long.`, "", "count");
+    else add("ok", `<b>${n} words</b> — right for ${esc(cls)}.`, "", "count");
   }
   const dups = duplicateKeys();
   if (dups.size) {
     const first = words.find((w) => dups.has(w.english.trim().toLowerCase()));
-    add("warn", `${dups.size === 1 ? "One word is" : `${dups.size} words are`} in the list twice.`, `<button type="button" class="wc-act" data-show-word="${esc(first?.id || "")}">Show</button>`);
+    add("warn", `${dups.size === 1 ? "One word is" : `${dups.size} words are`} in the list twice.`, `<button type="button" class="wc-act" data-show-word="${esc(first?.id || "")}">Show</button>`, "dups");
   }
   const empty = state.words.length - n;
-  if (empty > 1) add("info", `${plural(empty, "empty row")} at the end.`, `<button type="button" class="wc-act" data-clean>Remove</button>`);
+  if (empty > 1) add("info", `${plural(empty, "empty row")} at the end.`, `<button type="button" class="wc-act" data-clean>Remove</button>`, "empty");
   const { words: todo, fields, suspect } = aiPlan();
   if (n) {
     const missing = onCols().map((k) => [k, words.filter((w) => !String(w[k] || "").trim()).length]).filter(([, m]) => m);
     for (const [k, m] of missing.slice(0, 4)) {
       const first = words.find((w) => !String(w[k] || "").trim());
-      add("todo", `<b>${esc(colLabel(k))}</b> missing for ${m === n ? `all ${n} words` : plural(m, "word")}.`, m < n ? `<button type="button" class="wc-act" data-show-word="${esc(first.id)}" data-show-field="${k}">Show</button>` : "");
+      add("todo", `<b>${esc(colLabel(k))}</b> missing for ${m === n ? `all ${n} words` : plural(m, "word")}.`, m < n ? `<button type="button" class="wc-act" data-show-word="${esc(first.id)}" data-show-field="${k}">Show</button>` : "", `col-${k}`);
     }
-    if (missing.length > 4) add("todo", `…and ${missing.length - 4} more ${missing.length - 4 === 1 ? "column" : "columns"}.`);
-    if (state.fields.emojis && suspect.size) add("todo", `${plural(suspect.size, "picture")} ${suspect.size === 1 ? "is" : "are"} generic or used twice.`);
+    if (missing.length > 4) add("todo", `…and ${missing.length - 4} more ${missing.length - 4 === 1 ? "column" : "columns"}.`, "", "more");
+    if (state.fields.emojis && suspect.size) add("todo", `${plural(suspect.size, "picture")} ${suspect.size === 1 ? "is" : "are"} generic or used twice.`, "", "pics");
     // The plan in Step 3 reads a column that is off or empty: say which exercise, and offer the free part (turning it on).
     const uses = planUses();
     for (const k of REL_KEYS) {
       if (!uses[k]) continue;
       const names = esc(uses[k].slice(0, 2).join(", "));
-      if (!state.fields[k]) add("warn", `<b>${names}</b> in Step 3 needs the <b>${esc(colLabel(k))}</b> column.`, `<button type="button" class="wc-act" data-col-on="${k}">Turn on</button>`);
-      else if (!filledIn(k)) add("warn", `<b>${names}</b> in Step 3 needs at least one ${esc(colLabel(k).toLowerCase())}.`);
+      if (!state.fields[k]) add("warn", `<b>${names}</b> in Step 3 needs the <b>${esc(colLabel(k))}</b> column.`, `<button type="button" class="wc-act" data-col-on="${k}">Turn on</button>`, `plan-${k}`);
+      else if (!filledIn(k)) add("warn", `<b>${names}</b> in Step 3 needs at least one ${esc(colLabel(k).toLowerCase())}.`, "", `plan-${k}`);
     }
-    if (!missing.length && !suspect.size && !dups.size && !items.some((x) => x.startsWith('<li class="wc-warn'))) add("ok", "Every column is filled. Ready for the exercises.", `<button type="button" class="wc-act" data-go-plan>Step 3 ${icon("arrow-right", "i-xs")}</button>`);
+    if (!missing.length && !suspect.size && !dups.size && !items.some((x) => x.tone === "warn")) add("ok", "Every column is filled. Ready for the exercises.", `<button type="button" class="wc-act" data-go-plan>Step 3 ${icon("arrow-right", "i-xs")}</button>`, "ready");
   }
-  $("wordsChecks").innerHTML = items.join("");
+  patchChecks($("wordsChecks"), items);
 
   // The two ways to fill: the coursebook (free) first, then Lingo (paid, only on the button, with its cost).
   const book = bookFillable();
@@ -341,11 +351,12 @@ function renderCheck() {
     btn.disabled = !todo.length;
     btn.querySelector("span").textContent = !n ? "Fill with Lingo" : todo.length ? `Fill ${plural(fields, "empty field")}` : "Nothing to fill";
   }
-  $("fillCost").innerHTML = !todo.length
+  const cost = !todo.length
     ? (n ? `Lingo checked the list: nothing is missing. ✨ on a row remakes one word.` : "")
     : !ready
       ? `Lingo needs an AI service. <button type="button" class="ex-crosslink" data-open-settings>Connect one in Settings</button>`
       : `${plural(todo.length, "word")} · ${lingoRequestText(todo.length)}. Nothing is sent until you press. Your own text stays as it is.`;
+  if ($("fillCost").dataset.html !== cost) { $("fillCost").innerHTML = cost; $("fillCost").dataset.html = cost; }
 }
 
 /** Scroll to a word (and one of its fields) and put the cursor there. */
@@ -393,6 +404,7 @@ function wireList() {
     if (!inp || !w) return;
     w[inp.dataset.k] = inp.value;
     inp.classList.toggle("is-empty", !inp.value.trim());
+    if (inp.dataset.k !== "english") inp.title = inp.value;
     if (["derivatives", "synonyms", "antonyms"].includes(inp.dataset.k)) syncTaught(w, inp.dataset.k);
     if (inp.dataset.k === "english") { markDuplicates(); renderStats(); }
     emit("wordsMeta");
