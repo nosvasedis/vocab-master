@@ -37,6 +37,8 @@ import { STUDIO_VIEWS, initStudio } from "./views/studio-views.js";
 import { initHome, renderHome } from "./views/home.js";
 import { initUpdates } from "./updates.js";
 import { initAgentInbox } from "./agent-inbox.js";
+import { openCommandPalette, closeCommandPalette, isCommandPaletteOpen } from "./command-palette.js";
+import { initFluentMotion, triggerThemeMorph, runViewTransition } from "./fluent.js";
 
 const FLOW = ["setup", "words", "exercises", "preview"];
 const VIEW_META = {
@@ -74,53 +76,59 @@ function go(view, { force = false, silent = false } = {}) {
     const order = ["home", ...FLOW, ...Object.keys(STUDIO_VIEWS), "lessons", "library"];
     play(order.indexOf(view) < order.indexOf(from) ? "navBack" : "nav");
   }
+  const navOrder = ["home", "assistant", ...FLOW, "tests", "dictation", "lessons", "library"];
+  const flowFrom = FLOW.indexOf(from), flowTo = FLOW.indexOf(view);
+  const dir = flowFrom >= 0 && flowTo >= 0
+    ? (flowTo >= flowFrom ? "forward" : "backward")
+    : (navOrder.indexOf(view) < navOrder.indexOf(from) ? "nav-up" : "nav-down");
   state.view = view;
   if (from !== view) { leaveView(from, view); closeWordFinder(); }
   if (FLOW.includes(view)) lastFlow = view;
-  $$(".view").forEach((v) => v.classList.toggle("active", v.dataset.view === view));
-  $("scroller").scrollTo({ top: 0, behavior: "instant" });
-  if (view === "setup") renderSetup();
-  if (view === "words") renderWords();
-  if (view === "exercises") enterExercises();
-  if (view === "preview") renderPreview();
-  if (view === "library") renderLibrary();
-  if (view === "lessons") renderLessons();
-  if (view === "home") renderHome();
-  STUDIO_VIEWS[view]?.render();
-  renderChrome();
-  emit("view");
+  const applyView = () => {
+    $$(".view").forEach((v) => {
+      const on = v.dataset.view === view;
+      if (on) v.dataset.navDir = dir;
+      v.classList.toggle("active", on);
+    });
+    $("scroller").scrollTo({ top: 0, behavior: "instant" });
+    if (view === "setup") renderSetup();
+    if (view === "words") renderWords();
+    if (view === "exercises") enterExercises();
+    if (view === "preview") renderPreview();
+    if (view === "library") renderLibrary();
+    if (view === "lessons") renderLessons();
+    if (view === "home") renderHome();
+    STUDIO_VIEWS[view]?.render();
+    renderChrome();
+    emit("view");
+  };
+  if (!silent && from && from !== view && !isArcadeOpen()) {
+    runViewTransition(applyView, { types: [dir] });
+  } else {
+    applyView();
+  }
 }
 
-/* ── Sidebar: pinned open, or a slim rail that slides open while the mouse is over it ── */
-let sbTimer = 0;
+/* ── Sidebar: architectural dock, expanded by default on desktop, clean 72px compact dock on Ctrl+B / < 1100px ── */
 const narrow = window.matchMedia("(max-width: 1100px)");
 function applySidebar() {
-  const rail = !prefs.sidebarPinned || narrow.matches;
-  $("app").classList.toggle("sb-rail", rail);
-  $("sbPin").setAttribute("aria-pressed", String(!!prefs.sidebarPinned));
-  $("sbPin").dataset.tip = prefs.sidebarPinned ? "Let the sidebar tuck away (Ctrl+B)" : "Keep the sidebar open (Ctrl+B)";
-  if (!rail) $("sidebar").classList.remove("peek");
+  const compact = !!prefs.sidebarCompact || narrow.matches;
+  prefs.sidebarPinned = !prefs.sidebarCompact;
+  $("app").classList.toggle("sb-compact", compact);
+  $("sbPin").setAttribute("aria-pressed", String(!compact));
+  $("sbPin").dataset.ftip = compact ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)";
 }
 function toggleSidebarPin() {
-  prefs.sidebarPinned = !prefs.sidebarPinned;
+  if (narrow.matches) return;
+  prefs.sidebarCompact = !prefs.sidebarCompact;
+  prefs.sidebarPinned = !prefs.sidebarCompact;
   savePrefs();
-  play(prefs.sidebarPinned ? "press" : "close");
+  play(prefs.sidebarCompact ? "close" : "press");
   applySidebar();
 }
 function initSidebar() {
-  if (prefs.sidebarPinned === undefined) prefs.sidebarPinned = false;
-  const sb = $("sidebar");
-  const peek = (on, ms) => {
-    clearTimeout(sbTimer);
-    sbTimer = setTimeout(() => { if ($("app").classList.contains("sb-rail")) sb.classList.toggle("peek", on); }, ms);
-  };
-  // Opens after a short rest on the rail (a mouse passing by doesn't open it); closes a moment after leaving.
-  sb.addEventListener("mouseenter", () => peek(true, 140));
-  sb.addEventListener("mouseleave", () => peek(false, 260));
-  sb.addEventListener("focusin", () => peek(true, 0));
-  sb.addEventListener("focusout", (e) => { if (!sb.contains(e.relatedTarget)) peek(false, 120); });
-  // A click in the sidebar that goes somewhere tucks it away again.
-  sb.addEventListener("click", (e) => { if (e.target.closest(".sb-item, .ai-card") && $("app").classList.contains("sb-rail")) peek(false, 60); });
+  if (prefs.sidebarCompact === undefined) prefs.sidebarCompact = false;
+  prefs.sidebarPinned = !prefs.sidebarCompact;
   $("sbPin").addEventListener("click", toggleSidebarPin);
   narrow.addEventListener?.("change", applySidebar);
   applySidebar();
@@ -171,6 +179,8 @@ function renderChrome() {
   $("pageSub").textContent = meta.sub;
 
   const inFlow = FLOW.includes(view);
+  $("app").dataset.view = view;
+  $("app").dataset.mode = (inFlow || view === "tests" || view === "dictation") ? "maker" : "studio";
   $$(".sb-item[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === view || (inFlow && b.dataset.nav === "worksheets")));
   if (inFlow) renderWorksheetsTop(view);
   $("navSub-worksheets").textContent = state.data ? `${bookTitle() || "Your unit"}${unitNumber() ? ` · Unit ${unitNumber()}` : ""} · ready` : filledWords().length ? `${plural(filledWords().length, "word")} · in progress` : "Lingo Launcher + Dictation";
@@ -430,6 +440,7 @@ function wire() {
     if (a?.dataset.action === "open-arcade") openGames();
     if (a?.dataset.action === "ws-games") worksheetGames();
     if (a?.dataset.action === "open-projector") openProjector();
+    if (a?.dataset.action === "open-cmd") openCommandPalette({ newUnit });
     const g = e.target.closest("[data-goto]");
     if (g) go(g.dataset.goto);
   });
@@ -438,15 +449,22 @@ function wire() {
     if (e.target.closest("[data-ws-top] [data-mk-del]") && state.sessionId) deleteMade("unit", state.sessionId);
   });
   initSidebar();
-  $("btnSettings").addEventListener("click", () => openSettings());
-  $("aiStatusCard").addEventListener("click", () => openSettings());
+  initFluentMotion();
+  $("sbCmdBtn")?.addEventListener("click", () => openCommandPalette({ newUnit }));
+  $("btnCmdPalette")?.addEventListener("click", () => openCommandPalette({ newUnit }));
+  $("btnSettings").addEventListener("click", () => openSettings({ tab: "ai" }));
+  $("aiStatusCard").addEventListener("click", () => openSettings({ tab: "ai", focusKey: true }));
   $("btnHelp").addEventListener("click", openHelp);
-  $("btnTheme").addEventListener("click", () => {
-    prefs.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  const toggleTheme = () => {
+    const nextDark = document.documentElement.dataset.theme !== "dark";
+    prefs.theme = nextDark ? "dark" : "light";
     play(prefs.theme === "dark" ? "themeDark" : "themeLight");
     savePrefs();
-    applyTheme();
-  });
+    triggerThemeMorph(() => applyTheme(), $("btnTheme"));
+  };
+  actions.toggleTheme = toggleTheme;
+  actions.openCommandPalette = () => openCommandPalette({ newUnit });
+  $("btnTheme").addEventListener("click", toggleTheme);
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (prefs.theme === "system") applyTheme(); });
   $("flowNext").addEventListener("click", flowNext);
   $("flowBack").addEventListener("click", flowBack);
@@ -460,9 +478,12 @@ function wire() {
   window.addEventListener("keydown", (e) => {
     if (e.defaultPrevented || isArcadeOpen() || isProjectorOpen() || isLessonOpen()) return;
     const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+    if (e.key === "Escape" && isCommandPaletteOpen()) { e.preventDefault(); closeCommandPalette(); return; }
     if (e.key === "Escape" && hasOpenDialog()) { e.preventDefault(); closeTopDialog(); return; }
     if (hasOpenDialog()) return;
     const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); openCommandPalette({ newUnit }); return; }
+    if (isCommandPaletteOpen()) return;
     if (mod && e.key.toLowerCase() === "b") { e.preventDefault(); toggleSidebarPin(); return; }
     if (mod && e.key.toLowerCase() === "n") { e.preventDefault(); newUnit(); return; }
     if (mod && e.key.toLowerCase() === "p") { e.preventDefault(); printCurrent(); return; }

@@ -761,9 +761,15 @@ export function createWizard(root, { onShow } = {}) {
     get count() { return pages().length; },
     show(i, { scroll = true } = {}) {
       const all = pages();
+      const prev = cur;
       cur = Math.max(0, Math.min(all.length - 1, Number(i) || 0));
       seen = Math.max(seen, cur);
-      all.forEach((p, k) => { p.hidden = k !== cur; });
+      const dir = cur >= prev ? "forward" : "backward";
+      all.forEach((p, k) => {
+        const show = k === cur;
+        if (show) p.dataset.dir = dir;
+        p.hidden = !show;
+      });
       root.dataset.page = String(cur + 1);
       w.mark();
       if (scroll) $("scroller")?.scrollTo({ top: 0 });

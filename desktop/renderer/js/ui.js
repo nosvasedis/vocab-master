@@ -239,21 +239,30 @@ export async function withBusy(btn, fn) {
   let timer = 0;
   const hide = () => { clearTimeout(timer); owner = null; tip?.classList.remove("show"); };
   const show = (el) => {
+    const isCompactOnly = el.classList.contains("sb-item") || el.id === "sbCmdBtn" || el.id === "aiStatusCard";
+    if (isCompactOnly && !document.getElementById("app")?.classList.contains("sb-compact")) return;
     tip ||= document.body.appendChild(Object.assign(document.createElement("div"), { className: "float-tip", role: "tooltip" }));
     tip.textContent = el.dataset.ftip;
     tip.style.left = "0px"; tip.style.top = "0px";
     const r = el.getBoundingClientRect();
     const t = tip.getBoundingClientRect();
     const m = 8;
-    const left = Math.max(m, Math.min(window.innerWidth - t.width - m, r.left + r.width / 2 - t.width / 2));
-    const above = r.top - t.height - 8;
-    tip.style.left = `${left}px`;
-    tip.style.top = `${above >= m ? above : Math.min(window.innerHeight - t.height - m, r.bottom + 8)}px`;
+    if (el.dataset.ftipPos === "right") {
+      tip.style.left = `${Math.min(window.innerWidth - t.width - m, r.right + 10)}px`;
+      tip.style.top = `${Math.max(m, Math.min(window.innerHeight - t.height - m, r.top + r.height / 2 - t.height / 2))}px`;
+    } else {
+      const left = Math.max(m, Math.min(window.innerWidth - t.width - m, r.left + r.width / 2 - t.width / 2));
+      const above = r.top - t.height - 8;
+      tip.style.left = `${left}px`;
+      tip.style.top = `${above >= m ? above : Math.min(window.innerHeight - t.height - m, r.bottom + 8)}px`;
+    }
     tip.classList.add("show");
   };
   const enter = (e) => {
     const el = e.target.closest?.("[data-ftip]");
     if (!el || el === owner) return;
+    const isCompactOnly = el.classList.contains("sb-item") || el.id === "sbCmdBtn" || el.id === "aiStatusCard";
+    if (isCompactOnly && !document.getElementById("app")?.classList.contains("sb-compact")) return;
     hide();
     owner = el;
     timer = setTimeout(() => { if (owner === el && el.isConnected) show(el); }, e.type === "focusin" ? 0 : 350);
@@ -265,5 +274,6 @@ export async function withBusy(btn, fn) {
   document.addEventListener("focusout", leave);
   document.addEventListener("click", hide, true);
   document.addEventListener("scroll", hide, true);
+  window.addEventListener("resize", hide);
   window.addEventListener("blur", hide);
 })();

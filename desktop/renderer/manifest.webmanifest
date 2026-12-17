@@ -1,11 +1,11 @@
 {
-  "name": "Vocab Master — Teacher Studio 3.0",
+  "name": "Vocab Master — Atelier Studio",
   "short_name": "Vocab Master",
-  "description": "AI Vocabulary & Dictation Worksheet Architect for ESL Teachers (A–E Senior)",
+  "description": "AI Vocabulary & Dictation Worksheet Studio for ESL Teachers (A–E Senior)",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#eef4f6",
-  "theme_color": "#0d746b",
+  "background_color": "#f5f2eb",
+  "theme_color": "#0b6e66",
   "icons": [
     {
       "src": "./assets/vocab-master-mark.png",
