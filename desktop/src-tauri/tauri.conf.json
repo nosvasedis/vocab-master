@@ -17,7 +17,7 @@
     "targets": ["nsis"],
     "publisher": "Vocab Master",
     "copyright": "© Vocab Master",
-    "shortDescription": "Vocab Master — vocabulary and dictation worksheets",
+    "shortDescription": "Vocab Master 5 — vocabulary and dictation worksheets",
     "longDescription": "AI vocabulary and worksheet studio for Greek-L1 ESL classes (A–E Senior).",
     "icon": ["../build/icon.png", "../build/icon.ico"],
     "createUpdaterArtifacts": true,

@@ -1,4 +1,4 @@
-# Vocab Master — Teacher Studio 4.0.0 🎓
+# Vocab Master 5 — Teacher Studio 5.0.0 🎓
 
 **AI-Powered Vocabulary ("Lingo Launcher") & Assessment ("Dictation") Worksheet Architect for ESL Teachers (A–E Senior / CEFR Early A1 to B1).**
 
@@ -12,11 +12,11 @@ You can install or run **Vocab Master** on any Windows PC (Windows 10/11 64-bit)
 
 1. Go to the [**GitHub Releases**](../../releases/latest) page.
 2. Choose either download option:
-   - **💿 `Vocab-Master-Setup-4.0.0.exe` (Recommended Installer)**: Standard Windows setup (no admin rights needed). Installs **Vocab Master** with a Desktop shortcut, Start Menu entry, and uninstaller — and **keeps itself up to date**.
-   - **🧳 `Vocab-Master-Portable-4.0.0.exe` (Zero-Install Portable)**: Single-file standalone executable. Run it directly from your Downloads folder or a USB flash drive.
+   - **💿 `Vocab-Master-Setup-5.0.0.exe` (Recommended Installer)**: Standard Windows setup (no admin rights needed). Installs **Vocab Master** with a Desktop shortcut, Start Menu entry, and uninstaller — and **keeps itself up to date**.
+   - **🧳 `Vocab-Master-Portable-5.0.0.exe` (Zero-Install Portable)**: Single-file standalone executable. Run it directly from your Downloads folder or a USB flash drive.
 3. On first launch, open **Settings** (bottom of the sidebar). Choose **Google Gemini** or **DeepSeek** and paste your API key, or choose **ChatGPT** → **Continue with ChatGPT** to use an eligible ChatGPT Plus or Pro plan without an API key. For ChatGPT, allow plan usage in your browser, choose a model, then Save. Luna is selected first when available. Desktop credentials are stored encrypted on your PC via Windows DPAPI.
 
-> **Coming from 3.5.x?** Version 4 is a new, much smaller app (Tauri instead of Electron). Install 4.0.0 once by hand: your units, tests, settings and API keys are picked up as they are. If several teachers share the computer and use account sync, each types their sync password once more.
+> **Already on 4.x?** Vocab Master 5 arrives by itself: the app downloads 5.0.0 and installs it when you restart. **Coming from 3.5.x?** Version 4 onward is a new, much smaller app (Tauri instead of Electron). Install 5.0.0 once by hand: your units, tests, settings and API keys are picked up as they are. If several teachers share the computer and use account sync, each types their sync password once more.
 
 ### 🔄 Updates — automatic
 Install once with the Setup exe and Vocab Master keeps itself up to date:
