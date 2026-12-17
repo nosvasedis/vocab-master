@@ -18,6 +18,7 @@ import { actions } from "./actions.js";
 import { closeWordFinder } from "./word-finder.js";
 import { registerMaker, closeMade, leaveView, deleteMade, reconcile, makerActsHtml, SAVES_KEY, DOCS_KEY } from "./made.js";
 import { initSetup, loadPoolWords, validateSetup, renderSetup, highlightSetupGap } from "./views/setup.js";
+import { initWsRelations } from "./views/ws-relations-panel.js";
 import { initWords, renderWords } from "./views/words.js";
 import { initExercises, enterExercises, runGenerate } from "./views/exercises.js";
 import { initPreview, renderPreview, printSheet } from "./views/preview.js";
@@ -572,6 +573,7 @@ async function boot() {
 
     Object.assign(actions, { go, openSettings, openArcade: openGames, openProjector, setAiState, settingsSaved: async () => { await ensurePictureStyle(prefs.pictureStyle); if (state.view === "preview") renderPreview(); } });
     initSetup();
+    initWsRelations();
     initWords();
     initExercises();
     initPreview();

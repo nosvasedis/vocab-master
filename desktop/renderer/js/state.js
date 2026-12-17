@@ -5,6 +5,8 @@ import {
 } from "../app.js";
 import { readJSON, writeJSON } from "./bridge.js";
 import { uid, debounce } from "./ui.js";
+import { cleanRelations, addRelation, removeRelation } from "../studio/word-relations.js";
+import { mergeTaught, dropTerm, fieldTerms } from "../studio/ws-relations.js";
 
 /** Step 3 fine-tuning on the class defaults (app.js normalizeTune / tunedProfile read it). */
 const TUNE_START = { items: 0, length: "class", level: "class", extras: 0 };
@@ -41,6 +43,8 @@ export const state = {
   words: [],
   fields: { type: true, greek: true, emojis: true, collocation: true, derivatives: false, synonyms: false, antonyms: false },
   freeform: "",
+  // Word families, opposites and synonyms the class learned (Step 1), per word: { describe: { derivatives: ["description"] } }.
+  rel: {},
   ex: { dictCount: 0, lingoCount: 0, tune: { ...TUNE_START } },
   plan: null,
   data: null,
@@ -133,13 +137,57 @@ export function pickFromQuery(query, limit = state.cpp.limit) {
 export function coursebookEntryToWord(entry) {
   // A word that brings its family, opposites or synonyms from the bank shows those columns (like a pasted list).
   ["derivatives", "synonyms", "antonyms"].forEach((k) => { if (entry[k]) state.fields[k] = true; });
-  return makeWord({
+  return withTaught(makeWord({
     english: entry.english, type: entry.type, greek: entry.greek,
     // The word bank reuses one emoji for dozens of unrelated words: only the specific ones are kept, AI picks the rest.
     emojis: trustedBankEmoji(entry),
     collocation: entry.collocation,
     derivatives: entry.derivatives, synonyms: entry.synonyms, antonyms: entry.antonyms,
-  });
+  }));
+}
+
+/* ── Taught families, opposites and synonyms ─────────────────────── */
+const REL_FIELDS = ["derivatives", "synonyms", "antonyms"];
+/** A word with what the class learned for it added to its fields (and those columns shown). */
+export function withTaught(w) {
+  const out = mergeTaught(w, state.rel);
+  if (out !== w) REL_FIELDS.forEach((k) => { if (out[k] !== w[k]) state.fields[k] = true; });
+  return out;
+}
+/** Put the taught words back into every word of the list (after an AI fill, a paste or a reload). */
+export function reapplyTaught() {
+  state.words = state.words.map((w) => (w.english.trim() ? withTaught(w) : w));
+}
+/** The class learned this with a word: keep it, and write it into the word's field. Returns how many words were new. */
+export function addTaught(english, kind, text, bank = {}) {
+  const before = JSON.stringify(state.rel);
+  state.rel = addRelation(state.rel, english, kind, text, bank);
+  if (JSON.stringify(state.rel) === before) {
+    // Already in the bank's list for that word: show the column, nothing new to keep.
+    state.fields[kind] = true;
+    return 0;
+  }
+  reapplyTaught();
+  state.fields[kind] = true;
+  return 1;
+}
+/** Take a taught word off (from the kept list and from the word's field). */
+export function removeTaught(english, kind, term) {
+  state.rel = removeRelation(state.rel, english, kind, term);
+  const k = english.trim().toLowerCase();
+  state.words = state.words.map((w) => (w.english.trim().toLowerCase() === k ? { ...w, [kind]: dropTerm(w[kind], term) } : w));
+}
+/** Step 2 edited a word's field by hand: a taught word typed away is no longer kept for it. */
+export function syncTaught(w, kind) {
+  const mine = state.rel[w.english.trim().toLowerCase()]?.[kind] || [];
+  if (!mine.length) return;
+  const have = new Set(fieldTerms(w[kind], w.english).map((t) => t.toLowerCase()));
+  for (const t of mine) if (!have.has(t.toLowerCase())) state.rel = removeRelation(state.rel, w.english, kind, t);
+}
+/** The taught words of the words in the list now (a word taken off the list keeps them for when it comes back). */
+export function taughtNow() {
+  const have = new Set(filledWords().map((w) => w.english.trim().toLowerCase()));
+  return Object.fromEntries(Object.entries(state.rel).filter(([w]) => have.has(w)));
 }
 
 /* ── Engine form ─────────────────────────────────────────────────── */
@@ -162,6 +210,8 @@ export function buildForm() {
     teacherHints: rows
       .filter((r) => r.derivatives || r.synonyms || r.antonyms)
       .map((r) => ({ english: r.english, derivatives: r.derivatives, synonyms: r.synonyms, antonyms: r.antonyms })),
+    // Only the kinds whose column is on: a column the teacher turned off is not used on the sheets.
+    taughtRelations: cleanRelations(Object.fromEntries(Object.entries(taughtNow()).map(([w, e]) => [w, Object.fromEntries(Object.entries(e).filter(([k]) => state.fields[k]))]))),
   };
 }
 
@@ -185,6 +235,7 @@ export function applyForm(form = {}, plan = null) {
   state.freeform = form.freeform || "";
   const rows = Array.isArray(form.vocabRows) ? form.vocabRows : [];
   state.words = rows.map((r) => makeWord(r));
+  state.rel = cleanRelations(form.taughtRelations);
   if (rows.length) {
     const fields = {};
     FIELD_KEYS.forEach((k) => {
@@ -237,6 +288,7 @@ const persistDraft = debounce(() => {
     inputMode: state.inputMode,
     words: state.words,
     fields: state.fields,
+    rel: state.rel,
     freeform: state.freeform,
     ex: state.ex,
     plan: state.plan,
@@ -260,6 +312,7 @@ export function loadDraft() {
   Object.assign(state.preview, d.preview || {});
   if (d.ex) state.ex = { dictCount: Number(d.ex.dictCount) || 0, lingoCount: Number(d.ex.lingoCount) || 0, tune: { ...TUNE_START, ...(d.ex.tune || {}) } };
   state.words = Array.isArray(d.words) ? d.words.map((w) => ({ ...makeWord(w), id: w.id || uid("w") })) : [];
+  state.rel = cleanRelations(d.rel);
   return true;
 }
 
@@ -267,6 +320,7 @@ export function resetState() {
   state.view = "setup";
   state.inputMode = "structured";
   state.words = [];
+  state.rel = {};
   state.freeform = "";
   state.plan = null;
   state.data = null;
