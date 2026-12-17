@@ -5,6 +5,7 @@ import {
 } from "../app.js";
 import { readJSON, writeJSON } from "./bridge.js";
 import { uid, debounce } from "./ui.js";
+import { smartPick } from "../studio/word-pool.js";
 
 /** Step 3 fine-tuning on the class defaults (app.js normalizeTune / tunedProfile read it). */
 const TUNE_START = { items: 0, length: "class", level: "class", extras: 0 };
@@ -119,13 +120,17 @@ export function coursebookQuery(overrides = {}) {
   });
 }
 
+/** The lessons' key words per unit ("CPP2-4" → ["museum", …]), loaded by Step 1 for Lingo's pick. */
+export const poolKeyWords = new Map();
+
 export function pickFromQuery(query, limit = state.cpp.limit) {
   if (!query?.words?.length) return [];
   if (limit === "0") return [...query.words];
   if (limit === "smart") {
     const n = SMART_PICK[state.profileId] || 15;
     if (query.hasPageFilter && query.words.length <= Math.max(24, n)) return [...query.words];
-    return selectSmartCoursebookWords(query.words, n);
+    // For the class: content and key words first, easier words for younger classes, every part of the unit.
+    return state.profileId ? smartPick(query.words, state.profileId, { size: n, bookId: query.bookId, unit: query.unit, keyWords: poolKeyWords.get(`${query.bookId}-${query.unit}`) || [] }) : selectSmartCoursebookWords(query.words, n);
   }
   return selectSmartCoursebookWords(query.words, Number(limit) || 15);
 }

@@ -5,14 +5,20 @@ import {
 import { $, $$, esc, icon, plural, debounce, toast } from "../ui.js";
 import {
   state, emit, on, prefs, savePrefs, LEVEL_COLORS, BOOK_COLORS, WORD_TARGETS, targetText,
-  unitStructure, coursebookQuery, pickFromQuery, coursebookEntryToWord, isCpp, makeWord, filledWords,
+  unitStructure, coursebookQuery, pickFromQuery, coursebookEntryToWord, isCpp, makeWord, filledWords, poolKeyWords,
 } from "../state.js";
 import { segmented } from "../ui.js";
 import { parseOwnWords } from "../../studio/own-words.js";
+import { smartPick, hasRelations } from "../../studio/word-pool.js";
+import { barHtml, groupsHtml, groupWords, legendHtml } from "../word-pool-ui.js";
+import { morphInto, loadLessonJson } from "./studio-common.js";
 
 let sourceSeg;
 let lastQuery = null;
 let loadToastDismiss = null;
+/** How the pool is shown (not saved): which words, the search, the parts showing all their words or folded away. */
+const poolView = { show: "all", query: "", open: new Set(), folded: new Set() };
+const LIMITS = ["smart", "10", "15", "20", "0"];
 
 export function initSetup() {
   renderLevels();
@@ -120,22 +126,53 @@ export function initSetup() {
     loadPoolWords({ reason: "Workbook scope updated" });
     emit("setup", "words");
   });
-  $("poolLimit").addEventListener("change", (e) => {
-    state.cpp.limit = e.target.value;
-    loadPoolWords({ reason: "New word pick" });
+  $("poolLimit").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-limit]");
+    if (!b || b.dataset.limit === state.cpp.limit) return;
+    state.cpp.limit = b.dataset.limit;
+    loadPoolWords({ reason: b.dataset.limit === "smart" ? "Lingo's pick for the class" : b.dataset.limit === "0" ? "All the words" : "New word pick" });
     emit("setup", "words");
   });
   $("btnPoolReload").addEventListener("click", () => {
     loadPoolWords({ reason: "Fresh pick", force: true });
     emit("setup", "words");
   });
-  $("poolSearch").addEventListener("input", () => renderPool());
+  $("poolBar").addEventListener("input", (e) => {
+    if (e.target.dataset.poolSearch === undefined) return;
+    poolView.query = e.target.value;
+    renderPool();
+  });
+  $("poolBar").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pool-show]");
+    if (!b || b.dataset.poolShow === poolView.show) return;
+    poolView.show = b.dataset.poolShow;
+    renderPool();
+  });
   $("poolChips").addEventListener("click", (e) => {
-    const chip = e.target.closest("[data-pool-idx]");
-    if (!chip) return;
-    const entry = chip._entry;
-    if (!entry) return;
-    togglePoolWord(entry);
+    const b = e.target.closest("button");
+    if (!b) return;
+    const words = lastQuery?.words || [];
+    if (b.dataset.pw) {
+      const entry = words.find((w) => w.english.toLowerCase() === b.dataset.pw);
+      if (entry) togglePoolWord(entry);
+      return;
+    }
+    const g = b.dataset.pgFold || b.dataset.pgMore;
+    if (b.dataset.pgFold) { if (!poolView.folded.delete(g)) poolView.folded.add(g); renderPool(); return; }
+    if (b.dataset.pgMore) { poolView.open.add(g); renderPool(); return; }
+    const part = b.dataset.pgAll || b.dataset.pgNone;
+    if (!part) return;
+    const list = groupWords(words, part, { query: poolView.query, show: poolView.show, chosen: chosenKeys(), picks: pickKeys(words) });
+    const before = state.words;
+    if (b.dataset.pgAll) {
+      const have = new Set(filledWords().map((w) => w.english.trim().toLowerCase()));
+      state.words = [...filledWords(), ...list.filter((w) => !have.has(w.english.toLowerCase())).map(coursebookEntryToWord)];
+    } else {
+      const drop = new Set(list.map((w) => w.english.toLowerCase()));
+      state.words = state.words.filter((w) => !drop.has(w.english.trim().toLowerCase()));
+      toast(`Took ${plural(before.length - state.words.length, "word")} out.`, "info", { ms: 3000, actions: [{ label: "Undo", run: () => { state.words = before; emit("words", "setup"); } }] });
+    }
+    emit("words", "setup");
   });
   $("btnPoolAll").addEventListener("click", () => {
     const pool = lastQuery?.words || [];
@@ -406,7 +443,14 @@ function renderCpp() {
   $("srcWb").checked = c.includeWb;
   $("wbScope").value = c.wbScope;
   $("wbScope").disabled = !c.includeWb;
-  $("poolLimit").value = c.limit;
+  // Which Workbook words matters only for some pages of the unit.
+  $("wbScope").hidden = !c.includeWb || !c.pages;
+  const n = state.profileId ? smartSize() : 15;
+  const limits = LIMITS.includes(c.limit) ? LIMITS : [...LIMITS.slice(0, -1), c.limit, "0"];
+  const all = coursebookQuery()?.words?.length || 0;
+  const label = (v) => (v === "smart" ? `${icon("sparkles", "i-xs")}Lingo’s pick <small>${n}</small>` : v === "0" ? `All <small>${all}</small>` : `Top ${v}`);
+  const tip = (v) => (v === "smart" ? `The words that suit ${CLASS_PROFILES[state.profileId]?.label || "the class"}: content and key words, easier ones for younger classes, from every part of the unit` : v === "0" ? "Every word of the pages and sources above" : `The ${v} most useful words, from every part of the unit`);
+  morphInto($("poolLimit"), limits.map((v) => `<button type="button" role="radio" aria-checked="${v === c.limit}" class="${v === c.limit ? "active" : ""}" data-limit="${esc(v)}" data-tip="${esc(tip(v))}">${label(v)}</button>`).join(""));
 
   const counts = coursebookQuery({ includeSb: true, includeWb: true })?.counts;
   $("countSb").textContent = counts?.sb ?? 0;
@@ -414,54 +458,54 @@ function renderCpp() {
   renderPool();
 }
 
+const chosenKeys = () => new Set(state.words.map((w) => w.english.trim().toLowerCase()).filter(Boolean));
+const smartSize = () => ({ A_SENIOR: 12, B_SENIOR: 15, C_SENIOR: 18, D_SENIOR: 20, E_SENIOR: 22 }[state.profileId] || 15);
+/** The words Lingo's pick takes for this class (marked ★ on the tiles). */
+function pickKeys(words) {
+  const keyWords = poolKeyWords.get(`${state.cpp.bookId}-${state.cpp.unit}`) || [];
+  return new Set(smartPick(words, state.profileId || "B_SENIOR", { size: smartSize(), bookId: state.cpp.bookId, unit: state.cpp.unit, keyWords }).map((w) => w.english.toLowerCase()));
+}
+/** The unit's lesson key words (once per unit, from the curated lessons), then the pool is drawn again. */
+function loadKeyWords() {
+  const id = `${state.cpp.bookId}-${state.cpp.unit}`;
+  if (poolKeyWords.has(id)) return;
+  poolKeyWords.set(id, []);
+  Promise.all(["BQ", "A", "B"].map((sec) => loadLessonJson(`${state.cpp.bookId}/U${state.cpp.unit}-${sec}.json`))).then((ls) => {
+    const sig = (list) => list.map((w) => w.english.trim().toLowerCase()).sort().join("|");
+    const q = coursebookQuery();
+    const untouched = q && state.cpp.limit === "smart" && `${state.cpp.bookId}-${state.cpp.unit}` === id
+      && sig(pickFromQuery(q)) === sig(filledWords().filter((w) => !w.own));
+    poolKeyWords.set(id, ls.flatMap((l) => (l?.focusWords || []).map((f) => String(f.english || "").toLowerCase())).filter(Boolean));
+    // The list is still the pick made before the key words arrived: make it again with them (quietly).
+    if (untouched) { loadPoolWords({ silent: true }); emit("words", "setup"); }
+    else if (state.view === "setup") renderPool();
+  });
+}
+
 function renderPool() {
   if (!isCpp()) return;
+  loadKeyWords();
   lastQuery = coursebookQuery();
   const words = lastQuery?.words || [];
-  const q = $("poolSearch").value.trim().toLowerCase();
-  const chosen = new Set(state.words.map((w) => w.english.trim().toLowerCase()).filter(Boolean));
-  const list = q
-    ? words.filter((w) => w.english.toLowerCase().includes(q) || String(w.greek || "").toLowerCase().includes(q))
-    : words;
-  const wrap = $("poolChips");
-  // Same chips as on screen (only what is chosen changed): mark them in place, so the list doesn't redraw and pop in again.
-  const key = !words.length ? "none" : !list.length ? `nomatch:${q}` : JSON.stringify(list.map((w) => [w.english, w.source, w.type, w.greek, w.sbPage, w.wbPage, w.page, w.origin]));
-  if (wrap._key === key && list.length && wrap.children.length === list.length) {
-    [...wrap.children].forEach((chip, i) => {
-      chip._entry = list[i];
-      const on = chosen.has(list[i].english.toLowerCase());
-      if (chip.classList.contains("on") === on) return;
-      chip.classList.toggle("on", on);
-      chip.querySelector(".wc-box").innerHTML = icon(on ? "check" : "plus");
-    });
-  } else if (!words.length) {
-    wrap.innerHTML = `<div class="empty"><div class="empty-art">${icon("filter")}</div><h3>No words here</h3><p>Turn on more word sources above or choose a wider page range.</p></div>`;
-  } else if (!list.length) {
-    wrap.innerHTML = `<div class="empty"><h3>No matches for “${esc(q)}”</h3></div>`;
-  } else {
-    wrap.innerHTML = list.map((w, i) => {
-      const on = chosen.has(w.english.toLowerCase());
-      const src = w.source === "wb" ? "Workbook" : w.origin === "keywords" ? "Student's Book Key Word (Cambridge Scope & Sequence; Greek added by Vocab Master)" : "Student's Book";
-      const page = w.source === "wb" ? `WB p.${w.wbPage || w.page}` : `SB p.${w.sbPage || w.page}`;
-      return `<button type="button" class="word-chip src-${esc(w.source)}${on ? " on" : ""}" data-pool-idx="${i}" title="${esc(`${w.english} (${w.type}) — ${w.greek}\n${src}${page ? ` · ${page}` : ""}`)}" style="animation-delay:${Math.min(i, 30) * 12}ms">
-        <span class="wc-box">${icon(on ? "check" : "plus")}</span>
-        <span>${esc(w.english)}</span>
-        <span class="wc-gr">${esc(w.greek || "")}</span>
-        ${w.sbPage || w.wbPage || w.page ? `<span class="wc-pg" aria-label="${esc(page)}">${w.source === "wb" ? "WB " : ""}${esc(w.source === "wb" ? w.wbPage || w.page : w.sbPage || w.page)}</span>` : ""}
-        <span class="wc-src"></span>
-      </button>`;
-    }).join("");
-    [...wrap.children].forEach((chip, i) => { chip._entry = list[i]; });
-  }
-  wrap._key = key;
+  const chosen = chosenKeys();
+  const levelId = state.profileId || "";
+  const filled = filledWords().length;
+  // Only what changed is touched: the tiles don't pop in again, the search keeps its focus.
+  morphInto($("poolBar"), barHtml({ count: filled, levelId: levelId || "B_SENIOR", show: poolView.show, query: poolView.query, smartLabel: "" }));
+  morphInto($("poolChips"), groupsHtml(words, {
+    chosen, picks: pickKeys(words), rel: hasRelations, show: poolView.show, query: poolView.query, levelId,
+    bookId: state.cpp.bookId, unit: state.cpp.unit, open: poolView.open, folded: poolView.folded,
+    emptyText: "No words here — turn on more word sources above or choose a wider page range.",
+  }));
   const inPool = words.filter((w) => chosen.has(w.english.toLowerCase())).length;
-  const extra = state.words.filter((w) => w.english.trim()).length - inPool;
-  $("poolSummary").innerHTML = `<strong>${inPool}</strong> of ${words.length} pool words in your unit${extra > 0 ? ` · +${extra} of your own` : ""}
-    <span class="pool-legend"><span><i style="background:var(--src-sb)"></i>SB</span><span><i style="background:var(--src-wb)"></i>WB</span></span>`;
+  const extra = filled - inPool;
+  $("poolSummary").innerHTML = `${legendHtml(levelId)}${extra > 0 ? `<span class="pool-own">+${plural(extra, "word")} of your own</span>` : ""}`;
+  $("btnPoolAll").disabled = !words.length || inPool === words.length;
+  $("btnPoolNone").disabled = !inPool;
   const us = lastQuery?.unitStructure;
   $("poolSub").textContent = us
-    ? `${CPP_BOOKS[state.cpp.bookId].title} · Unit ${us.unit}${state.cpp.pages ? ` · p. ${state.cpp.pages}` : ""} — tap words to add or remove them.`
-    : "Tap words to add or remove them from your unit.";
+    ? `${CPP_BOOKS[state.cpp.bookId].title} · Unit ${us.unit}${state.cpp.pages ? ` · p. ${state.cpp.pages}` : ""} — tap words to add or take them out. ★ marks Lingo’s pick for the class.`
+    : "Tap words to add or take them out of your unit.";
   renderOwnWords();
 }
 

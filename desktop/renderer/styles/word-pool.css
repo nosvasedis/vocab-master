@@ -1,0 +1,133 @@
+/* ── The word pool (Worksheets → Step 1, Test Maker and read-aloud dictation → Which words?) ──────────────
+ * js/word-pool-ui.js draws it: a bar (size meter, Lingo's pick, show, search), then the unit's parts as soft
+ * panels with an even grid of word tiles. Calm by default: the Greek is quiet, the marks are small, colour says
+ * only which part a word is from and whether it is chosen. */
+:root { --sec-bq: #8b5cf6; --sec-a: var(--src-sb); --sec-b: #f59e0b; --sec-wb: var(--src-wb); --sec-extra: var(--text-3); }
+.pool-ui { --pa: var(--mk, var(--brand)); display: flex; flex-direction: column; gap: 14px; }
+
+/* Bar */
+.pool-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 10px 12px 10px 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--surface) 82%, transparent); }
+.pool-meter { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1 1 240px; --pm: var(--text-3); }
+.pool-meter.is-good { --pm: var(--success); }
+.pool-meter.is-few, .pool-meter.is-many { --pm: var(--warning); }
+.pool-meter.is-lots { --pm: var(--danger, #e11d48); }
+.pm-ring { position: relative; display: grid; place-items: center; flex: none; width: 42px; height: 42px; }
+.pm-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.pm-ring circle { fill: none; stroke-width: 3.5; }
+.pm-track { stroke: var(--surface-3); }
+.pm-fill { stroke: var(--pm); stroke-linecap: round; transition: stroke-dashoffset 420ms var(--ease), stroke var(--dur) var(--ease); }
+.pm-ring b { position: relative; font: 800 14px/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--text); }
+.pm-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pm-text b { font: 700 14px/1.2 var(--font-ui); color: var(--text); }
+.pm-text small { font-size: 12.5px; line-height: 1.3; color: var(--text-3); }
+.pool-meter.is-few small, .pool-meter.is-many small, .pool-meter.is-lots small { color: color-mix(in srgb, var(--pm) 80%, var(--text-2)); }
+
+.pool-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.pool-smart .i { color: var(--pa); }
+.pool-show { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--radius-pill); background: var(--surface-3); }
+.pool-show button { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 11px; border: 0; border-radius: var(--radius-pill); background: transparent; font: 600 12.5px/1 var(--font-ui); color: var(--text-2); cursor: pointer; transition: background var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.pool-show button:hover { color: var(--text); }
+.pool-show button.active { color: var(--text); background: var(--surface); box-shadow: var(--shadow-sm); }
+.pool-show button .i { width: 11px; height: 11px; color: #e0a106; fill: currentColor; }
+.pool-show button:focus-visible { outline: none; box-shadow: var(--ring); }
+.pool-ui .pool-search { width: 210px; margin-left: 0; }
+.pool-ui .pool-search .input { background: var(--surface); }
+
+/* Parts of the unit */
+.pool-groups { display: flex; flex-direction: column; gap: 12px; }
+.pool-group { --sec: var(--sec-extra); border: 1px solid var(--border); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--surface) 92%, transparent); overflow: clip; }
+.pool-group.sec-bq { --sec: var(--sec-bq); }
+.pool-group.sec-a { --sec: var(--sec-a); }
+.pool-group.sec-b { --sec: var(--sec-b); }
+.pool-group.sec-wb { --sec: var(--sec-wb); }
+.pg-head { display: flex; align-items: center; gap: 8px; padding: 9px 10px 9px 8px; background: linear-gradient(90deg, color-mix(in srgb, var(--sec) 9%, transparent), transparent 70%); }
+.pool-group:not(.folded) .pg-head { border-bottom: 1px solid var(--border); }
+.pg-head > b { font: 700 13.5px/1.2 var(--font-ui); color: var(--text); }
+.pg-head > small { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.pg-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--sec); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sec) 18%, transparent); }
+.pg-fold { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 8px; background: transparent; color: var(--text-3); cursor: pointer; transition: transform var(--dur) var(--ease), background var(--dur); }
+.pg-fold:hover { background: var(--surface-3); color: var(--text); }
+.pool-group.folded .pg-fold { transform: rotate(-90deg); }
+.pg-count { margin-left: 6px; padding: 2px 8px; border-radius: var(--radius-pill); font: 600 11.5px/1.4 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--text-3); background: var(--surface-3); }
+.pg-count.has { color: color-mix(in srgb, var(--sec) 75%, var(--text)); background: color-mix(in srgb, var(--sec) 14%, var(--surface)); }
+.pg-count b { font-weight: 800; }
+.pg-acts { display: inline-flex; gap: 2px; margin-left: auto; }
+.pg-act { height: 26px; padding: 0 10px; border: 0; border-radius: var(--radius-pill); background: transparent; font: 600 12px/1 var(--font-ui); color: var(--text-2); cursor: pointer; }
+.pg-act:hover:not(:disabled) { color: var(--text); background: var(--surface-3); }
+.pg-act:disabled { opacity: .4; cursor: default; }
+
+.pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 6px; padding: 10px; }
+.pool-ui .word-chip.pool-tile {
+  --src: var(--sec); position: relative; display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; height: auto; min-height: 40px;
+  padding: 6px 8px 6px 7px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2);
+  text-align: left; font: 600 13px/1.2 var(--font-ui); animation: pool-tile-in 260ms var(--ease) both; animation-delay: calc(var(--i, 0) * 9ms);
+}
+@keyframes pool-tile-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .pool-ui .word-chip.pool-tile { animation: none; } }
+.pool-ui .pool-tile:hover { border-color: color-mix(in srgb, var(--sec) 45%, var(--border)); color: var(--text); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+.pool-ui .pool-tile:focus-visible { outline: none; box-shadow: var(--ring); }
+.pool-ui .pool-tile .wc-box { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 7px; background: var(--surface-3); color: var(--text-3); transition: background var(--dur) var(--ease), color var(--dur) var(--ease), transform 300ms var(--ease); }
+.pool-ui .pool-tile .wc-box .i { width: 12px; height: 12px; stroke-width: 2.6; }
+.pool-ui .pool-tile.on { color: var(--text); background: color-mix(in srgb, var(--sec) 8%, var(--surface)); border-color: color-mix(in srgb, var(--sec) 48%, transparent); }
+.pool-ui .pool-tile.on .wc-box { background: var(--sec); color: #fff; }
+.pt-word { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.pt-en { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; color: inherit; }
+.pt-gr { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 500; color: var(--text-3); }
+.pool-ui.no-greek .pt-gr { display: none; }
+.pt-marks { display: inline-flex; align-items: center; gap: 4px; flex: none; font-style: normal; }
+.pt-marks i, .pool-key i { font-style: normal; }
+.pt-star { font-size: 11px; line-height: 1; color: #e0a106; }
+.pt-rel { font-size: 11px; font-weight: 800; line-height: 1; color: var(--pa); }
+.pt-met { font-size: 11px; font-weight: 800; line-height: 1; color: var(--text-3); }
+.pt-heavy { display: inline-block; width: 7px; height: 7px; border-radius: 2px; transform: rotate(45deg); background: var(--warning); }
+.pt-pg { padding: 1px 5px; border-radius: 5px; font: 700 9.5px/13px var(--font-ui); font-variant-numeric: tabular-nums; color: var(--text-3); background: var(--surface-3); }
+.pool-tile.on .pt-pg { background: color-mix(in srgb, var(--sec) 12%, transparent); color: color-mix(in srgb, var(--sec) 70%, var(--text-2)); }
+.pg-more { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border: 1px dashed var(--border-strong); border-radius: 12px; background: transparent; font: 600 12.5px/1 var(--font-ui); color: var(--text-2); cursor: pointer; }
+.pg-more:hover { color: var(--text); border-style: solid; border-color: var(--sec); }
+
+.pool-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 26px 10px; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); color: var(--text-3); text-align: center; }
+.pool-empty .i { width: 22px; height: 22px; opacity: .7; }
+.pool-empty p { margin: 0; font-size: 13px; }
+
+/* Under the parts: the key, Select all / Clear */
+.pool-ui .pool-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0; font-size: 12.5px; color: var(--text-3); }
+.pool-key { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; }
+.pool-key > span { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Worksheets → Step 1: where the words come from, and how many to start with */
+.pool-src { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 14px; }
+.pool-src .pool-filters { margin: 0; }
+.pool-size { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.pool-size > .label { margin: 0; font-size: 12.5px; color: var(--text-3); }
+.pool-size .pool-show button { padding: 0 10px; }
+.pool-size .pool-show button[data-limit="smart"] .i { color: var(--mk, var(--brand)); fill: none; }
+.pool-size .pool-show small { margin-left: 3px; font-size: 11px; font-weight: 700; color: var(--text-3); }
+.card-head .pool-size { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+
+/* Word families, opposites and same meaning: free suggestions and Lingo */
+.rel-suggest { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--pa) 6%, var(--surface)); border: 1px solid color-mix(in srgb, var(--pa) 18%, var(--border)); }
+.rel-suggest-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.rel-suggest-head b { font: 700 13px/1.2 var(--font-ui); color: var(--text); }
+.rel-suggest-head small { font-size: 12px; color: var(--text-3); }
+.rel-suggest-head .spacer { flex: 1; }
+.rel-suggest .mk-words { display: flex; flex-wrap: wrap; gap: 6px; }
+.word-chip.rel.sugg { gap: 5px; border-style: dashed; background: transparent; color: var(--text-2); cursor: pointer; }
+.word-chip.rel.sugg:hover { border-style: solid; border-color: var(--pa); color: var(--text); }
+.word-chip.rel.sugg .i { width: 11px; height: 11px; opacity: .7; }
+.word-chip.rel.sugg.new { opacity: .85; }
+.rel-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 10px; border-top: 1px dashed color-mix(in srgb, var(--pa) 25%, var(--border)); }
+.rel-ai small { flex: 1 1 220px; font-size: 12px; line-height: 1.4; color: var(--text-3); }
+
+@media (max-width: 720px) {
+  .pool-tools { margin-left: 0; width: 100%; }
+  .pool-ui .pool-search { flex: 1 1 160px; width: auto; }
+  .pg-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .pool-size { margin-left: 0; }
+  .pg-acts .pg-act { padding: 0 7px; }
+}
+.rel-more { align-self: center; font-size: 12px; color: var(--text-3); }
+#poolCard > .card-head { flex-wrap: wrap; row-gap: 12px; }
+#poolCard > .card-head > div:first-child { flex: 1 1 320px; min-width: 0; }
+@media (max-width: 1100px) {
+  .card-head .pool-size { margin-left: 0; justify-content: flex-start; width: 100%; }
+}
