@@ -68,6 +68,7 @@
   <link rel="stylesheet" href="./styles/lesson.css" />
   <link rel="stylesheet" href="./styles/studio.css" />
   <link rel="stylesheet" href="./styles/task-library.css" />
+  <link rel="stylesheet" href="./styles/word-pool.css" />
   <link rel="stylesheet" href="./styles/home.css" />
   <link rel="stylesheet" href="./styles/sync.css" />
 </head>
@@ -378,45 +379,33 @@
                   <h2 class="card-title"><span class="num">3</span>Word pool</h2>
                   <p class="card-sub" id="poolSub">Tap words to add or remove them from your unit.</p>
                 </div>
-                <div class="pool-head-actions">
-                  <label class="field-inline">
-                    <span class="label">Load</span>
-                    <select class="select sm" id="poolLimit">
-                      <option value="smart">Smart pick (fits the class)</option>
-                      <option value="10">Top 10</option>
-                      <option value="12">Top 12</option>
-                      <option value="15">Top 15</option>
-                      <option value="18">Top 18</option>
-                      <option value="20">Top 20</option>
-                      <option value="24">Top 24</option>
-                      <option value="0">All words</option>
-                    </select>
-                  </label>
-                  <button type="button" class="btn btn-soft btn-sm" id="btnPoolReload" data-tip="Replace your list with the pick above">
-                    <svg class="i i-sm"><use href="#i-refresh"/></svg>Reload pick
-                  </button>
+                <div class="pool-size">
+                  <span class="label" id="poolSizeLabel">Start from</span>
+                  <div class="pool-show" id="poolLimit" role="radiogroup" aria-labelledby="poolSizeLabel"></div>
+                  <button type="button" class="icon-btn" id="btnPoolReload" data-tip="Load this pick again (replaces your list; Undo is offered)" aria-label="Load the pick again"><svg class="i i-sm"><use href="#i-refresh"/></svg></button>
                 </div>
               </div>
 
-              <div class="pool-filters">
-                <label class="source-toggle sb"><input type="checkbox" id="srcSb" checked /><span class="st-dot"></span><span>Student's Book</span><b id="countSb">0</b></label>
-                <label class="source-toggle wb"><input type="checkbox" id="srcWb" checked /><span class="st-dot"></span><span>Workbook</span><b id="countWb">0</b></label>
-                <select class="select sm" id="wbScope" aria-label="Workbook scope">
-                  <option value="unit">All unit WB words</option>
-                  <option value="section">Only this section&#39;s WB words</option>
-                </select>
-                <div class="input-group pool-search">
-                  <svg class="i i-sm"><use href="#i-search"/></svg>
-                  <input class="input sm" id="poolSearch" type="search" placeholder="Search words or Greek…" autocomplete="off" />
+              <div class="pool-src">
+                <div class="pool-filters">
+                  <label class="source-toggle sb"><input type="checkbox" id="srcSb" checked /><span class="st-dot"></span><span>Student's Book</span><b id="countSb">0</b></label>
+                  <label class="source-toggle wb"><input type="checkbox" id="srcWb" checked /><span class="st-dot"></span><span>Workbook</span><b id="countWb">0</b></label>
+                  <select class="select sm" id="wbScope" aria-label="Workbook scope">
+                    <option value="unit">All unit WB words</option>
+                    <option value="section">Only this section&#39;s WB words</option>
+                  </select>
                 </div>
               </div>
 
-              <div class="pool-chips" id="poolChips"></div>
-              <div class="pool-foot">
-                <span id="poolSummary"></span>
-                <span class="spacer"></span>
-                <button type="button" class="btn btn-ghost btn-sm" id="btnPoolAll">Select all</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btnPoolNone">Clear</button>
+              <div class="pool-ui" id="poolUi">
+                <div id="poolBar"></div>
+                <div class="pool-groups" id="poolChips"></div>
+                <div class="pool-foot">
+                  <span id="poolSummary"></span>
+                  <span class="spacer"></span>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btnPoolAll">Select all</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btnPoolNone">Clear</button>
+                </div>
               </div>
 
               <details class="mk-drawer ws-own" id="ownWords">
@@ -432,6 +421,7 @@
                   <div class="mk-words mk-own-list hidden" id="ownWordList"></div>
                 </div>
               </details>
+              <div id="poolRelations"></div>
             </div>
           </div>
         </div>

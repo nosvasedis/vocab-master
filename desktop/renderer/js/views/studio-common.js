@@ -1,7 +1,7 @@
 /* Shared pieces of the Dictation, Test Maker and Assistant screens: the word source picker, the A4 paper
  * preview, print / PDF / Word export, the AI call wrapper and the list of recent documents. */
 import {
-  CPP_BOOKS, CLASS_PROFILES, selectSmartCoursebookWords, getProfilePromptBlock, callAi, WORKSHEET_PRINT_CSS, downloadBlob, getAllSavedSessions,
+  CPP_BOOKS, CLASS_PROFILES, getProfilePromptBlock, callAi, autofillVocabulary, WORKSHEET_PRINT_CSS, downloadBlob, getAllSavedSessions,
 } from "../../app.js";
 import { buildClassMemory, reviewWords, reviewPlan, memorySummary, memoryBrief } from "../../studio/class-memory.js";
 import { $, esc, icon, plural, toast, confirmDialog } from "../ui.js";
@@ -22,6 +22,8 @@ import { segmented as segmentedCtl } from "../ui.js";
 import { TEXT_SIZES, SPACINGS, textSizeKey } from "../../studio/text-size.js";
 import { recentDocs } from "../made.js";
 import { lingoSVG, lingoBadge } from "../../lesson/lingo-art.js";
+import { smartPick, hasRelations, suggestRelations, PICK_SIZE } from "../../studio/word-pool.js";
+import { barHtml, groupsHtml, groupWords, legendHtml, relIdeasHtml } from "../word-pool-ui.js";
 
 /* ── Lingo the owl (the app's mascot) and the friendly "working on it" overlay ── */
 export const owl = (cls = "") => lingoSVG({ className: `studio-owl ${cls}` });
@@ -318,7 +320,7 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
     bookId: "CPP1",
     units: [1],
     sections: ["BQ", "A", "B"],
-    focusMode: "key", // key | all | pick
+    focusMode: "key", // smart (Lingo's pick for the class) | key | all | pick
     picked: new Set(),
     topic: "",
     keyWords: [],
@@ -328,6 +330,10 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
     rel: {}, // families, opposites and synonyms the teacher added, per word: { describe: { derivatives: ["description"] } }
     relWord: "", // the word the family/opposite editor is on, and what it adds (not remembered)
     relKind: "derivatives",
+    show: "all", // the pool shows all, the chosen words or Lingo's picks (not remembered)
+    open: new Set(), // parts showing all their words, and parts folded away (not remembered)
+    folded: new Set(),
+    asking: false, // Lingo is finding families and opposites
   };
   const drawers = { own: null, rel: null, rev: null };
   /** The choice is remembered per maker: book, units, parts, which words, the topic and the own words. */
@@ -339,7 +345,7 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
     if (units.length) st.units = multiUnit ? units : [units[0]];
     const secs = (Array.isArray(saved.sections) ? saved.sections : []).filter((s) => SECTION_LABEL[s]);
     if (secs.length) st.sections = secs;
-    if (["key", "all", "pick"].includes(saved.focusMode)) st.focusMode = saved.focusMode;
+    if (["smart", "key", "all", "pick"].includes(saved.focusMode)) st.focusMode = saved.focusMode;
     if (Array.isArray(saved.picked)) st.picked = new Set(saved.picked.map(String));
     if (typeof saved.topic === "string") st.topic = saved.topic;
     if (Array.isArray(saved.own)) st.own = saved.own.filter((w) => w?.english).map((w) => ({ english: String(w.english), greek: String(w.greek || "") }));
@@ -362,14 +368,17 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
     }
     st.keyWords = keys;
   }
+  /** Lingo's pick for the class: content and key words, easier ones for younger classes, every part of the unit. */
+  const smartFor = (words) => smartPick(words, level(), { size: PICK_SIZE[level()] || 15, keyWords: st.keyWords, bookId: st.bookId, unit: st.units[0] });
   /** The words chosen from the source (before the own words). */
   function baseFocus() {
     if (st.kind === "topic") return [];
     const words = all();
     if (st.focusMode === "all") return words;
     if (st.focusMode === "pick") return words.filter((w) => st.picked.has(w.english.toLowerCase()));
+    if (st.focusMode === "smart") return smartFor(words);
     const keyed = words.filter((w) => st.keyWords.includes(w.english.toLowerCase()));
-    return keyed.length >= 5 ? keyed : selectSmartCoursebookWords(words, 15);
+    return keyed.length >= 5 ? keyed : smartFor(words);
   }
   /** Book and unit an own word is looked up in first (its type, Greek and example). */
   const ownCtx = () => (st.kind === "unit" ? { bookId: st.bookId, unit: st.units[0] } : {});
@@ -437,9 +446,12 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
       const cur = f.find((w) => w.english.toLowerCase() === st.relWord.toLowerCase()) || f.find((w) => w.own && !has(w)) || f.find((w) => !has(w)) || f[0];
       st.relWord = cur.english;
       const kind = REL_KINDS[st.relKind] ? st.relKind : "derivatives";
+      const ideas = suggestions();
+      const askN = askWords().length;
+      const suggestHtml = relIdeasHtml(ideas, { levelId: level(), askN, asking: st.asking });
       const chip = (p) => `<span class="word-chip rel${p.mine ? " mine" : ""}" title="${esc(`${REL_KINDS[p.kind].label}${p.mine ? " — you added it" : " — from the book’s word list"}`)}"><span>${esc(p.english)}</span><i>${REL_KINDS[p.kind].sign}</i><span>${esc(p.term)}</span>${p.mine ? `<button type="button" class="mk-own-x" data-sp-rel-del data-w="${esc(p.english)}" data-k="${p.kind}" data-t="${esc(p.term)}" aria-label="Remove ${esc(p.term)}">${icon("x", "i-xs")}</button>` : ""}</span>`;
       return `<details class="mk-drawer" data-drawer="rel"${open ? " open" : ""}>
-        <summary class="mk-drawer-sum"><span class="mk-drawer-ico">${icon("layers", "i-xs")}</span><span>Word families &amp; opposites</span><span class="mk-drawer-badge${pairs.length ? " has" : ""}">${pairs.length ? `${pairs.length} paired` : "Optional"}</span>${icon("chevron-right", "i-xs mk-drawer-chev")}</summary>
+        <summary class="mk-drawer-sum"><span class="mk-drawer-ico">${icon("layers", "i-xs")}</span><span>Word families &amp; opposites</span><span class="mk-drawer-badge${pairs.length ? " has" : ""}">${pairs.length ? `${pairs.length} paired` : ideas.length ? `${ideas.length} ideas` : "Optional"}</span>${icon("chevron-right", "i-xs mk-drawer-chev")}</summary>
         <div class="mk-drawer-body mk-own mk-rel">
           <div class="mk-own-head"><small>Lingo uses them first in the word-family, opposite and same-meaning exercises, and the word check counts them.</small></div>
           <div class="mk-own-row mk-rel-row">
@@ -448,6 +460,7 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
             <input class="input" data-sp-rel-text placeholder="${esc(REL_KINDS[kind].hint)}" aria-label="The word the class learned" autocomplete="off" />
             <button type="button" class="btn btn-secondary" data-sp-rel-add>${icon("plus", "i-sm")}Add</button></div>
           ${pairs.length ? `<div class="mk-words mk-own-list">${pairs.map(chip).join("")}</div>` : `<p class="mk-review-empty">None yet — for example describe → description, push ↔ pull, bug = insect. You can also type them with your own words above (push &lt;-&gt; pull).</p>`}
+          ${suggestHtml}
         </div>
       </details>`;
     };
@@ -519,7 +532,8 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
           <div class="mk-panel-head"><div><h4>${st.units.map((u) => `Unit ${u} · ${esc(unitTitle(u))}`).join("<br>")}</h4><p>${multiUnit && st.several ? "Tap more units to add them to the test." : `Primary Path ${st.bookId.slice(-1)} · the words, stories and Big Question come from here.`}</p></div>${st.units.length === 1 ? `<img class="mk-unit-art" src="./assets/art/units/${esc(st.bookId)}-U${st.units[0]}.webp" alt="" loading="lazy" data-hide-on-error />` : ""}</div>
           <div class="mk-field"><span class="mk-lbl">Parts of the unit</span><div class="mk-chips">${["BQ", "A", "B", "WB"].map((s) => `<button type="button" class="chip${st.sections.includes(s) ? " active" : ""}" data-sp-sec="${s}"><i class="sec-dot sec-${s.toLowerCase()}"></i>${esc(SECTION_LABEL[s])}${counts ? ` <small>${counts[s]}</small>` : ""}</button>`).join("")}</div></div>
           <div class="mk-field"><span class="mk-lbl">Words to test</span><div class="mk-chips">
-            <button type="button" class="chip${st.focusMode === "key" ? " active" : ""}" data-sp-focus="key">★ Lesson key words${keyCount ? ` <small>${keyCount}</small>` : ""}</button>
+            <button type="button" class="chip${st.focusMode === "smart" ? " active" : ""}" data-sp-focus="smart" data-tip="${esc(`The words that suit ${CLASS_PROFILES[level()]?.label || "the class"}: content and key words, easier ones for younger classes, from every part of the unit`)}">${icon("sparkles", "i-xs")}Lingo’s pick <small>${smartFor(words).length}</small></button>
+            <button type="button" class="chip${st.focusMode === "key" ? " active" : ""}" data-sp-focus="key">Lesson key words${keyCount ? ` <small>${keyCount}</small>` : ""}</button>
             <button type="button" class="chip${st.focusMode === "all" ? " active" : ""}" data-sp-focus="all">All <small>${words.length}</small></button>
             <button type="button" class="chip${st.focusMode === "pick" ? " active" : ""}" data-sp-focus="pick">${icon("pencil", "i-xs")}Selected words${st.focusMode === "pick" ? ` <small>${base.length}</small>` : ""}</button></div></div>
           ${unitWordList(words, base)}
@@ -542,30 +556,13 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
   }
   function unitWordList(words, base) {
     const chosen = new Set(base.map((w) => w.english.toLowerCase()));
-    const q = (st.query || "").trim().toLowerCase();
-    const list = shownWords();
-    const chip = (w, i) => {
-      const k = w.english.toLowerCase();
-      const on = chosen.has(k);
-      const tip = `${w.english}${w.type ? ` (${w.type})` : ""}${w.greek ? ` — ${w.greek}` : ""}\n${SECTION_LABEL[w.section] || ""}${w.page ? ` · ${w.section === "WB" ? "Workbook" : "Student’s Book"} p.${w.page}` : ""}\n${on ? "Tap to leave it out" : "Tap to add it"}`;
-      return `<button type="button" class="word-chip sec-${esc(String(w.section || "").toLowerCase())}${on ? " on" : ""}" data-sp-word="${esc(k)}" aria-pressed="${on}" title="${esc(tip)}" style="animation-delay:${Math.min(i, 30) * 10}ms"><span class="wc-box">${icon(on ? "check" : "plus")}</span><span>${esc(w.english)}</span>${w.greek ? `<span class="wc-gr">${esc(w.greek)}</span>` : ""}${pageTag(w)}<span class="wc-src"></span></button>`;
-    };
-    const chips = !words.length
-      ? `<div class="mk-pool-empty">No words in the parts chosen above.</div>`
-      : !list.length
-        ? `<div class="mk-pool-empty">No word matches “${esc(st.query)}”.</div>`
-        : list.map(chip).join("");
-    const shownOn = list.filter((w) => chosen.has(w.english.toLowerCase())).length;
-    const secs = [...new Set(words.map((w) => w.section))];
-    return `<div class="mk-pool">
-      <div class="mk-pool-bar">
-        <div class="input-group pool-search mk-pool-search">${icon("search", "i-sm")}<input class="input sm" type="search" data-sp-search placeholder="Search words or Greek…" value="${esc(st.query || "")}" autocomplete="off" aria-label="Search the unit’s words" /></div>
-        <span class="pool-legend">${secs.map((s) => `<span><i class="sec-dot sec-${s.toLowerCase()}"></i>${esc(SECTION_LABEL[s] || s)}</span>`).join("")}</span>
-      </div>
-      <div class="pool-chips mk-pool-chips" data-sp-chips>${chips}</div>
-      <div class="pool-foot mk-pool-foot"><span><strong>${base.length}</strong> of ${words.length} unit words chosen${q ? ` · ${list.length} shown` : ""}</span><span class="spacer"></span>
-        <button type="button" class="btn btn-ghost btn-sm" data-sp-all ${!list.length || shownOn === list.length ? "disabled" : ""}>${q ? "Select these" : "Select all"}</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-sp-none ${!shownOn ? "disabled" : ""}>${q ? "Clear these" : "Clear"}</button></div>
+    const picks = new Set(smartFor(words).map((w) => w.english.toLowerCase()));
+    return `<div class="pool-ui mk-pool" data-sp-pool>
+      <div data-sp-bar>${barHtml({ count: focus().length, levelId: level(), show: st.show, query: st.query, smartLabel: "", suffix: "chosen" })}</div>
+      <div class="pool-groups" data-sp-chips>${groupsHtml(words, { chosen, picks, rel: hasRelations, show: st.show, query: st.query, levelId: level(), bookId: st.bookId, unit: st.units[0], open: st.open, folded: st.folded, emptyText: "No words in the parts chosen above." })}</div>
+      <div class="pool-foot">${legendHtml(level())}<span class="spacer"></span>
+        <button type="button" class="btn btn-ghost btn-sm" data-sp-all ${!words.length || base.length === words.length ? "disabled" : ""}>Select all</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-sp-none ${!base.length ? "disabled" : ""}>Clear</button></div>
     </div>`;
   }
 
@@ -588,6 +585,40 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
     if (String(text || "").trim()) toast("Those words are already in the list.", "info", { ms: 1800 });
     else host.querySelector("[data-sp-own]")?.focus();
     return false;
+  }
+  /** Free ideas for the chosen words' families, opposites and same-meaning words, for the class. */
+  const suggestions = () => (relations ? suggestRelations(focus(), level(), { have: st.rel, bookId: st.kind === "unit" ? st.bookId : "" }) : []);
+  /** The words Lingo is asked about: the chosen ones without a family, opposite or same-meaning word yet (at most 24). */
+  const askWords = () => (relations ? focus().filter((w) => !w.derivatives && !w.antonyms && !w.synonyms).slice(0, 24) : []);
+  /** One press of "Ask Lingo": the families, opposites and synonyms for the words, written and checked for the class. */
+  async function askRelations() {
+    const words = askWords();
+    if (!words.length || st.asking) return;
+    if (!isAiReady()) {
+      toast("Connect an AI service in Settings first — the free ideas above need none.", "warn", { actions: [{ label: "Open settings", run: () => actions.openSettings() }] });
+      return;
+    }
+    st.asking = true;
+    render();
+    actions.setAiState("busy");
+    try {
+      const fields = { derivatives: true, synonyms: true, antonyms: true };
+      const items = await autofillVocabulary(getApiKey(), level(), words.map((w) => ({ english: w.english, fields, provided: { ...(w.type ? { type: w.type } : {}), ...(w.greek ? { greek: w.greek } : {}) } })));
+      const before = JSON.stringify(st.rel);
+      words.forEach((w, i) => {
+        for (const k of Object.keys(fields)) if (items?.[i]?.[k]) st.rel = addRelation(st.rel, w.english, k, items[i][k], w);
+      });
+      actions.setAiState("on");
+      const added = relationPairs(focus(), st.rel).filter((p) => p.mine).length - relationPairs(focus(), JSON.parse(before)).filter((p) => p.mine).length;
+      toast(added > 0 ? `Lingo added ${plural(added, "word")} — tap ✕ on any you don’t want.` : "Lingo found nothing new for these words.", added > 0 ? "ok" : "info", { ms: 4200 });
+    } catch (e) {
+      actions.setAiState("error", e.message);
+      aiErrorToast(e);
+    } finally {
+      st.asking = false;
+      drawers.rel = true;
+      changed();
+    }
   }
   /** Add what was typed in the family/opposite editor to its word; false (with a hint) when nothing new was added. */
   function addRel() {
@@ -617,6 +648,13 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
       if (b.dataset.spRelFor) { st.relWord = b.dataset.spRelFor; drawers.rel = true; render(); host.querySelector("[data-sp-rel-text]")?.focus(); return; }
       if (b.dataset.spRelAdd !== undefined && !addRel()) return;
       if (b.dataset.spRelDel !== undefined) st.rel = removeRelation(st.rel, b.dataset.w, b.dataset.k, b.dataset.t);
+      if (b.dataset.spSugg !== undefined || b.dataset.spSuggAll !== undefined) {
+        const ideas = suggestions();
+        const take = b.dataset.spSuggAll !== undefined ? ideas : [ideas[Number(b.dataset.spSugg)]].filter(Boolean);
+        take.forEach((p) => { st.rel = addRelation(st.rel, p.english, p.kind, p.term); });
+        drawers.rel = true;
+      }
+      if (b.dataset.spRelAi !== undefined) { askRelations(); return; }
       if (b.dataset.spMemOn !== undefined) { if (!(await askClassMemory())) return; drawers.rev = true; }
       if (b.dataset.spMemOff !== undefined) setClassMemory(false);
       if (b.dataset.spReview || b.dataset.spReviewAll !== undefined) {
@@ -648,14 +686,21 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
         // Picking starts from the key words, so the teacher only adds or removes a few.
         if (st.focusMode === "pick" && !st.picked.size) all().filter((w) => st.keyWords.includes(w.english.toLowerCase())).forEach((w) => st.picked.add(w.english.toLowerCase()));
       }
+      // How the pool is shown: all / chosen / Lingo's picks, a part folded away or showing all its words.
+      if (b.dataset.poolShow) { st.show = b.dataset.poolShow; render(); return; }
+      if (b.dataset.pgFold) { if (!st.folded.delete(b.dataset.pgFold)) st.folded.add(b.dataset.pgFold); render(); return; }
+      if (b.dataset.pgMore) { st.open.add(b.dataset.pgMore); render(); return; }
       // A tap on a word, "Select all" or "Clear": from "Key words" / "All", the words chosen now become the
       // selection, then the change is made to it (to the words shown, while searching).
-      if (b.dataset.spWord || b.dataset.spAll !== undefined || b.dataset.spNone !== undefined) {
+      if (b.dataset.pw || b.dataset.pgAll || b.dataset.pgNone || b.dataset.spAll !== undefined || b.dataset.spNone !== undefined) {
         if (st.focusMode !== "pick") st.picked = new Set(baseFocus().map((w) => w.english.toLowerCase()));
         st.focusMode = "pick";
-        const k = b.dataset.spWord;
+        const k = b.dataset.pw;
+        const part = b.dataset.pgAll || b.dataset.pgNone;
+        const add = b.dataset.spAll !== undefined || !!b.dataset.pgAll;
         if (k) { if (st.picked.has(k)) st.picked.delete(k); else st.picked.add(k); }
-        else shownWords().forEach((w) => st.picked[b.dataset.spAll !== undefined ? "add" : "delete"](w.english.toLowerCase()));
+        else (part ? groupWords(all(), part, { query: st.query, show: st.show, chosen: new Set(st.picked), picks: new Set(smartFor(all()).map((w) => w.english.toLowerCase())) }) : shownWords())
+          .forEach((w) => st.picked[add ? "add" : "delete"](w.english.toLowerCase()));
       }
       changed();
     });
@@ -693,17 +738,12 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
     });
     // The search filters the words in place (the field keeps its focus).
     host.addEventListener("input", (e) => {
-      if (e.target.dataset.spSearch === undefined) return;
+      if (e.target.dataset.poolSearch === undefined) return;
       st.query = e.target.value;
-      const pool = host.querySelector(".mk-pool");
-      if (!pool) return;
-      const tmp = document.createElement("div");
-      tmp.innerHTML = unitWordList(all(), baseFocus());
-      pool.querySelector("[data-sp-chips]").replaceWith(tmp.querySelector("[data-sp-chips]"));
-      pool.querySelector(".mk-pool-foot").replaceWith(tmp.querySelector(".mk-pool-foot"));
+      render();
     });
     host.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && e.target.dataset.spSearch !== undefined && e.target.value) { e.preventDefault(); e.target.value = ""; e.target.dispatchEvent(new Event("input", { bubbles: true })); }
+      if (e.key === "Escape" && e.target.dataset.poolSearch !== undefined && e.target.value) { e.preventDefault(); e.target.value = ""; e.target.dispatchEvent(new Event("input", { bubbles: true })); }
     });
     host.addEventListener("input", (e) => { if (e.target.dataset.spTopic !== undefined) { st.topic = e.target.value; save(); onChange?.(value(), { byUser: true }); } });
     refreshKeyWords().then(() => changed(false));
