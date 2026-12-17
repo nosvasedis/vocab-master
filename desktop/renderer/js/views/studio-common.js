@@ -828,6 +828,8 @@ export function createWizard(root, { onShow } = {}) {
   const w = {
     get index() { return cur; },
     get count() { return pages().length; },
+    /** The steps with a tick on their pill (the sidebar's step bar shows the same). */
+    get ticked() { return marks.done.filter((k) => k !== cur && k <= seen); },
     show(i, { scroll = true } = {}) {
       const all = pages();
       const prev = cur;

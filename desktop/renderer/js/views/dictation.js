@@ -10,7 +10,7 @@ import {
   makePicFor, safePaperHtml, pageControlsHtml, wirePageControls, printHtml, exportPdf, exportWord, packPdf, packWord, packBytes, savePack, recentDocs, saveDoc, segHtml, switchHtml, stepperHtml, owl, busyOverlay,
   wizardNav, createWizard, classMemoryBrief,
 } from "./studio-common.js";
-import { segmented, withBusy } from "../ui.js";
+import { segmented, withBusy, setNavProgress } from "../ui.js";
 import { dictationDefaults, dictationPrompt, bookSentences, buildDictationDoc, readAloudLines } from "../../studio/dictation.js";
 import { DICTATION_STYLES } from "../../studio/tasks.js";
 import { containsForm } from "../../studio/word-scope.js";
@@ -464,6 +464,7 @@ function renderFoot() {
   if ((sel?.focus || []).length >= 3) done.push(0);
   if (dc.doc) done.push(3);
   wiz.mark({ done, locked: dc.doc || dc.writing ? [] : [RESULT] });
+  setNavProgress("dictation", { count: STEPS.length, step: i, done: wiz.ticked, text: sel?.label || "Choose the words" });
   $("dcActs").innerHTML = makerActsHtml("dictation", { open: !!dc.doc && !dc.writing });
 }
 
