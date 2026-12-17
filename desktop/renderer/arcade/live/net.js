@@ -7,13 +7,20 @@ import { initializeAuth, signInAnonymously, indexedDBLocalPersistence, browserLo
 import { getDatabase, ref, set, update, remove, onValue, off, serverTimestamp, get } from "../../vendor/firebase/firebase-database.js";
 import { FIREBASE_CONFIG, PLAY_URL } from "./net-config.js";
 
+/* Lingo Live uses only the DEFAULT Firebase app. Account sync makes its own named apps ("vm-sync-<slot>"),
+   often before Lingo Live starts, so getApps()[0] may be one of those: never take it (initializeAuth would
+   throw auth/already-initialized, and an anonymous sign-in there would sign the teacher out of sync). */
+let core = null; // { app, auth }: made once; initializeAuth may run only once per app
 let fb = null;
 async function connect() {
   if (fb) return fb;
-  const app = getApps()[0] || initializeApp(FIREBASE_CONFIG);
-  const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence] });
-  const cred = await signInAnonymously(auth);
-  fb = { app, db: getDatabase(app), uid: cred.user.uid };
+  if (!core) {
+    const app = getApps().find((a) => a.name === "[DEFAULT]") || initializeApp(FIREBASE_CONFIG);
+    const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence] });
+    core = { app, auth };
+  }
+  const user = core.auth.currentUser || (await signInAnonymously(core.auth)).user;
+  fb = { app: core.app, db: getDatabase(core.app), uid: user.uid };
   return fb;
 }
 
