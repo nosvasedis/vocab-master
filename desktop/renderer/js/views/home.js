@@ -243,14 +243,15 @@ export function renderHome() {
     </button>
 
     <button type="button" class="hm-bento-card hm-bento-ai" data-hm="go:assistant" data-tone="ai" style="--i:3">
-      <div class="hm-ai-glow" aria-hidden="true"></div>
-      <div class="hm-ai-head">
-        <div class="hm-ai-orb" aria-hidden="true">${icon("sparkles", "i-lg")}</div>
-        <span class="hm-pill-tag dark">EN / ΕΛ</span>
+      <div class="hm-card-media">
+        <img src="./assets/studio/maker-assistant.png" alt="" loading="lazy" />
+        <span class="hm-pill-tag">EN / ΕΛ · AI</span>
       </div>
-      <h3>Teacher assistant</h3>
-      <p>Describe your lesson in English or Greek. Lingo drafts an editable plan and builds the sheets for you.</p>
-      <span class="hm-card-go">Ask Lingo ${icon("arrow-right", "i-sm")}</span>
+      <div class="hm-card-body">
+        <div class="hm-card-kicker"><span class="hm-card-ico">${icon("sparkles", "i-sm")}</span><h3>Teacher assistant</h3></div>
+        <p>Describe your lesson in English or Greek. Lingo drafts an editable plan and builds the sheets for you.</p>
+        <span class="hm-card-go">Ask Lingo ${icon("arrow-right", "i-sm")}</span>
+      </div>
     </button>
 
     <div class="hm-bento-class" aria-label="In class tools">

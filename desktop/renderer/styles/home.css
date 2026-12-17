@@ -332,7 +332,7 @@ button.hm-bento-card:active { transform: translateY(-1px) scale(0.988); }
 .hm-unit-foot { margin-top: auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 6px; }
 .hm-word-count { font-size: 12px; font-weight: 650; color: var(--text-3); font-variant-numeric: tabular-nums; }
 
-/* Card headers & bodies for Test Maker + Dictation */
+/* Card headers & bodies for Test Maker, Dictation & Teacher Assistant */
 .hm-card-kicker { display: flex; align-items: center; gap: 10px; }
 .hm-card-ico {
   display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 10px; corner-shape: squircle;
@@ -347,7 +347,6 @@ button.hm-bento-card:active { transform: translateY(-1px) scale(0.988); }
   background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px);
   border: 1px solid rgba(20, 23, 38, 0.08);
 }
-.hm-pill-tag.dark { color: #fff; background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.22); }
 
 .hm-card-media { position: relative; width: 100%; height: 128px; overflow: hidden; border-bottom: 1px solid var(--divider); }
 .hm-card-media img { width: 100%; height: 100%; object-fit: cover; transition: transform 520ms var(--ease-out); }
@@ -361,44 +360,6 @@ button.hm-bento-card:active { transform: translateY(-1px) scale(0.988); }
 .hm-card-go { margin-top: auto; padding-top: 6px; display: inline-flex; align-items: center; gap: 5px; font: 700 12.5px/1 var(--font-ui); color: color-mix(in oklab, var(--tone) 82%, var(--text)); }
 .hm-card-go .i { transition: transform 200ms var(--spring); }
 .hm-bento-card:hover .hm-card-go .i { transform: translateX(4px); }
-
-/* Teacher Assistant AI Bento card with Luminous Spark Orb */
-.hm-bento-ai {
-  padding: 20px 20px 18px;
-  color: #fff;
-  background: linear-gradient(145deg, #1d1a4a 0%, #332578 54%, #4f2f9a 100%);
-  border-color: rgba(167, 139, 250, 0.28);
-}
-.hm-ai-glow {
-  position: absolute; right: -45px; top: -45px; width: 170px; height: 170px; border-radius: 50%;
-  background: radial-gradient(circle, rgba(245, 158, 11, 0.34), transparent 68%); pointer-events: none;
-}
-.hm-ai-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
-.hm-ai-orb {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 17px;
-  corner-shape: squircle;
-  color: #fff;
-  background: linear-gradient(135deg, #7c5cff 0%, #c056f0 55%, #f59e0b 100%);
-  box-shadow: 0 10px 24px rgba(124, 92, 255, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-  transition: transform 260ms var(--spring), box-shadow 260ms ease;
-}
-.hm-ai-orb::after {
-  content: "";
-  position: absolute;
-  inset: -6px;
-  border-radius: 21px;
-  border: 1px solid rgba(196, 181, 253, 0.34);
-  pointer-events: none;
-}
-.hm-bento-ai:hover .hm-ai-orb { transform: translateY(-2px) scale(1.06) rotate(-4deg); box-shadow: 0 14px 30px rgba(124, 92, 255, 0.6); }
-.hm-bento-ai h3 { margin: 0 0 6px; font: 700 19.5px/1.2 var(--font-editorial); color: #fff; }
-.hm-bento-ai p { margin: 0; font-size: 12.5px; line-height: 1.5; color: rgba(255, 255, 255, 0.84); }
-.hm-bento-ai .hm-card-go { color: #fde68a; }
 
 /* Classroom Launchpad stacked pills */
 .hm-quick {
