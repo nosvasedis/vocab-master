@@ -1,13 +1,13 @@
 /* Vocab Master — who speaks a listening script, and with which voice (pure).
  * Three engines read listening scripts and read-aloud dictations:
  *   natural  — Kokoro, an open voice model that runs on the computer (free, offline after one download)
- *   studio   — Gemini voices with the teacher's own Gemini key (about 2 cents per test listening)
+ *   studio   — Gemini voices with the teacher's own Gemini key (a few cents per test listening; a free key works for a few a day)
  *   computer — the system's speechSynthesis voices (always there, robotic)
  * Speakers are cast by role (girl, boy, woman, man) from their names, so Mia and Tom never share a voice. */
 
 export const ENGINES = {
   natural: { label: "Natural voices", note: "Free · made on this computer · about 90 MB, downloaded once" },
-  studio: { label: "Studio voices (Gemini)", note: "The most lifelike · uses your Gemini key · about 2 cents per test listening" },
+  studio: { label: "Studio voices (Gemini)", note: "The most lifelike · uses your Gemini key · a few cents per test listening (a free key: a few listenings a day)" },
   computer: { label: "Computer voices", note: "Always available · sounds robotic" },
 };
 export const DEFAULT_ENGINE = "natural";
@@ -97,14 +97,46 @@ export function spokenText(text = "") {
     .trim();
 }
 
+/*
+ * What the natural voices (Kokoro) can't read well by themselves, written the way it is said. Checked with the
+ * phonemizer Kokoro uses (espeak-ng): "€5" came out "euros five", and "T-O-M" ran the letters together with no break.
+ *   €5 / 5€ / € 2.50 → "5 euros" / "2 euros 50"; €0.80 → "80 cents"
+ *   T-O-M, m-i-a → "T, O, M" / "M, I, A" (each letter said on its own, with a short break — a capital, so "A" is "ay");
+ *   Z is said "zed", as in British English (Cambridge)
+ * The studio voices read the script as it is (Gemini gets both right).
+ */
+const euros = (whole, part = "") => {
+  const w = Number(whole);
+  const c = part ? Number(part.padEnd(2, "0")) : 0;
+  if (!c) return `${w} ${w === 1 ? "euro" : "euros"}`;
+  if (!w) return `${c} cents`;
+  return `${w} ${w === 1 ? "euro" : "euros"} ${c}`;
+};
+export function naturalText(text = "") {
+  return String(text)
+    .replace(/€\s?(\d+)(?:[.,](\d{1,2}))?(?!\d)|\b(\d+)(?:[.,](\d{1,2}))?\s?€/g, (m, a, b, c, d) => euros(a ?? c, b ?? d))
+    .replace(/\b[A-Za-z](?:-[A-Za-z])+\b/g, (m) => m.toUpperCase().split("-").map((l) => (l === "Z" ? "zed" : l)).join(", "));
+}
+
 /** Dictation sentence with the punctuation said aloud ("…, comma, …, full stop."). */
 export function withPunctuation(s) {
   return String(s).replace(/,/g, ", comma,").replace(/\?\s*$/, ", question mark.").replace(/\.\s*$/, ", full stop.").replace(/!\s*$/, ", exclamation mark.");
 }
 
-/** Stable cache key for one spoken clip. */
-export function clipKey(engine, voice, speed, text) {
-  const s = `${engine}|${voice}|${Number(speed || 1).toFixed(2)}|${text}`;
+/** The natural voices' model (js/voices/kokoro-worker.js loads it). */
+export const KOKORO_MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
+export const KOKORO_DTYPE = "q8";
+/*
+ * The models the saved clips were first made with (until 2026-12). Their clips' keys carry no model name, so nothing
+ * already saved on teachers' computers is made (or paid for) again. A clip made by any other model has the model in
+ * its key, so a new model never plays an old model's clip. Never change these: change the model constants instead.
+ */
+const FIRST_MODELS = { natural: "onnx-community/Kokoro-82M-v1.0-ONNX q8", studio: "gemini-3.8-flash-tts" };
+
+/** Stable cache key for one spoken clip. model: the engine's model ("" or a first model → no model in the key). */
+export function clipKey(engine, voice, speed, text, model = "") {
+  const tag = model && model !== FIRST_MODELS[engine] ? `${model}|` : "";
+  const s = `${tag}${engine}|${voice}|${Number(speed || 1).toFixed(2)}|${text}`;
   let h1 = 0x811c9dc5, h2 = 0x01000193;
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);

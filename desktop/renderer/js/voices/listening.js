@@ -6,12 +6,13 @@
  * Same player API as studio/tts.js: playScript / readDictation return { stop(), done }. */
 import { prefs, savePrefs } from "../state.js";
 import { getApiKey } from "../bridge.js";
-import { castVoices, engineOf, naturalSpeed, spokenText, withPunctuation, clipKey, KOKORO_VOICES, GEMINI_VOICES } from "../../studio/voice-cast.js";
-import { dialogueRequests, singleRequest, replyAudio, studioError, STUDIO_USD_PER_SECOND } from "../../studio/gemini-voice.js";
+import { castVoices, engineOf, naturalSpeed, spokenText, naturalText, withPunctuation, clipKey, KOKORO_VOICES, GEMINI_VOICES, KOKORO_MODEL, KOKORO_DTYPE } from "../../studio/voice-cast.js";
+import { GEMINI_TTS_MODEL, dialogueRequests, singleRequest, replyAudio, studioError, studioUsdPerSecond } from "../../studio/gemini-voice.js";
 import { decodeWav, encodeWav, pcm16ToFloat, resample, trimSilence, level, pauseAfter, renderTrack, dictationTrack, dictationPause, RATE } from "../../studio/audio-track.js";
 import { playScript as playComputer, readDictation as readComputer, RATE as COMPUTER_RATE } from "../../studio/tts.js";
 
-const MODEL_URL = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model_quantized.onnx";
+const MODEL_URL = `https://huggingface.co/${KOKORO_MODEL}/resolve/main/onnx/model_quantized.onnx`;
+const NATURAL_MODEL = `${KOKORO_MODEL} ${KOKORO_DTYPE}`; // part of a clip's key (clipKey)
 export const NATURAL_DOWNLOAD_MB = 92;
 
 /* ── Which engine ─────────────────────────────────────────────────── */
@@ -105,7 +106,7 @@ function pruneClips(d) {
 }
 
 /* ── Natural voices (Kokoro in a worker) ──────────────────────────── */
-const naturalState = { worker: null, ready: false, loading: null, progress: 0, pending: new Map(), seq: 0, listeners: new Set() };
+const naturalState = { worker: null, ready: false, loading: null, progress: 0, pending: new Map(), jobs: new Map(), seq: 0, listeners: new Set() };
 function naturalWorker() {
   if (naturalState.worker) return naturalState.worker;
   const w = new Worker(new URL("./kokoro-worker.js", import.meta.url), { type: "module" });
@@ -119,10 +120,11 @@ function naturalWorker() {
     } else if (data.type === "audio") {
       const p = naturalState.pending.get(data.id);
       naturalState.pending.delete(data.id);
+      naturalState.jobs.delete(p?.key);
       p?.resolve(resample(data.samples, data.rate || RATE));
     } else if (data.type === "error") {
       const err = new Error(friendlyNaturalError(data.message));
-      if (data.id != null) { naturalState.pending.get(data.id)?.reject(err); naturalState.pending.delete(data.id); return; }
+      if (data.id != null) { const p = naturalState.pending.get(data.id); naturalState.jobs.delete(p?.key); p?.reject(err); naturalState.pending.delete(data.id); return; }
       naturalState.rejectLoad?.(err);
       resetNatural(err);
     }
@@ -134,6 +136,7 @@ function naturalWorker() {
 function resetNatural(err) {
   naturalState.pending.forEach((p) => p.reject(err));
   naturalState.pending.clear();
+  naturalState.jobs.clear();
   try { naturalState.worker?.terminate(); } catch { /* ignore */ }
   Object.assign(naturalState, { worker: null, ready: false, loading: null });
 }
@@ -155,12 +158,20 @@ export function prepareNatural(onProgress) {
   return naturalState.loading.finally(cleanup);
 }
 
-function naturalSpeak(text, voice, speed) {
+/** One clip from the natural voices. urgent: someone is waiting for it (Play, an audio file) — it goes before the
+ * clips made in the background. key: the clip's key, so a background clip can be made urgent later (hurryNatural). */
+function naturalSpeak(text, voice, speed, { urgent = false, key = "" } = {}) {
   const id = ++naturalState.seq;
   return new Promise((resolve, reject) => {
-    naturalState.pending.set(id, { resolve, reject });
-    naturalWorker().postMessage({ type: "speak", id, text, voice, speed });
+    naturalState.pending.set(id, { resolve, reject, key });
+    if (key) naturalState.jobs.set(key, id);
+    naturalWorker().postMessage({ type: "speak", id, text, voice, speed, urgent });
   });
+}
+/** A clip being made in the background is now waited for: make it next. */
+function hurryNatural(key) {
+  const id = naturalState.jobs.get(key);
+  if (id != null) naturalState.worker?.postMessage({ type: "urgent", id });
 }
 
 /* ── Studio voices (Gemini) ───────────────────────────────────────── */
@@ -194,7 +205,7 @@ function studioFetch(body) {
 }
 
 /** Rough studio cost for some text (≈13 characters a second of speech). */
-export const studioCostFor = (chars) => (chars / 13) * STUDIO_USD_PER_SECOND;
+export const studioCostFor = (chars, at = Date.now()) => (chars / 13) * studioUsdPerSecond(at);
 
 /* ── Segments: what gets spoken, cached clip by clip ──────────────── */
 /** A script as speakable segments: one per line (natural) or one per run of ≤2 speakers (studio). */
@@ -206,17 +217,16 @@ export function scriptSegments(lines, engine, levelId = "") {
       ...spoken[r.lines.at(-1)],
       first: spoken[r.lines[0]], // pauseAfter looks at the next run's first line (a narrator's "Number 2.")
       lines: r.lines,
-      key: clipKey("studio", r.body.generation_config.speech_config.speakers?.map((s) => s.voice).join("+") || r.body.generation_config.speech_config[0].voice, 1, JSON.stringify(r.body.input)),
+      key: clipKey("studio", r.body.generation_config.speech_config.speakers?.map((s) => s.voice).join("+") || r.body.generation_config.speech_config[0].voice, 1, JSON.stringify(r.body.input), GEMINI_TTS_MODEL),
       make: () => studioFetch(r.body),
     }));
   }
   const speed = naturalSpeed(levelId);
-  return spoken.map((l, i) => ({
-    ...l,
-    lines: [i],
-    key: clipKey("natural", cast[l.speaker].voice, speed, l.text),
-    make: () => naturalSpeak(l.text, cast[l.speaker].voice, speed),
-  }));
+  return spoken.map((l, i) => {
+    const said = naturalText(l.text); // "€5" → "5 euros", "T-O-M" → "T, O, M"
+    const key = clipKey("natural", cast[l.speaker].voice, speed, said, NATURAL_MODEL);
+    return { ...l, lines: [i], key, make: (urgent) => naturalSpeak(said, cast[l.speaker].voice, speed, { urgent, key }) };
+  });
 }
 
 /** Dictation segments: for each sentence a natural reading, then the slow reading(s). */
@@ -228,31 +238,40 @@ export function dictationSegments(sentences, engine, { repeats = 2, levelId = ""
       const slow = r > 0;
       const text = spokenText((slow || repeats === 1) && punctuation ? withPunctuation(s) : s);
       const speed = naturalSpeed(levelId, slow);
+      const studio = engine === "studio";
+      const said = studio ? text : naturalText(text);
+      const key = clipKey(engine, reader, studio ? (slow ? 0.9 : 1) : speed, `${levelId}|${said}`, studio ? GEMINI_TTS_MODEL : NATURAL_MODEL);
       out.push({
-        index: i, slow, text,
-        key: clipKey(engine, reader, engine === "studio" ? (slow ? 0.9 : 1) : speed, `${levelId}|${text}`),
-        make: engine === "studio"
+        index: i, slow, text, key,
+        make: studio
           ? () => studioFetch(singleRequest(text, reader, { levelId, slow }))
-          : () => naturalSpeak(text, reader, speed),
+          : (urgent) => naturalSpeak(said, reader, speed, { urgent, key }),
       });
     }
   });
   return out;
 }
 
-/** The clip for a segment: memory → IndexedDB → the engine (then stored). */
-const inflight = new Map();
-export function segmentClip(seg) {
-  if (inflight.has(seg.key)) return inflight.get(seg.key);
-  const p = (async () => {
+/** The clip for a segment: memory → IndexedDB → the engine (then stored). urgent: someone is waiting to hear it
+ * (Play, an audio file), so it is made before the clips made in the background (warmScripts). */
+const inflight = new Map(); // key → { p, urgent }
+export function segmentClip(seg, urgent = false) {
+  const on = inflight.get(seg.key);
+  if (on) {
+    // Started in the background: still looking in the cache (it will ask the engine as urgent), or already queued.
+    if (urgent && !on.urgent) { on.urgent = true; hurryNatural(seg.key); }
+    return on.p;
+  }
+  const job = { urgent, p: null };
+  job.p = (async () => {
     const cached = await readClip(seg.key);
     if (cached) return cached;
-    const samples = trimSilence(await seg.make());
+    const samples = trimSilence(await seg.make(job.urgent));
     await storeClip(seg.key, samples);
     return samples;
   })().finally(() => inflight.delete(seg.key));
-  inflight.set(seg.key, p);
-  return p;
+  inflight.set(seg.key, job);
+  return job.p;
 }
 /** Are all of a script's clips already made? */
 export async function segmentsReady(segs) {
@@ -355,7 +374,7 @@ async function trackClips(makeSegs, ctl, { onStatus, waitAll = false, durationOf
       await prepareNatural((p) => { if (!naturalState.ready) onStatus?.({ engine, phase: "download", progress: p }); });
     }
     onStatus?.({ engine, phase: "prepare", done: 0, total: segs.length });
-    const clips = segs.map(segmentClip);
+    const clips = segs.map((s) => segmentClip(s, true));
     clips.forEach((c) => c.catch(() => {})); // a failure is handled below, once
     await readyToStart(clips, {
       ctl, durationOf: (i, c) => durationOf(segs, i, c), waitAll: waitAll || engine === "studio",
@@ -468,7 +487,7 @@ async function makeClips(makeSegs, onStatus) {
     const segs = makeSegs(engine);
     let done = 0;
     onStatus?.({ engine, phase: "prepare", done, total: segs.length });
-    const clips = await Promise.all(segs.map((s) => segmentClip(s).then((c) => { onStatus?.({ engine, phase: "prepare", done: ++done, total: segs.length }); return c; })));
+    const clips = await Promise.all(segs.map((s) => segmentClip(s, true).then((c) => { onStatus?.({ engine, phase: "prepare", done: ++done, total: segs.length }); return c; })));
     return { engine, segs, clips };
   };
   try { return await run(); } catch (e) {

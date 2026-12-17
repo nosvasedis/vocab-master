@@ -24,7 +24,7 @@ export function pickVoice(e) {
   if (!b) return false;
   const id = b.dataset.voice;
   if (id === "studio" && !studioAvailable()) {
-    toast("The studio voices use your own Gemini key (about 2 cents per test). Add one in Settings → AI service → Google Gemini.", "info", { actions: [{ label: "Open settings", run: () => actions.openSettings() }] });
+    toast("The studio voices use your own Gemini key (a few cents per test; a free key from Google AI Studio works too, for a few listenings a day). Add one in Settings → AI service → Google Gemini.", "info", { actions: [{ label: "Open settings", run: () => actions.openSettings() }] });
     return false;
   }
   // Studio chosen but resting (quota, key): clicking it again tries it again.

@@ -47,11 +47,18 @@ export function createLedger({ file = path.join(ROOT, "work", "state", "ledger.j
   };
 }
 
-/** USD cost of a Gemini TTS call from token counts. */
-export function geminiCost(model, { inTok = 0, outTok = 0, mode = "standard" } = {}) {
+/** How much a model's listed rates are multiplied by on a day (content/pricing.json → geminiRises: the TTS rates
+ * double from 2027-01-01). at: a Date or ms. */
+export function geminiRise(model, at = Date.now()) {
+  const t = at instanceof Date ? at.getTime() : at;
+  return (PRICING.geminiRises || []).reduce((f, r) => (r.models.includes(model) && t >= Date.parse(`${r.from}T00:00:00Z`) ? f * r.factor : f), 1);
+}
+
+/** USD cost of a Gemini TTS call from token counts (at the rates of the day `at`, today by default). */
+export function geminiCost(model, { inTok = 0, outTok = 0, mode = "standard", at = Date.now() } = {}) {
   const rate = PRICING.gemini[model]?.[mode];
   if (!rate) throw new Error(`No pricing for ${model} (${mode}) in content/pricing.json`);
-  return (inTok * rate.in + outTok * rate.out) / 1e6;
+  return ((inTok * rate.in + outTok * rate.out) / 1e6) * geminiRise(model, at);
 }
 
 /** USD cost of a direct DeepSeek text call from token counts. */
@@ -62,8 +69,8 @@ export function deepseekCost(model, { inTok = 0, outTok = 0 } = {}) {
 }
 
 /** Estimated USD for `seconds` of Gemini TTS audio plus `inTok` input tokens. */
-export function estimateGeminiTts(model, seconds, { inTok = 0, mode = "batch" } = {}) {
-  return geminiCost(model, { inTok, outTok: seconds * PRICING.audioTokensPerSecond, mode });
+export function estimateGeminiTts(model, seconds, { inTok = 0, mode = "batch", at } = {}) {
+  return geminiCost(model, { inTok, outTok: seconds * PRICING.audioTokensPerSecond, mode, at });
 }
 
 function writeBudgetDoc(file, data, caps) {

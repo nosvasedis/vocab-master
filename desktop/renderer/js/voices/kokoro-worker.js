@@ -1,11 +1,11 @@
 /* Vocab Master — natural voices worker: Kokoro-82M (Apache-2.0) speaking on this computer.
  * Runs off the main thread so the app stays smooth. The model (about 90 MB, 8-bit) downloads once from
  * Hugging Face and is kept in the browser cache; each voice (≈0.5 MB) is cached on first use.
- * Messages in:  { type: "load" } · { type: "speak", id, text, voice, speed }
+ * Messages in:  { type: "load" } · { type: "speak", id, text, voice, speed, urgent } · { type: "urgent", id }
  * Messages out: { type: "progress", loaded, total } · { type: "ready", threads } · { type: "audio", id, samples, rate } · { type: "error", id?, message } */
 import { KokoroTTS, env, transformersEnv } from "../../vendor/kokoro/kokoro.web.js";
+import { KOKORO_MODEL as MODEL, KOKORO_DTYPE } from "../../studio/voice-cast.js";
 
-const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 const VENDOR = new URL("../../vendor/kokoro/", import.meta.url).href;
 env.wasmPaths = VENDOR;
 // Several threads only when the page is cross-origin isolated (the desktop app); 4 was the fastest in tests.
@@ -40,7 +40,7 @@ const files = new Map(); // file → { loaded, total }
 
 function load() {
   loading ||= prepareThreads().then(() => KokoroTTS.from_pretrained(MODEL, {
-    dtype: "q8",
+    dtype: KOKORO_DTYPE,
     device: "wasm",
     progress_callback: (p) => {
       if (p.status !== "progress" || !p.total) return;
@@ -54,22 +54,40 @@ function load() {
   return loading;
 }
 
-// One sentence at a time, in order: the engine is single-file and the player wants the first lines first.
-let queue = Promise.resolve();
+/*
+ * One sentence at a time: the engine is single-file. In order, except that a clip someone is waiting to hear (Play,
+ * an audio file: `urgent`) goes before the clips made in the background for later (warmScripts).
+ */
+const jobs = [];
+let busy = false;
+async function pump() {
+  if (busy || !jobs.length) return;
+  busy = true;
+  const i = Math.max(0, jobs.findIndex((j) => j.urgent));
+  const data = jobs.splice(i, 1)[0];
+  try {
+    const tts = await load();
+    const out = await tts.generate(data.text, { voice: data.voice, speed: data.speed || 1 });
+    const samples = out.audio instanceof Float32Array ? out.audio : new Float32Array(out.audio);
+    postMessage({ type: "audio", id: data.id, samples, rate: out.sampling_rate }, [samples.buffer]);
+  } catch (e) {
+    postMessage({ type: "error", id: data.id, message: String(e?.message || e) });
+  } finally {
+    busy = false;
+    pump();
+  }
+}
 self.onmessage = ({ data }) => {
   if (data?.type === "load") {
     load().catch((e) => postMessage({ type: "error", message: String(e?.message || e) }));
     return;
   }
+  if (data?.type === "urgent") {
+    const job = jobs.find((j) => j.id === data.id);
+    if (job) job.urgent = true;
+    return;
+  }
   if (data?.type !== "speak") return;
-  queue = queue.then(async () => {
-    try {
-      const tts = await load();
-      const out = await tts.generate(data.text, { voice: data.voice, speed: data.speed || 1 });
-      const samples = out.audio instanceof Float32Array ? out.audio : new Float32Array(out.audio);
-      postMessage({ type: "audio", id: data.id, samples, rate: out.sampling_rate }, [samples.buffer]);
-    } catch (e) {
-      postMessage({ type: "error", id: data.id, message: String(e?.message || e) });
-    }
-  });
+  jobs.push(data);
+  pump();
 };

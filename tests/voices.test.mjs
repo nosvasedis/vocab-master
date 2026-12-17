@@ -2,8 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { speakerRole, castVoices, naturalSpeed, studioStyle, spokenText, withPunctuation, clipKey, engineOf, ENGINES, KOKORO_VOICES, GEMINI_VOICES } from "../desktop/renderer/studio/voice-cast.js";
-import { speakerRuns, dialogueRequests, singleRequest, replyAudio, studioError, GEMINI_TTS_MODEL, STUDIO_USD_PER_SECOND } from "../desktop/renderer/studio/gemini-voice.js";
+import { speakerRole, castVoices, naturalSpeed, studioStyle, spokenText, naturalText, withPunctuation, clipKey, KOKORO_MODEL, KOKORO_DTYPE, engineOf, ENGINES, KOKORO_VOICES, GEMINI_VOICES } from "../desktop/renderer/studio/voice-cast.js";
+import { speakerRuns, dialogueRequests, singleRequest, replyAudio, studioError, GEMINI_TTS_MODEL, studioUsdPerSecond } from "../desktop/renderer/studio/gemini-voice.js";
 import { encodeWav, decodeWav, pcm16ToFloat, resample, trimSilence, level, pauseAfter, trackLayout, renderTrack, audioFileName, RATE } from "../desktop/renderer/studio/audio-track.js";
 
 const tone = (sec, amp = 0.3, rate = RATE) => Float32Array.from({ length: Math.round(sec * rate) }, (_, i) => amp * Math.sin(i / 8));
@@ -64,7 +64,8 @@ test("Gemini studio requests: one conversational request per run of two speakers
   assert.equal(replyAudio({ steps: [{ type: "model_output", content: [{ type: "audio", data: "QUJD" }] }] }), "QUJD");
   assert.equal(replyAudio({}), "");
   assert.match(studioError(429, "{}"), /quota/);
-  assert.ok(STUDIO_USD_PER_SECOND * 60 < 0.02, "a minute of studio speech costs under 2 cents");
+  assert.ok(studioUsdPerSecond(Date.parse("2026-12-17")) * 60 < 0.02, "a minute of studio speech costs under 2 cents in 2026");
+  assert.equal(studioUsdPerSecond(Date.parse("2027-01-01T00:00:00Z")), studioUsdPerSecond(Date.parse("2026-12-31T00:00:00Z")) * 2, "and twice that from 2027");
 });
 
 test("WAV round trip, raw PCM, resampling, trimming and levelling", () => {
@@ -112,4 +113,24 @@ test("the natural voices ship with the app: Kokoro web bundle, its WebAssembly a
   assert.match(protocol, /"cross-origin-embedder-policy", "credentialless"/);
   assert.match(fs.readFileSync(new URL("../desktop/src-tauri/src/net.rs", import.meta.url), "utf8"), /rest == "interactions"/, "desktop forwards studio-voice requests");
   assert.match(fs.readFileSync(new URL("../proxy.js", import.meta.url), "utf8"), /\|interactions\)\$\/\.test\(apiPath\)/, "proxy.js forwards studio-voice requests");
+});
+
+test("natural voices: euros and spelled names are written the way they are said", () => {
+  assert.equal(naturalText("It costs €5."), "It costs 5 euros.");
+  assert.equal(naturalText("Tickets are 2.50€ each."), "Tickets are 2 euros 50 each.");
+  assert.equal(naturalText("Only € 0.80!"), "Only 80 cents!");
+  assert.equal(naturalText("Just €1."), "Just 1 euro.");
+  assert.equal(naturalText("My name is T-O-M."), "My name is T, O, M.");
+  assert.equal(naturalText("It's m-i-a."), "It's M, I, A.");
+  assert.equal(naturalText("L-I-Z-Z-Y"), "L, I, zed, zed, Y");
+  // Ordinary hyphenated words stay as they are.
+  assert.equal(naturalText("A T-shirt, an x-ray and an e-mail."), "A T-shirt, an x-ray and an e-mail.");
+});
+
+test("clip keys: the first models keep the old keys, another model gets new ones", () => {
+  const old = clipKey("natural", "af_heart", 0.9, "Hi.");
+  assert.equal(clipKey("natural", "af_heart", 0.9, "Hi.", `${KOKORO_MODEL} ${KOKORO_DTYPE}`), old);
+  assert.equal(clipKey("studio", "Kore", 1, "Hi.", GEMINI_TTS_MODEL), clipKey("studio", "Kore", 1, "Hi."));
+  assert.notEqual(clipKey("natural", "af_heart", 0.9, "Hi.", "onnx-community/Kokoro-82M-v1.1-ONNX q8"), old);
+  assert.notEqual(clipKey("studio", "Kore", 1, "Hi.", "gemini-4-flash-tts"), clipKey("studio", "Kore", 1, "Hi."));
 });

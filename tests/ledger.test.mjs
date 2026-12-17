@@ -30,8 +30,17 @@ test("unknown provider has no budget", () => {
 });
 
 test("gemini TTS pricing matches the table", () => {
+  const dec = Date.parse("2026-12-17T12:00:00Z");
   // 1M audio tokens on Flash batch = $4.50
-  assert.equal(geminiCost("gemini-3.8-flash-tts", { outTok: 1e6, mode: "batch" }), 4.5);
+  assert.equal(geminiCost("gemini-3.8-flash-tts", { outTok: 1e6, mode: "batch", at: dec }), 4.5);
   // 1 hour of Flash-Lite batch audio = 90k tokens × $3/M = $0.27
-  assert.equal(estimateGeminiTts("gemini-3.8-flash-lite-tts", 3600).toFixed(2), "0.27");
+  assert.equal(estimateGeminiTts("gemini-3.8-flash-lite-tts", 3600, { at: dec }).toFixed(2), "0.27");
+});
+
+test("gemini TTS rates double from 2027-01-01", () => {
+  assert.equal(geminiCost("gemini-3.8-flash-tts", { outTok: 1e6, mode: "batch", at: Date.parse("2026-12-31T23:59:59Z") }), 4.5);
+  assert.equal(geminiCost("gemini-3.8-flash-tts", { outTok: 1e6, mode: "batch", at: Date.parse("2027-01-01T00:00:00Z") }), 9);
+  assert.equal(estimateGeminiTts("gemini-3.8-flash-lite-tts", 3600, { at: new Date("2027-02-01") }).toFixed(2), "0.54");
+  // Text models don't change.
+  assert.equal(geminiCost("gemini-2.5-flash-lite", { outTok: 1e6, at: Date.parse("2027-06-01") }), 0.4);
 });

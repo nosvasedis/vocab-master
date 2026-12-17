@@ -8,8 +8,12 @@ import { spokenText, studioStyle } from "./voice-cast.js";
 import { isMark } from "./listening-sync.js";
 
 export const GEMINI_TTS_MODEL = "gemini-3.8-flash-tts";
-/** USD per second of speech: $9 per 1M output tokens × 25 audio tokens a second (content/pricing.json). */
-export const STUDIO_USD_PER_SECOND = (9 / 1e6) * 25;
+/** USD per second of speech on a day: $9 per 1M output tokens × 25 audio tokens a second, doubled from 2027-01-01
+ * (content/pricing.json → geminiRises). at: a Date or ms, today by default. */
+export const studioUsdPerSecond = (at = Date.now()) => {
+  const t = at instanceof Date ? at.getTime() : at;
+  return ((t >= Date.parse("2027-01-01T00:00:00Z") ? 18 : 9) / 1e6) * 25;
+};
 
 const textItem = (text, { speaker = "", style = "" } = {}) => {
   const meta = { type: "speech_metadata" };
@@ -80,7 +84,7 @@ export function studioError(status, bodyText = "") {
   try { detail = JSON.parse(bodyText)?.error?.message || ""; } catch { detail = String(bodyText).slice(0, 160); }
   if (status === 401 || /API key not valid|API_KEY_INVALID/i.test(detail)) return "Google rejected the Gemini key. Check it in Settings.";
   if (status === 403) return `Google refused the studio voices (403)${detail ? `: ${detail}` : ""}.`;
-  if (status === 429) return "The Gemini voice quota is used up for now (429).";
+  if (status === 429) return "The Gemini voice quota is used up for now (429) — a free Gemini key allows only a few listenings a day.";
   if (status >= 500) return `Gemini voices are having trouble right now (${status}).`;
   return `Gemini voices error ${status}${detail ? `: ${detail}` : ""}`;
 }
