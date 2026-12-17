@@ -98,10 +98,11 @@ td.editable-vocab:hover { box-shadow: inset 0 0 0 2px #b7aefc; }
 
 export function initPreview() {
   shadow = $("paper").attachShadow({ mode: "open" });
-  themePicker = mountPaperThemePicker($("pageSettings"), { get: currentTheme, classId: () => state.data?.meta?.classProfile || state.profileId, onPick: pickTheme });
+  themePicker = mountPaperThemePicker($("headerCard"), { get: currentTheme, classId: () => state.data?.meta?.classProfile || state.profileId, onPick: pickTheme });
   for (let i = 1; i <= 20; i++) $("pageTarget").add(new Option(String(i), String(i)));
-  $("pageSettings").addEventListener("change", (e) => {
-    if (!state.data) return;
+  // "This sheet": the written-test copy and the A4 page settings (the sheet switches save themselves, below).
+  $("inspPaneSheet").addEventListener("change", (e) => {
+    if (!state.data || e.target.matches("[data-layout]")) return;
     if (e.target === $("copyMode")) {
       state.preview.layout.dictation = { ...sheetLayout("dictation"),
         studentHeader: e.target.value === "individual", reuseNote: e.target.value === "shared" };
@@ -138,7 +139,25 @@ export function initPreview() {
     value: state.preview.textSize || "standard",
     onChange: (v) => { state.preview.textSize = v; saveLayout(); },
   });
-  $("optAnswers").addEventListener("change", (e) => { state.preview.showAnswers = e.target.checked; emit("preview"); renderPaper(); });
+  // Answers on screen: a toggle beside the sheet switch (never printed).
+  $("optAnswers").addEventListener("click", () => {
+    state.preview.showAnswers = !state.preview.showAnswers;
+    $("optAnswers").setAttribute("aria-pressed", String(state.preview.showAnswers));
+    emit("preview");
+    renderPaper();
+  });
+  // On narrow screens the inspector is a drawer: "Export & options" opens it; the scrim, × and Esc close it.
+  const drawer = (open) => {
+    $("previewLayout").classList.toggle("insp-open", open);
+    $("inspToggle").setAttribute("aria-expanded", String(open));
+    if (open) requestAnimationFrame(() => { $("inspClose").focus({ preventScroll: true }); densitySeg?.refresh(); textSizeSeg?.refresh(); });
+  };
+  $("inspToggle").addEventListener("click", () => drawer(!$("previewLayout").classList.contains("insp-open")));
+  $("inspClose").addEventListener("click", () => { drawer(false); $("inspToggle").focus({ preventScroll: true }); });
+  $("inspScrim").addEventListener("click", () => drawer(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && $("previewLayout").classList.contains("insp-open") && !document.querySelector(".dialog-backdrop, dialog[open]")) drawer(false);
+  });
   // Word coverage: a word on the sheets is found there; a word on neither sheet (or the button) opens "Put words on the sheets".
   $("coveragePanel").addEventListener("click", (e) => {
     const b = e.target.closest("[data-cov-find]");
@@ -231,7 +250,7 @@ export function initPreview() {
         p.classList.toggle("active", on);
         p.classList.toggle("hidden", !on);
       });
-      if (target === "layout") {
+      if (target === "design") {
         requestAnimationFrame(() => {
           densitySeg?.refresh();
           textSizeSeg?.refresh();
@@ -248,12 +267,12 @@ export function renderPreview() {
   sheetSeg.set(state.preview.sheet);
   densitySeg.set(state.preview.density);
   textSizeSeg.set(state.preview.textSize || "standard");
-  $("optAnswers").checked = state.preview.showAnswers;
+  $("optAnswers").setAttribute("aria-pressed", String(!!state.preview.showAnswers));
   renderLayoutControls();
   const has = !!state.data;
   themePicker?.refresh();
   $("paperThemeCard")?.classList.toggle("hidden", !has);
-  ["btnExportPack", "btnDocx", "btnPdf", "btnPrint", "btnDuplicate"].forEach((id) => { $(id).disabled = !has; });
+  ["btnExportPack", "btnDocx", "btnPdf", "btnPrint", "btnDuplicate", "optAnswers"].forEach((id) => { $(id).disabled = !has; });
   if (has) {
     const names = papers().map((sh) => SHEET_NAME[sh]).join(", ").replace(/, (?=[^,]*$)/, " & ");
     $("packNote").textContent = desktop() ? `${names} as Word + PDF.` : `Downloads ${names} as Word documents.`;
@@ -300,7 +319,8 @@ function renderLayoutControls() {
   const choices = (exercises || []).map((ex, i) => i
     ? `<label><input type="checkbox" value="${i}" ${settings.breaks.includes(i) ? "checked" : ""}>Ex. ${esc(ex.number ?? i + 1)}</label>` : "").join("");
   $("pageBreaks").innerHTML = choices ? `<div class="insp-sub">Start on a new page</div><div class="page-chips">${choices}</div>` : "";
-  $("layoutFor").textContent = `· ${SHEET_NAME[sheet]}`;
+  $("layoutFor").textContent = SHEET_NAME[sheet];
+  $("exportFor").textContent = SHEET_NAME[sheet];
   $("picStyle").value = prefs.pictureStyle || "emoji";
   $("picHint").textContent = `${PICTURE_STYLES[prefs.pictureStyle || "emoji"].hint} — all sheets, Word files and games.`;
   document.querySelectorAll("[data-layout-row]").forEach((row) => row.classList.toggle("hidden", !LAYOUT_ROWS[sheet].includes(row.dataset.layoutRow)));
@@ -345,7 +365,7 @@ function renderPaper() {
   const mix = Object.entries(worksheetMix(tasks, state.data.meta.classProfile))
     .filter(([, n]) => n).map(([kind, n]) => n + " " + kind);
   $("skillMix").textContent = mix.length ? "Questions by task · " + mix.join(" · ") : "";
-  $("optAnswers").closest("label").classList.toggle("hidden", sheet === "answer");
+  $("optAnswers").hidden = sheet === "answer";
   const withAnswers = state.preview.showAnswers && sheet !== "answer";
   const result = paperPages(sheet, withAnswers);
   const printed = withAnswers ? paperPages(sheet) : result;
@@ -681,6 +701,9 @@ function renderCoverage() {
   const lingoTested = val.coverage?.lingo?.testedCount ?? 0;
   const words = val.coverage?.dictation?.words || [];
   const sheets = wsSheetsOf(state.data);
+  // A dot on the Coverage tab when a word is missing from the test (or the sheets are for an older word list).
+  const tested = sheets.includes("dictation") ? "dictation" : "lingo";
+  $("covTabDot").classList.toggle("hidden", !stale && words.every((w) => w[tested].length));
   // A unit with only the Lingo Launcher: coverage is about its practice (there is no Dictation to put words on).
   if (!sheets.includes("dictation")) {
     const inLingo = words.filter((w) => w.lingo.length).length;
