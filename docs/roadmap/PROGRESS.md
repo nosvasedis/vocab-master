@@ -8,6 +8,7 @@
 - **Icons:** `desktop/build/icon.png` (512) and `icon.ico` (16–256) are now the redesign's winged open-book mark (`renderer/assets/vocab-master-mark.png`, 256 px, the only copy in the repo) with rounded corners like the splash tile; `vocab-master-mark-source.png` is that mark. Tauri uses them for the exe, window/taskbar, installer and shortcuts. A sharper exe icon at 512 needs a larger original of the mark.
 - **Version 5.0.0** in `package.json`, `desktop/package.json` (+ lock), `Cargo.toml`/`Cargo.lock`, the exe names in both READMEs. Window title and page `<title>`: "Vocab Master 5"; installer short description too.
 - **Kept on purpose:** `productName`/`mainBinaryName` "Vocab Master", identifier and the data folder (`paths.rs` APP_NAME): changing them would install 5 beside 4 instead of updating it, and lose the self-update chain. `SHELL_API` unchanged (no new shell commands), so 4.x apps keep taking page updates.
+- **Favicons:** the app page already uses the new mark; the phone page (Lingo Live) and the sign-in page in `firebase/public` now have it too (`favicon.png`, `apple-touch-icon.png`). They reach phones with the next `node scripts/live/build-play.mjs --deploy`.
 - **Release:** after the item 1–4 and 7 threads land on main, `npm run release` (Windows, signing key). 4.x copies update themselves.
 - Tests: `npm test` 774 pass, 0 fail (1 skipped); `npm run test:shell` 33 pass. Not run: `npm run smoke` and `npm run dist` (need Windows).
 
