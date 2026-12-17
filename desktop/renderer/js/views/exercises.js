@@ -9,7 +9,7 @@ import {
   normalizeTune, isDefaultTune, tunedProfile,
 } from "../../app.js";
 import { $, esc, icon, plural, toast, segmented, confirmDialog, withBusy } from "../ui.js";
-import { state, emit, on, buildForm, filledWords, bookTitle, unitNumber, pageRange, worksheetFreshness, detachWorksheet } from "../state.js";
+import { state, emit, on, buildForm, filledWords, bookTitle, unitNumber, pageRange, worksheetFreshness, detachWorksheet, prefs } from "../state.js";
 import { getApiKey, isAiReady, getProvider, chatgptUsageLimited, manageChatGPTUsage } from "../bridge.js";
 import { actions } from "../actions.js";
 import { stepperHtml } from "./studio-common.js";
@@ -836,7 +836,10 @@ export async function runGenerate(mode = "full") {
     if (mode === "dictation" && state.data) result = await regenerateDictationOnly(form, apiKey, state.data, { plan, tune: state.ex.tune });
     else if (mode === "lingo" && state.data) result = await regenerateLingoPracticeOnly(form, apiKey, state.data, { plan, tune: state.ex.tune });
     else result = await generateWorksheets(form, apiKey, { plan });
+    const keepTheme = state.data?.meta?.paperTheme;
     state.data = normalizeWorksheetExercises(result.data);
+    // The unit keeps its paper design; a new unit starts with the teacher's last choice (Step 4 → Paper design).
+    if (state.data.meta && !state.data.meta.paperTheme && (keepTheme || prefs.paperTheme)) state.data.meta.paperTheme = keepTheme || prefs.paperTheme;
     // A one-sheet rewrite keeps the other sheet as it is: the plan says what the worksheet now holds.
     state.plan = result.plan || state.plan;
     try {
