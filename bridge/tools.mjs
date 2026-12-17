@@ -244,18 +244,34 @@ function findEdge() {
   return candidates.find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } }) || null;
 }
 
+/* The browser prints to a new file next to the PDF; only a finished print replaces the old one, so a failed
+ * export never leaves an earlier PDF of the same name to be handed back as if it were new. */
 function printPdf(htmlFile, pdfFile) {
   const browser = findEdge();
   if (!browser) return Promise.reject(new Error("PDF needs Microsoft Edge or Chrome (set VM_BRIDGE_BROWSER). Export html or docx instead."));
   const profile = path.join(dataDir(), "pdf-browser");
+  const part = path.join(path.dirname(pdfFile), `.${path.basename(pdfFile, ".pdf")}.${process.pid}-${Date.now().toString(36)}.part.pdf`);
+  const drop = () => { try { fs.rmSync(part, { force: true }); } catch { /* best effort */ } };
   return new Promise((resolve, reject) => {
     execFile(browser, ["--headless=new", "--disable-gpu", "--no-first-run", "--allow-file-access-from-files", `--user-data-dir=${profile}`,
-      "--no-pdf-header-footer", "--virtual-time-budget=4000", `--print-to-pdf=${pdfFile}`, pathToFileURL(htmlFile).href],
+      "--no-pdf-header-footer", "--virtual-time-budget=4000", `--print-to-pdf=${part}`, pathToFileURL(htmlFile).href],
     { timeout: 90_000, windowsHide: true }, (err) => {
-      if (fs.existsSync(pdfFile) && fs.statSync(pdfFile).size > 0) resolve(pdfFile);
-      else reject(new Error(`PDF export failed${err ? `: ${err.message}` : ""}.`));
+      if (!isPdf(part)) { drop(); return reject(new Error(`PDF export failed${err ? `: ${err.message}` : ""}.`)); }
+      try { fs.renameSync(part, pdfFile); } catch (e) {
+        drop();
+        return reject(new Error(`PDF export could not replace ${pdfFile} (is it open in another program? Close it and export again): ${e.message}`));
+      }
+      resolve(pdfFile);
     });
   });
+}
+
+function isPdf(file) {
+  try {
+    if (fs.statSync(file).size < 5) return false;
+    const fd = fs.openSync(file, "r");
+    try { const head = Buffer.alloc(5); fs.readSync(fd, head, 0, 5, 0); return head.toString("latin1") === "%PDF-"; } finally { fs.closeSync(fd); }
+  } catch { return false; }
 }
 
 const safeName = (s) => String(s).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "").replace(/\s+/g, " ").trim().slice(0, 120) || "Worksheet";
