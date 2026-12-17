@@ -578,7 +578,6 @@
 /* "Already in the test · Part 2": where an exercise is already used */
 .tl-used { display: inline-flex; align-self: flex-start; align-items: center; gap: 5px; min-height: 22px; padding: 2px 9px 2px 7px; border: 1px solid color-mix(in srgb, #7c3aed 30%, transparent); border-radius: 99px; color: #6d28d9; background: color-mix(in srgb, #8b5cf6 12%, transparent); font: 750 10.5px/1.2 var(--font-ui); letter-spacing: 0.02em; }
 .tl-used .i { width: 12px; height: 12px; stroke-width: 2.6; flex: none; }
-.tl-card.in-use { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #8b5cf6 45%, transparent); }
 :root[data-theme="dark"] .tl-used { color: #c4b5fd; border-color: color-mix(in srgb, #a78bfa 40%, transparent); background: color-mix(in srgb, #8b5cf6 20%, transparent); }
 :root[data-theme="dark"] .tk-fit.fit-great { color: #4ade80; }
 :root[data-theme="dark"] .tk-rec { color: #fbbf24; }
@@ -635,39 +634,6 @@
 .tx-body p { margin: 0 0 6px; }
 .tx-words { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #d8d3c7; }
 .tx-words span { padding: 1px 7px; border-radius: 99px; background: #eef2ff; color: #3a4bb0; font: 650 11px/1.6 var(--font-ui); }
-
-/* The exercise library (a wide dialog) */
-.dialog.tl-dialog { width: min(1180px, calc(100vw - 32px)); max-height: calc(100vh - 40px); }
-.tl-dialog .dialog-body { gap: 12px; padding-top: 12px; }
-.tl-tabs { position: sticky; top: -12px; z-index: 2; display: flex; flex: none; gap: 6px; margin: -12px -24px 0; padding: 12px 24px 10px; overflow-x: auto; background: var(--surface); border-bottom: 1px solid var(--divider); }
-.tl-tab { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-2); font: 700 13px/1 var(--font-ui); cursor: pointer; white-space: nowrap; transition: all var(--dur-fast) var(--ease); }
-.tl-tab > span { font-size: 16px; }
-.tl-tab small { min-width: 20px; padding: 2px 6px; border-radius: 99px; background: var(--surface-3); color: var(--text-3); font-size: 11px; }
-.tl-tab:hover { border-color: var(--skill); color: var(--text); }
-.tl-tab.active { border-color: var(--skill); background: color-mix(in srgb, var(--skill) 12%, var(--surface)); color: var(--text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--skill) 14%, transparent); }
-.tl-tab.active small { background: var(--skill); color: #fff; }
-.tl-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-.tl-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 12px; font-weight: 700; color: var(--text-2); }
-.tl-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.tl-legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--k); }
-.tl-legend small { font-weight: 550; color: var(--text-3); }
-.tl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: stretch; }
-.tl-card { --k: var(--fam-productive); position: relative; display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 13px; border: 1.5px solid var(--border); border-radius: 16px; background: var(--surface); text-align: left; cursor: pointer; overflow: hidden; transition: border-color var(--dur), box-shadow var(--dur), transform var(--dur) var(--ease); }
-.tl-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--k); opacity: 0.8; }
-.tl-card:hover:not(.blocked) { border-color: color-mix(in srgb, var(--k) 55%, var(--border)); transform: translateY(-2px); box-shadow: var(--shadow); }
-.tl-card:focus-visible { outline: none; box-shadow: var(--ring); }
-.tl-card.current { border-color: var(--skill); background: color-mix(in srgb, var(--skill) 5%, var(--surface)); }
-.tl-card.fit-easy:not(.current), .tl-card.fit-stretch:not(.current) { background: color-mix(in srgb, var(--surface-2) 55%, var(--surface)); }
-.tl-card.blocked { opacity: 0.55; cursor: not-allowed; }
-.tl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-.tl-title { font: 750 15px/1.25 var(--font-display); color: var(--text); }
-.tl-blurb { font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
-.tl-card .tkp { margin-top: auto; }
-.tl-trains { display: flex; flex-wrap: wrap; gap: 4px; }
-.tl-trains span { padding: 2px 7px; border-radius: 6px; background: var(--surface-2); font: 600 11px/1.4 var(--font-ui); color: var(--text-3); }
-.tl-trains span::before { content: "#"; opacity: 0.6; }
-.tl-block { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 650; color: var(--warning-ink); }
-.tl-empty { grid-column: 1 / -1; padding: 30px; text-align: center; color: var(--text-3); }
 
 /* Step 4: final touches + the ready card */
 .mk-finish { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 18px; align-items: start; }
@@ -1374,8 +1340,6 @@
 .tune-card { margin-top: 18px; }
 .tune-card .tune-panel { margin-top: 0; }
 .tune-foot { margin: 10px 0 0; font-size: 12px; color: var(--text-3); }
-.tl-title .tl-id { margin-left: 4px; font: 700 10.5px/1 var(--font-ui); color: var(--text-3); vertical-align: 2px; }
-.tl-dot { width: 9px; height: 9px; border-radius: 3px; background: var(--k); }
 @media (max-width: 760px) { .ws-plan-bar { flex-direction: column; align-items: stretch; } }
 
 /* Header dialog: the words of each line, left and right side */

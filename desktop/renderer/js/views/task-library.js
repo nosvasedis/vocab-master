@@ -61,65 +61,149 @@ export function usedBadge(places, where) {
   return `<span class="tl-used" data-tip="${esc(`${many ? `${places.length} times` : "Once"} in ${where}: ${places.join(", ")}`)}">${icon("layers", "i-xs")}${many ? `${places.length}× ` : ""}Already in ${esc(where)} · ${esc(list)}</span>`;
 }
 
-function card(t, { levelId, current, src, recommended, used = {} }) {
-  const block = src ? taskBlock(t.id, src) : "";
-  const fit = taskFit(t.id, levelId);
-  const isCurrent = t.id === current;
-  const inUse = used[t.id] || [];
-  return `<button type="button" class="tl-card kind-${esc(t.kind)} fit-${fit.fit}${isCurrent ? " current" : ""}${inUse.length ? " in-use" : ""}${block ? " blocked" : ""}" data-task="${esc(t.id)}" data-skill="${esc(t.skill)}"${block ? ` aria-disabled="true"` : ""}>
-    <span class="tl-top">${taskBadges(t.id, levelId)}${recommended.includes(t.id) ? `<span class="tk-rec">${icon("star", "i-xs")}Lingo's pick</span>` : ""}${isCurrent ? `<span class="tl-now">${icon("check", "i-xs")}In this part</span>` : ""}</span>
-    ${usedBadge(inUse, "the test")}
-    <b class="tl-title">${esc(t.label)}</b>
-    <span class="tl-blurb">${esc(t.blurb || "")}</span>
-    ${sampleHtml(t.id)}
-    <span class="tl-trains">${(t.trains || []).map((x) => `<span>${esc(x)}</span>`).join("")}</span>
-    ${block ? `<span class="tl-block">${icon("alert", "i-xs")}${esc(block[0].toUpperCase() + block.slice(1))}</span>` : ""}
+/* ── The picker dialog (Test Maker parts and worksheet exercises share it) ───────────────────────────────
+ * Laid out like the makers' choice screens ("How will you dictate?"): a calm card per exercise with its paper
+ * specimen on top, the kind as a small coloured mark, the name, what the children do, and one line saying how it
+ * suits the class. Exercises that suit the class come first, under their own heading; a search finds any by name,
+ * description or what it trains. */
+
+const KIND_ICON = { recognise: "eye", recall: "pencil", create: "sparkles" };
+const firstUpper = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
+
+/**
+ * One exercise card. t: the task (TASKS[id] or wsTask(id)); fit: { fit, label }; block: why it can't be used now
+ * (or ""); rec: in Lingo's mix / Lingo's pick; recLabel; nowLabel: what the current one says; used: where it already
+ * is; where: "the test", …; note: extra HTML from the caller (trusted, already escaped); showId: print the code.
+ */
+function pickCard(t, { fit, block = "", isCurrent = false, rec = false, recLabel = "Lingo's pick", nowLabel = "Chosen now", used = [], where = "", note = "", showId = false, kinds = KINDS }) {
+  const blurb = t.blurb || "";
+  const fitPill = fit.label ? `<span class="xp-fit fit-${esc(fit.fit)}">${fit.fit === "great" ? icon("check", "i-xs") : ""}${esc(fit.label)}</span>` : "";
+  const cls = ["xp-card", `kind-${t.kind}`, `fit-${fit.fit}`, isCurrent && "current", used.length && "in-use", block && "blocked", rec && "rec"].filter(Boolean).join(" ");
+  return `<button type="button" class="${esc(cls)}" data-task="${esc(t.id)}" data-skill="${esc(t.skill)}"${block ? ` aria-disabled="true"` : ""}${isCurrent ? ` aria-current="true"` : ""}>
+    <span class="xp-spec">${sampleHtml(t.id, t)}</span>
+    ${isCurrent ? `<span class="xp-tick" aria-hidden="true">${icon("check", "i-xs")}</span>` : ""}
+    <span class="xp-head">
+      <span class="xp-ico" aria-hidden="true">${icon(KIND_ICON[t.kind] || "layers", "i-sm")}</span>
+      <span class="xp-names"><small class="xp-kind" data-tip="${esc(kinds[t.kind]?.hint || "")}">${esc(kinds[t.kind]?.label || "")}</small><b class="xp-title">${esc(t.label)}${showId ? ` <small class="xp-id">${esc(t.id)}</small>` : ""}</b></span>
+    </span>
+    <span class="xp-blurb"${blurb.length > 150 ? ` data-ftip="${esc(blurb)}"` : ""}>${esc(blurb)}</span>
+    ${note ? `<span class="xp-note">${note}</span>` : ""}
+    <span class="xp-foot">${isCurrent ? `<span class="xp-now">${icon("check", "i-xs")}${esc(nowLabel)}</span>` : ""}${rec ? `<span class="xp-rec">${icon("star", "i-xs")}${esc(recLabel)}</span>` : ""}${fitPill}${usedBadge(used, where)}</span>
+    ${block ? `<span class="xp-block">${icon("alert", "i-xs")}${esc(firstUpper(block))}</span>` : ""}
   </button>`;
 }
 
+/** Splits a list into what suits the class (Lingo's picks first) and the rest, as headed sections of cards. */
+function sectionsHtml(list, { levelName, fitOf, isRec, isCurrent, isBlocked, cardOf, emptyHtml }) {
+  if (!list.length) return emptyHtml;
+  // The chosen one first, then Lingo's picks; ones the word list can't feed yet go last. Otherwise catalogue order.
+  const rank = (t) => (isCurrent(t) ? 0 : isRec(t) ? 1 : isBlocked(t) ? 3 : 2);
+  const order = (xs) => xs.map((t, i) => [t, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([t]) => t);
+  const great = order(list.filter((t) => fitOf(t).fit === "great"));
+  const other = order(list.filter((t) => fitOf(t).fit !== "great"));
+  const grid = (xs) => `<div class="xp-grid">${xs.map(cardOf).join("")}</div>`;
+  // No class (or every exercise fits): one plain grid, no headings.
+  if (!other.length || !great.length || !fitOf(list[0]).label) return grid(order(list));
+  return `<section class="xp-sec"><h3>${icon("check-circle", "i-sm")}Great for ${esc(levelName || "your class")}<small>${great.length}</small></h3>${grid(great)}</section>
+    <section class="xp-sec xp-sec-more"><h3>${icon("users", "i-sm")}Usually for other classes<small>${other.length}</small></h3><p>A stretch or easy for ${esc(levelName || "your class")} — still yours to choose.</p>${grid(other)}</section>`;
+}
+
+const matches = (t, q) => !q || [t.label, t.blurb, t.id, ...(t.trains || [])].join(" ").toLowerCase().includes(q);
+
 /**
- * The library dialog. mode "change" (a part's exercise) or "add" (a new part).
- * onPick(taskId) is called with the chosen task; the dialog closes.
+ * The shared dialog. tabs: optional [{ key, label, emoji, count, skill }] (the Test Maker's skills); kinds: the kind
+ * filter (always shown). list(tab, kind, onlyFit, q) returns the exercises; body(list) the sections.
  */
-export function openTaskLibrary({ skill, levelId, levelName = "", current = "", src = null, mode = "change", partLabel = "", used = {}, onPick }) {
-  let tab = skill || "reading";
+function openPicker({ title, subtitle, tabs = null, tab: tab0, skillOf, kinds, countFor, levelName, list, body, onPick }) {
+  let tab = tab0;
+  let kind = "all";
   let onlyFit = false;
-  const recommended = (k) => [defaultTask(k, levelId), secondTask(k, levelId)];
-  const grid = () => {
-    const list = tasksFor(tab, levelId).filter((t) => !onlyFit || taskFit(t.id, levelId).fit === "great");
-    return list.map((t) => card(t, { levelId, current, src, recommended: recommended(tab), used })).join("") || `<p class="tl-empty">No ${esc(SKILLS[tab].label.toLowerCase())} exercises are made for ${esc(levelName || "this class")} — turn off the filter to see them all.</p>`;
+  let q = "";
+  const tabsHtml = () => (tabs ? tabs().map((t) => `<button type="button" class="xp-tab${t.key === tab ? " active" : ""}" data-tab="${esc(t.key)}" data-skill="${esc(t.skill)}" role="tab" aria-selected="${t.key === tab}"><span class="xp-tab-ico" aria-hidden="true">${t.emoji}</span>${esc(t.label)}<small>${t.count}</small></button>`).join("") : "");
+  const kindsHtml = () => {
+    const counts = Object.fromEntries(["all", ...Object.keys(kinds)].map((k) => [k, countFor(tab, k, onlyFit)]));
+    return [["all", "All"], ...Object.entries(kinds).map(([k, v]) => [k, v.label])].map(([k, label]) => `<button type="button" class="xp-kbtn${k === kind ? " active" : ""}${k === "all" ? "" : ` kind-${k}`}${counts[k] ? "" : " zero"}" data-kind="${k}" aria-pressed="${k === kind}"${k === "all" ? "" : ` data-tip="${esc(kinds[k].hint)}"`}>${k === "all" ? "" : icon(KIND_ICON[k], "i-xs")}${esc(label)}<small>${counts[k]}</small></button>`).join("");
   };
-  const tabs = () => TEST_SKILLS.map((k) => `<button type="button" class="tl-tab${k === tab ? " active" : ""}" data-tab="${k}" data-skill="${k}" role="tab" aria-selected="${k === tab}"><span>${SKILLS[k].icon}</span>${esc(SKILLS[k].label)}<small>${tasksFor(k).length}</small></button>`).join("");
-  const title = mode === "add" ? "Add a part" : `Change the exercise${partLabel ? ` · ${partLabel}` : ""}`;
   return openDialog({
     title,
-    subtitle: `Every exercise says what the children do and how it looks on paper. Badges show what suits ${levelName || "your class"}.`,
+    subtitle,
     iconName: "layers",
-    size: "tl-dialog",
-    body: `<div class="tl-tabs" role="tablist">${tabs()}</div>
-      <div class="tl-bar">
-        <div class="tl-legend">${Object.entries(KINDS).map(([k, v]) => `<span class="kind-${k}" data-tip="${esc(v.hint)}"><i></i>${esc(v.label)}</span>`).join("")}<small>A fair test moves from recognising to recalling to creating.</small></div>
-        <label class="switch sm"><input type="checkbox" data-only-fit /><span class="track"></span><span class="sw-text">Only for ${esc(levelName || "my class")}</span></label>
+    size: "xp-dialog",
+    body: `<div class="xp" data-skill="${esc(skillOf(tab))}">
+      <div class="xp-bar">
+        ${tabs ? `<div class="xp-tabs" role="tablist">${tabsHtml()}</div>` : ""}
+        <div class="xp-tools">
+          <div class="xp-kinds" role="group" aria-label="What the children do">${kindsHtml()}</div>
+          <label class="xp-search">${icon("search", "i-sm")}<input type="search" placeholder="Find an exercise…" aria-label="Find an exercise" data-xp-q /></label>
+          <label class="switch sm xp-only"><input type="checkbox" data-only-fit /><span class="track"></span><span class="sw-text">Only for ${esc(levelName || "my class")}</span></label>
+        </div>
       </div>
-      <div class="tl-grid" data-skill="${tab}">${grid()}</div>`,
+      <div class="xp-results">${body(list(tab, kind, onlyFit, q))}</div>
+    </div>`,
     onMount(root, close) {
-      const body = root.querySelector(".dialog-body");
-      const redraw = () => {
-        root.querySelector(".tl-tabs").innerHTML = tabs();
-        const g = root.querySelector(".tl-grid");
-        g.dataset.skill = tab;
-        g.innerHTML = grid();
+      const wrap = root.querySelector(".xp");
+      const scroller = root.querySelector(".dialog-body");
+      const redraw = ({ top = false } = {}) => {
+        wrap.dataset.skill = skillOf(tab);
+        if (tabs) wrap.querySelector(".xp-tabs").innerHTML = tabsHtml();
+        wrap.querySelector(".xp-kinds").innerHTML = kindsHtml();
+        wrap.querySelector(".xp-results").innerHTML = body(list(tab, kind, onlyFit, q));
+        if (top) scroller.scrollTop = 0;
       };
       root.querySelector("[data-only-fit]").addEventListener("change", (e) => { onlyFit = e.target.checked; redraw(); });
-      body.addEventListener("click", (e) => {
+      root.querySelector("[data-xp-q]").addEventListener("input", (e) => { q = e.target.value.trim().toLowerCase(); redraw({ top: true }); });
+      wrap.addEventListener("click", (e) => {
         const tb = e.target.closest("[data-tab]");
-        if (tb) { tab = tb.dataset.tab; redraw(); body.scrollTop = 0; return; }
+        if (tb) { tab = tb.dataset.tab; redraw({ top: true }); return; }
+        const kb = e.target.closest("[data-kind]");
+        if (kb) { kind = kb.dataset.kind; redraw({ top: true }); return; }
         const c = e.target.closest("[data-task]");
         if (!c || c.getAttribute("aria-disabled") === "true") return;
         close();
         onPick?.(c.dataset.task);
       });
+      // The clear-all of an empty search.
+      wrap.addEventListener("click", (e) => {
+        if (!e.target.closest("[data-xp-reset]")) return;
+        q = ""; kind = "all"; onlyFit = false;
+        root.querySelector("[data-xp-q]").value = "";
+        root.querySelector("[data-only-fit]").checked = false;
+        redraw({ top: true });
+      });
     },
+  });
+}
+
+const emptyHtml = (what) => `<div class="xp-empty">${icon("search")}<b>No exercise fits these filters</b><span>${what}</span><button type="button" class="btn btn-secondary btn-sm" data-xp-reset>${icon("rotate", "i-sm")}Show every exercise</button></div>`;
+
+/**
+ * The Test Maker's library dialog. mode "change" (a part's exercise) or "add" (a new part).
+ * onPick(taskId) is called with the chosen task; the dialog closes.
+ */
+export function openTaskLibrary({ skill, levelId, levelName = "", current = "", src = null, mode = "change", partLabel = "", used = {}, onPick }) {
+  const recommended = (k) => [defaultTask(k, levelId), secondTask(k, levelId)];
+  const pool = (k, kind, onlyFit, q = "") => tasksFor(k, levelId).filter((t) => (kind === "all" || t.kind === kind) && (!onlyFit || taskFit(t.id, levelId).fit === "great") && matches(t, q));
+  let shown = skill || "reading";
+  return openPicker({
+    title: mode === "add" ? "Add a part" : `Change the exercise${partLabel ? ` · ${partLabel}` : ""}`,
+    subtitle: "Choose how this skill is tested. A fair test moves from recognising, to recalling, to creating.",
+    tabs: () => TEST_SKILLS.map((k) => ({ key: k, label: SKILLS[k].label, emoji: SKILLS[k].icon, count: tasksFor(k).length, skill: k })),
+    tab: shown,
+    skillOf: (k) => k,
+    kinds: KINDS,
+    countFor: (k, kind, onlyFit) => pool(k, kind, onlyFit).length,
+    levelName,
+    list: (k, kind, onlyFit, q) => { shown = k; return pool(k, kind, onlyFit, q); },
+    body: (list) => sectionsHtml(list, {
+      levelName,
+      fitOf: (t) => taskFit(t.id, levelId),
+      isRec: (t) => recommended(shown).includes(t.id),
+      isCurrent: (t) => t.id === current,
+      isBlocked: (t) => !!(src && taskBlock(t.id, src)),
+      cardOf: (t) => pickCard(t, { fit: taskFit(t.id, levelId), block: src ? taskBlock(t.id, src) : "", isCurrent: t.id === current, rec: recommended(shown).includes(t.id), recLabel: "Lingo's pick", nowLabel: "In this part", used: used[t.id] || [], where: "the test" }),
+      emptyHtml: emptyHtml(`Nothing in ${esc(SKILLS[shown]?.label.toLowerCase() || "this skill")} matches for ${esc(levelName || "this class")}.`),
+    }),
+    onPick,
   });
 }
 
@@ -166,65 +250,33 @@ export function wsBadges(id, levelId) {
   return taskBadges(id, levelId, { task: wsTask(id), fit: wsTaskFit(id, levelId) });
 }
 
-function wsCard(id, { levelId, current, features, recommended, used = {}, where = "" }) {
-  const t = wsTask(id);
-  const block = wsBlock(id, features);
-  const fit = wsTaskFit(id, levelId);
-  const isCurrent = id === current;
-  const inUse = used[id] || [];
-  return `<button type="button" class="tl-card kind-${esc(t.kind)} fit-${fit.fit}${isCurrent ? " current" : ""}${inUse.length ? " in-use" : ""}${block ? " blocked" : ""}" data-task="${esc(id)}" data-skill="${esc(t.skill)}"${block ? ` aria-disabled="true"` : ""}>
-    <span class="tl-top">${wsBadges(id, levelId)}${recommended.includes(id) ? `<span class="tk-rec">${icon("star", "i-xs")}In Lingo's mix</span>` : ""}${isCurrent ? `<span class="tl-now">${icon("check", "i-xs")}This exercise</span>` : ""}</span>
-    ${usedBadge(inUse, where)}
-    <b class="tl-title">${esc(t.label)} <small class="tl-id">${esc(id)}</small></b>
-    <span class="tl-blurb">${esc(t.blurb || "")}</span>
-    ${sampleHtml(id, t)}
-    <span class="tl-trains">${(t.trains || []).map((x) => `<span>${esc(x)}</span>`).join("")}</span>
-    ${block ? `<span class="tl-block">${icon("alert", "i-xs")}${esc(block[0].toUpperCase() + block.slice(1))}</span>` : ""}
-  </button>`;
-}
-
 /**
  * The worksheet library dialog: every exercise of one sheet as a card (what the children do, a paper preview, the kind
  * and how well it suits the class). mode "change" (an exercise of the plan) or "add". onPick(id) gets the choice.
+ * notes: optional { [id]: html } — a line under an exercise's description (trusted markup, escaped by the caller).
  */
-export function openWorksheetLibrary({ sheet = "dictation", levelId, levelName = "", current = "", features = {}, recommended = [], mode = "change", partLabel = "", used = {}, onPick }) {
+export function openWorksheetLibrary({ sheet = "dictation", levelId, levelName = "", current = "", features = {}, recommended = [], mode = "change", partLabel = "", used = {}, notes = {}, onPick }) {
   const where = sheet === "dictation" ? "the Dictation" : "Lingo practice";
-  let onlyFit = false;
-  let kind = "all";
-  const available = () => wsTasksFor(sheet, levelId).filter(t => !onlyFit || wsTaskFit(t.id, levelId).fit === "great");
-  const grid = () => {
-    const list = available().filter(t => kind === "all" || t.kind === kind);
-    return list.map((t) => wsCard(t.id, { levelId, current, features, recommended, used, where })).join("") || `<p class="tl-empty">Nothing here for ${esc(levelName || "this class")} — turn off the filters to see every exercise.</p>`;
-  };
-  const kinds = () => [["all", "All"], ...Object.entries(WS_KINDS).map(([k, v]) => [k, v.label])].map(([k, label]) => `<button type="button" class="tl-tab${k === kind ? " active" : ""}" data-kind="${k}" data-skill="ws-${sheet}" role="tab" aria-selected="${k === kind}">${k === "all" ? "" : `<i class="tl-dot kind-${k}"></i>`}${esc(label)}<small>${available().filter((t) => k === "all" || t.kind === k).length}</small></button>`).join("");
   const sh = WS_SHEETS[sheet];
-  const title = mode === "add" ? `Add a ${sheet === "dictation" ? "Dictation" : "Lingo practice"} exercise` : `Change the exercise${partLabel ? ` · ${partLabel}` : ""}`;
-  return openDialog({
-    title,
-    subtitle: `${sh.icon} ${sh.label}. Every exercise says what the children do and how it looks on paper. Badges show what suits ${levelName || "your class"}.`,
-    iconName: "layers",
-    size: "tl-dialog",
-    body: `<div class="tl-tabs" role="tablist">${kinds()}</div>
-      <div class="tl-bar">
-        <div class="tl-legend">${Object.entries(WS_KINDS).map(([k, v]) => `<span class="kind-${k}" data-tip="${esc(v.hint)}"><i></i>${esc(v.label)}</span>`).join("")}<small>A good worksheet moves from recognising to recalling to using the words.</small></div>
-        <label class="switch sm"><input type="checkbox" data-only-fit /><span class="track"></span><span class="sw-text">Only for ${esc(levelName || "my class")}</span></label>
-      </div>
-      <div class="tl-grid" data-skill="ws-${sheet}">${grid()}</div>`,
-    onMount(root, close) {
-      const body = root.querySelector(".dialog-body");
-      const redraw = () => {
-        root.querySelector(".tl-tabs").innerHTML = kinds();
-        root.querySelector(".tl-grid").innerHTML = grid();
-      };
-      root.querySelector("[data-only-fit]").addEventListener("change", (e) => { onlyFit = e.target.checked; redraw(); });
-      body.addEventListener("click", (e) => {
-        const kb = e.target.closest("[data-kind]");
-        if (kb) { kind = kb.dataset.kind; redraw(); body.scrollTop = 0; return; }
-        const c = e.target.closest("[data-task]");
-        if (!c || c.getAttribute("aria-disabled") === "true") return;
-        close();
-        onPick?.(c.dataset.task);
-      });
-    },
+  const pool = (kind, onlyFit, q = "") => wsTasksFor(sheet, levelId).map((t) => wsTask(t.id)).filter((t) => (kind === "all" || t.kind === kind) && (!onlyFit || wsTaskFit(t.id, levelId).fit === "great") && matches(t, q));
+  return openPicker({
+    title: mode === "add" ? `Add a ${sheet === "dictation" ? "Dictation" : "Lingo practice"} exercise` : `Change the exercise${partLabel ? ` · ${partLabel}` : ""}`,
+    subtitle: `${sh.icon} ${sh.label} · A good worksheet moves from recognising, to recalling, to using the words.`,
+    tab: sheet,
+    skillOf: () => `ws-${sheet}`,
+    kinds: WS_KINDS,
+    countFor: (_t, kind, onlyFit) => pool(kind, onlyFit).length,
+    levelName,
+    list: (_t, kind, onlyFit, q) => pool(kind, onlyFit, q),
+    body: (list) => sectionsHtml(list, {
+      levelName,
+      fitOf: (t) => wsTaskFit(t.id, levelId),
+      isRec: (t) => recommended.includes(t.id),
+      isCurrent: (t) => t.id === current,
+      isBlocked: (t) => !!wsBlock(t.id, features),
+      cardOf: (t) => pickCard(t, { fit: wsTaskFit(t.id, levelId), block: wsBlock(t.id, features), isCurrent: t.id === current, rec: recommended.includes(t.id), recLabel: "In Lingo's mix", nowLabel: "This exercise", used: used[t.id] || [], where, note: notes?.[t.id] || "", showId: true, kinds: WS_KINDS }),
+      emptyHtml: emptyHtml(`Nothing on the ${esc(sh.label)} sheet matches for ${esc(levelName || "this class")}.`),
+    }),
+    onPick,
   });
 }
