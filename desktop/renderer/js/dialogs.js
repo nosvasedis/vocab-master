@@ -201,7 +201,7 @@ export function openSettings({ focusKey = true, tab = "ai" } = {}) {
                   <button type="button" class="btn btn-secondary btn-sm" id="setSoundTest" data-sound="none">${icon("play", "i-sm")}Test</button>
                 </div>
               </div>
-              <label class="switch"><input type="checkbox" id="setUiSounds" ${prefs.uiSounds !== false ? "checked" : ""} /><span class="track"></span><span class="sw-text">Interface sounds<small>Soft clicks, page turns and chimes while you build worksheets</small></span></label>
+              <label class="switch"><input type="checkbox" id="setUiSounds" ${prefs.uiSounds !== false ? "checked" : ""} /><span class="track"></span><span class="sw-text">Interface sounds<small>Pencil taps, page turns and soft kalimba notes while you build worksheets</small></span></label>
               <label class="switch"><input type="checkbox" id="setSfx" ${prefs.sfx ? "checked" : ""} /><span class="track"></span><span class="sw-text">Game and lesson sounds<small>Chimes for right and wrong answers, timers, fanfares and Lingo Live music</small></span></label>
               <label class="switch"><input type="checkbox" id="setTts" ${prefs.tts ? "checked" : ""} /><span class="track"></span><span class="sw-text">Read words aloud<small>The recorded voice, or the computer's English voice</small></span></label>
               <div class="field">
