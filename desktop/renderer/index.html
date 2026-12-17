@@ -622,20 +622,18 @@
                 </div>
               </div>
 
-              <div class="insp-card">
-                <div id="pageSettings">
-                  <div class="insp-title">A4 · Print &amp; PDF <span class="insp-for" id="pageTotal" aria-live="polite"></span></div>
-                  <label>Pages<select class="select sm" id="pageTarget"><option value="0">Auto</option></select></label>
-                  <p class="insp-note" id="pageFeedback" role="status"></p>
-                  <nav id="pageLinks" aria-label="Jump to page"></nav>
-                  <details>
-                    <summary>Margins &amp; page breaks</summary>
-                    <label>Side margins<select class="select sm" id="pageInset"><option value="0">14 mm</option><option value="4">18 mm</option><option value="8">22 mm</option></select></label>
-                    <label id="splitRow"><input type="checkbox" id="pageSplit">Allow breaks between questions</label>
-                    <div id="pageBreaks"></div>
-                    <button type="button" class="btn btn-ghost btn-sm" id="pageReset">Reset page settings</button>
-                  </details>
-                </div>
+              <div class="insp-card" id="pageSettings">
+                <div class="insp-title"><svg class="i i-sm"><use href="#i-file"/></svg>A4 · Print &amp; PDF <span class="insp-for" id="pageTotal" aria-live="polite"></span></div>
+                <label class="page-field">Pages<select class="select sm" id="pageTarget"><option value="0">Auto</option></select></label>
+                <p class="insp-note" id="pageFeedback" role="status"></p>
+                <nav id="pageLinks" aria-label="Jump to page"></nav>
+                <details class="page-more">
+                  <summary><svg class="i i-xs"><use href="#i-chevron-right"/></svg>Margins &amp; page breaks</summary>
+                  <label class="page-field">Side margins<select class="select sm" id="pageInset"><option value="0">14 mm</option><option value="4">18 mm</option><option value="8">22 mm</option></select></label>
+                  <label class="switch" id="splitRow"><input type="checkbox" id="pageSplit" /><span class="track"></span><span class="sw-text">Allow breaks between questions<small>Picture cards move by whole rows</small></span></label>
+                  <div id="pageBreaks"></div>
+                  <button type="button" class="btn btn-secondary btn-sm btn-block" id="pageReset"><svg class="i i-sm"><use href="#i-undo"/></svg>Reset page settings</button>
+                </details>
               </div>
 
               <div class="insp-card">
