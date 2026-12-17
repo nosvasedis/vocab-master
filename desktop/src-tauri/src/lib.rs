@@ -208,7 +208,7 @@ fn create_window(app: &AppHandle) -> tauri::Result<()> {
     let win_app = app.clone();
     let load_app = app.clone();
     let mut b = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(protocol::app_url("index.html")))
-        .title("Vocab Master")
+        .title("Vocab Master 5")
         .inner_size(saved.map(|b| b.w).unwrap_or(1280.0), saved.map(|b| b.h).unwrap_or(860.0))
         .min_inner_size(980.0, 680.0)
         .visible(false)

@@ -1,14 +1,14 @@
 # Vocab Master — Desktop App (`desktop/`)
 
-The Windows app for **Vocab Master (Teacher Studio 4.0.0)**, built with **Tauri 2** (Rust + the WebView2 that comes with Windows).
+The Windows app for **Vocab Master 5 (Teacher Studio 5.0.0)**, built with **Tauri 2** (Rust + the WebView2 that comes with Windows).
 
 ## Distributables (`desktop/release/`)
 
 `npm run dist` builds:
 
-1. **`Vocab-Master-Setup-4.0.0.exe`**: the installer (per user, no admin rights). Desktop and Start Menu shortcuts, an uninstaller in *Apps & Features*, and it keeps itself up to date.
-2. **`Vocab-Master-Portable-4.0.0.exe`**: one exe with the pages inside. Runs without installing (USB sticks, locked-down school PCs).
-3. `Vocab-Master-Setup-4.0.0.exe.sig` + `latest.json`: what installed apps read to update themselves (signed with `~/.tauri/vocab-master-updater.key`).
+1. **`Vocab-Master-Setup-5.0.0.exe`**: the installer (per user, no admin rights). Desktop and Start Menu shortcuts, an uninstaller in *Apps & Features*, and it keeps itself up to date.
+2. **`Vocab-Master-Portable-5.0.0.exe`**: one exe with the pages inside. Runs without installing (USB sticks, locked-down school PCs).
+3. `Vocab-Master-Setup-5.0.0.exe.sig` + `latest.json`: what installed apps read to update themselves (signed with `~/.tauri/vocab-master-updater.key`).
 
 ## Architecture
 
