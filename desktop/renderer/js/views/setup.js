@@ -263,10 +263,17 @@ function addOwnWords(text) {
   input.focus();
 }
 
-/** The own words as chips under the box, each with ✕ (and Remove all). */
+/** The own words as chips inside the expandable drawer, each with ✕ (and Remove all). */
 function renderOwnWords() {
   const own = state.words.filter((w) => w.own && w.english.trim());
   const list = $("ownWordList");
+  const badge = $("ownWordsBadge");
+  if (badge) {
+    badge.textContent = own.length ? `${own.length} added` : "Optional";
+    badge.classList.toggle("has", own.length > 0);
+  }
+  const drawer = $("ownWords");
+  if (drawer && own.length > 0 && !drawer.open) drawer.open = true;
   list.classList.toggle("hidden", !own.length);
   const html = own.map((w) => `<span class="word-chip own"><span>${esc(w.english)}</span>${w.greek ? `<small lang="el">${esc(w.greek)}</small>` : ""}<button type="button" class="mk-own-x" data-own-del="${esc(w.id)}" aria-label="Remove ${esc(w.english)}">${icon("x", "i-xs")}</button></span>`).join("")
     + (own.length > 1 ? `<button type="button" class="pk-clear" data-own-clear>Remove all</button>` : "");
@@ -374,6 +381,7 @@ function renderCpp() {
     const pagesVal = focusedInput ? $("cppPages").value : (c.pages && !matchesSection ? c.pages : "");
     $("unitFocus").innerHTML = `
       <div class="uf-head">
+        <img class="uf-art" src="./assets/art/units/${esc(c.bookId)}-U${us.unit}.webp" alt="" loading="lazy" onerror="this.hidden=true" />
         <div class="uf-title">
           <h3>Unit ${us.unit} · ${esc(us.unitTitle)}</h3>
           <p>Student's Book <b>p. ${us.sbStart}–${us.sbEnd}</b> · Workbook <b>p. ${us.wbStart}–${us.wbEnd}</b>${us.nonfictionTitle ? ` · Readings: <b>${esc(us.nonfictionTitle)}</b> (A), <b>${esc(us.fictionTitle)}</b> (B)` : ""}</p>

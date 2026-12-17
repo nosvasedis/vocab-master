@@ -10,6 +10,8 @@ const FLUENT_SELECTOR = [
   ".level-card",
   ".book-card",
   ".mk-choice",
+  ".tp-card",
+  ".dc-src",
   ".style-card",
   ".lib-card",
   ".lsn-unit",
@@ -87,21 +89,23 @@ export function runViewTransition(update, { types = [], origin = null } = {}) {
     root.style.setProperty("--vt-y", "50%");
   }
   if (reduced || typeof document.startViewTransition !== "function") {
-    return update();
+    update();
+    return { used: false, vt: null };
   }
   try {
     const vt = types.length
       ? document.startViewTransition({ update, types })
       : document.startViewTransition(update);
     vt?.finished?.catch?.(() => {});
-    return vt;
+    return { used: true, vt };
   } catch {
     try {
       const vt = document.startViewTransition(update);
       vt?.finished?.catch?.(() => {});
-      return vt;
+      return { used: true, vt };
     } catch {
-      return update();
+      update();
+      return { used: false, vt: null };
     }
   }
 }

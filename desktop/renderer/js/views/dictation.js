@@ -35,6 +35,14 @@ const PREFS_KEY = "vm_dictation_prefs_v1";
 const STYLE_ICON = { classic: "📝", gapped: "✏️", running: "🏃", dictogloss: "👂", picture: "🖼️" };
 /** Which classes each style suits best (shown on the style cards). */
 const STYLE_FOR = { classic: "Great for A–B", gapped: "Great for B–D", running: "Any class · gets them moving", dictogloss: "Great for D–E", picture: "Great for A–B" };
+/** Mini paper specimens shown at the top of Step 2 style cards. */
+const STYLE_PREVIEW = {
+  classic: `<div class="sc-preview" aria-hidden="true"><div class="scp-line"><b>1.</b><i></i></div><div class="scp-line"><b>2.</b><i></i></div><div class="scp-line"><b>3.</b><i></i></div></div>`,
+  gapped: `<div class="sc-preview" aria-hidden="true"><div class="scp-gap"><i></i><span class="scp-blank"></span><i></i></div><div class="scp-gap"><i></i><span class="scp-blank"></span><i></i></div></div>`,
+  picture: `<div class="sc-preview" aria-hidden="true"><div class="scp-pic-row"><span class="scp-frame">🌄</span><span class="scp-write"><i></i><i></i></span></div></div>`,
+  running: `<div class="sc-preview" aria-hidden="true"><div class="scp-strips"><span>#1 <i></i></span><span>#2 <i></i></span><span>#3 <i></i></span></div></div>`,
+  dictogloss: `<div class="sc-preview" aria-hidden="true"><div class="scp-dg-words"><span>key</span><span>clue</span><span>plot</span></div><div class="scp-dg-lines"><i></i><i></i></div></div>`,
+};
 const STEPS = [
   { label: "Words", sub: "Unit or your list" },
   { label: "Style", sub: "How you dictate" },
@@ -162,7 +170,7 @@ function build() {
           <div id="dcProblems"></div>
           <div class="paper-stage tb-stage" id="dcStage"><div class="paper hidden" id="dcPaper"></div>
             <div class="mk-empty" id="dcEmpty">
-              <div class="empty-owl">${owl()}</div>
+              <div class="mk-empty-art"><img src="./assets/studio/maker-dictation.png" alt="" loading="lazy" /></div>
               <h3>Your dictation will appear here</h3>
               <p>Check the four steps, then press <b>Make my dictation</b>. You get a sheet for the children and a copy for you, and the app reads every sentence aloud with time to write.</p>
               <button type="button" class="btn btn-secondary" data-mk-go="3">${icon("arrow-left", "i-sm")}Back to Final touches</button>
@@ -286,7 +294,7 @@ function setLevel(levelId) {
 
 /* Step 2: the five styles as big cards. */
 function renderStyles() {
-  $("dcStyles").innerHTML = Object.entries(DICTATION_STYLES).map(([id, s]) => `<button type="button" class="style-card${dc.spec.style === id ? " active" : ""}" data-style="${id}" aria-pressed="${dc.spec.style === id}"><span class="sc-ico">${STYLE_ICON[id]}</span><b>${esc(s.label)}</b><small>${esc(s.hint)}</small><span class="sc-best">${esc(STYLE_FOR[id] || "")}</span><span class="mk-tick">${icon("check", "i-xs")}</span></button>`).join("");
+  $("dcStyles").innerHTML = Object.entries(DICTATION_STYLES).map(([id, s]) => `<button type="button" class="style-card${dc.spec.style === id ? " active" : ""}" data-style="${id}" aria-pressed="${dc.spec.style === id}">${STYLE_PREVIEW[id] || ""}<div class="sc-title-row"><span class="sc-ico">${STYLE_ICON[id]}</span><b>${esc(s.label)}</b></div><small>${esc(s.hint)}</small><span class="sc-best">${esc(STYLE_FOR[id] || "")}</span><span class="mk-tick">${icon("check", "i-xs")}</span></button>`).join("");
 }
 
 /* Step 3: the class (Worksheets level cards), the sentence settings, and the grammar and theme. */
@@ -423,7 +431,7 @@ function renderOutline() {
       <span class="mk-hint">${esc(d.meta?.label || "")}</span>
       <div class="mk-outline-meter"><span><b>${n}</b> ${n === 1 ? "sentence" : "sentences"}</span><span><b>${readAloudLines(d).length}</b> to read</span></div>
     </div>
-    <ol class="mk-outline-parts">${(sec.sentences || []).map((x, i) => `<li><span class="mk-op-ico">${i + 1}</span><span class="mk-op-t"><b>${dc.sheet === "teacher" ? esc(x.text || "") : "Sentence " + (i + 1)}</b></span><span></span></li>`).join("")}</ol>
+    <ol class="mk-outline-parts">${(sec.sentences || []).map((x, i) => `<li><div class="mk-op-row"><span class="mk-op-ico">${i + 1}</span><span class="mk-op-t"><b>${dc.sheet === "teacher" ? esc(x.text || "") : "Sentence " + (i + 1)}</b></span><span></span></div></li>`).join("")}</ol>
     <div class="mk-outline-acts">
       <button type="button" class="btn btn-secondary btn-sm" data-again>${icon("refresh", "i-sm")}Make it again</button>
       <button type="button" class="btn btn-ghost btn-sm" data-mk-go="1">${icon("layers", "i-sm")}Another style</button>

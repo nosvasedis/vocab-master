@@ -103,6 +103,7 @@ function renderBanner() {
   banner.classList.remove("hidden");
   const id = state.cpp.bookId;
   banner.innerHTML = `
+    <img class="lb-art" src="./assets/art/units/${esc(id)}-U${us.unit}.webp" alt="" loading="lazy" onerror="this.hidden=true" />
     <span class="book-cover lb-cover" style="--bk:${BOOK_COLORS[id]}">${esc(id.slice(-1))}</span>
     <div class="lb-text">
       <strong>${esc(CPP_BOOKS[id].title)} · Unit ${us.unit}: ${esc(us.unitTitle)}</strong>

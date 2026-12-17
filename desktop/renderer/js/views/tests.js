@@ -170,7 +170,7 @@ function build() {
           <div id="tsProblems"></div>
           <div class="paper-stage tb-stage" id="tsStage"><div class="paper hidden" id="tsPaper"></div>
             <div class="mk-empty" id="tsEmpty">
-              <div class="empty-owl">${owl()}</div>
+              <div class="mk-empty-art"><img src="./assets/studio/maker-tests.png" alt="" loading="lazy" /></div>
               <h3>Your test will appear here</h3>
               <p>Check the four steps, then press <b>Write my test</b>. You get the children’s paper (and a version B if you like) plus a teacher’s pack with the answers, the listening scripts and a marking guide.</p>
               <button type="button" class="btn btn-secondary" data-mk-go="3">${icon("arrow-left", "i-sm")}Back to Final touches</button>

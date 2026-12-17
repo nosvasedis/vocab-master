@@ -328,6 +328,7 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
     relWord: "", // the word the family/opposite editor is on, and what it adds (not remembered)
     relKind: "derivatives",
   };
+  const drawers = { own: null, rel: null, rev: null };
   /** The choice is remembered per maker: book, units, parts, which words, the topic and the own words. */
   function load(saved) {
     if (!saved || typeof saved !== "object") return;
@@ -413,63 +414,86 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
     const ownN = f.length - base.length;
     const baseKeys = new Set(base.map((w) => String(w.english || "").trim().toLowerCase()));
     // The teacher's own words: mixed in with the source's words, typed or pasted, with the Greek if they like.
-    const ownBlock = (title, sub) => `<div class="mk-own">
-        <div class="mk-own-head"><span class="mk-lbl">${icon("plus", "i-xs")}${title}</span><small>${sub}</small></div>
-        <div class="mk-own-row"><input class="input" data-sp-own placeholder="e.g. crater, ash cloud, volcano - ηφαίστειο" aria-label="${esc(title)}" autocomplete="off" /><button type="button" class="btn btn-secondary" data-sp-own-add>${icon("plus", "i-sm")}Add</button></div>
-        ${st.own.length ? `<div class="mk-words mk-own-list">${st.own.map((w, i) => `<span class="word-chip own${baseKeys.has(w.english.toLowerCase()) ? " dup" : ""}"${baseKeys.has(w.english.toLowerCase()) ? ` title="Already among the unit’s words — it counts once"` : ""}><span>${esc(w.english)}</span>${w.greek ? `<small>${esc(w.greek)}</small>` : ""}${relations ? `<button type="button" class="mk-own-x rel" data-sp-rel-for="${esc(w.english)}" aria-label="Add a word family or opposite for ${esc(w.english)}" title="Add a word family, opposite or same-meaning word">${icon("layers", "i-xs")}</button>` : ""}<button type="button" class="mk-own-x" data-sp-own-del="${i}" aria-label="Remove ${esc(w.english)}">${icon("x", "i-xs")}</button></span>`).join("")}${st.own.length > 1 ? `<button type="button" class="pk-clear" data-sp-own-clear>Remove all</button>` : ""}</div>` : ""}
-      </div>`;
+    const ownBlock = (title, sub) => {
+      const open = drawers.own ?? st.own.length > 0;
+      const badge = st.own.length ? `${st.own.length} added` : "Optional";
+      return `<details class="mk-drawer" data-drawer="own"${open ? " open" : ""}>
+        <summary class="mk-drawer-sum"><span class="mk-drawer-ico">${icon("plus", "i-xs")}</span><span>${esc(title)}</span><span class="mk-drawer-badge${st.own.length ? " has" : ""}">${esc(badge)}</span>${icon("chevron-right", "i-xs mk-drawer-chev")}</summary>
+        <div class="mk-drawer-body mk-own">
+          <div class="mk-own-head"><small>${sub}</small></div>
+          <div class="mk-own-row"><input class="input" data-sp-own placeholder="e.g. crater, volcano - ηφαίστειο" aria-label="${esc(title)}" autocomplete="off" /><button type="button" class="btn btn-secondary" data-sp-own-add>${icon("plus", "i-sm")}Add</button></div>
+          ${st.own.length ? `<div class="mk-words mk-own-list">${st.own.map((w, i) => `<span class="word-chip own${baseKeys.has(w.english.toLowerCase()) ? " dup" : ""}"${baseKeys.has(w.english.toLowerCase()) ? ` title="Already among the unit’s words — it counts once"` : ""}><span>${esc(w.english)}</span>${w.greek ? `<small>${esc(w.greek)}</small>` : ""}${relations ? `<button type="button" class="mk-own-x rel" data-sp-rel-for="${esc(w.english)}" aria-label="Add a word family or opposite for ${esc(w.english)}" title="Add a word family, opposite or same-meaning word">${icon("layers", "i-xs")}</button>` : ""}<button type="button" class="mk-own-x" data-sp-own-del="${i}" aria-label="Remove ${esc(w.english)}">${icon("x", "i-xs")}</button></span>`).join("")}${st.own.length > 1 ? `<button type="button" class="pk-clear" data-sp-own-clear>Remove all</button>` : ""}</div>` : ""}
+        </div>
+      </details>`;
+    };
     // The word families, opposites and synonyms the class learned with the chosen words: the book's, and the teacher's.
     const relBlock = () => {
       if (!relations || !f.length) return "";
       const pairs = relationPairs(f, st.rel);
+      const mineN = pairs.filter((p) => p.mine).length;
+      const open = drawers.rel ?? mineN > 0;
       const has = (w) => pairs.some((p) => p.english === w.english);
       const cur = f.find((w) => w.english.toLowerCase() === st.relWord.toLowerCase()) || f.find((w) => w.own && !has(w)) || f.find((w) => !has(w)) || f[0];
       st.relWord = cur.english;
       const kind = REL_KINDS[st.relKind] ? st.relKind : "derivatives";
       const chip = (p) => `<span class="word-chip rel${p.mine ? " mine" : ""}" title="${esc(`${REL_KINDS[p.kind].label}${p.mine ? " — you added it" : " — from the book’s word list"}`)}"><span>${esc(p.english)}</span><i>${REL_KINDS[p.kind].sign}</i><span>${esc(p.term)}</span>${p.mine ? `<button type="button" class="mk-own-x" data-sp-rel-del data-w="${esc(p.english)}" data-k="${p.kind}" data-t="${esc(p.term)}" aria-label="Remove ${esc(p.term)}">${icon("x", "i-xs")}</button>` : ""}</span>`;
-      return `<div class="mk-own mk-rel">
-        <div class="mk-own-head"><span class="mk-lbl">${icon("layers", "i-xs")}Word families and opposites the class learned (optional)</span><small>Lingo uses them first in the word-family, opposite and same-meaning exercises, and the word check counts them.</small></div>
-        <div class="mk-own-row mk-rel-row">
-          <select class="input" data-sp-rel-word aria-label="Word">${f.map((w) => `<option value="${esc(w.english)}"${w === cur ? " selected" : ""}>${esc(w.english)}</option>`).join("")}</select>
-          <select class="input" data-sp-rel-kind aria-label="What to add">${Object.entries(REL_KINDS).map(([k, v]) => `<option value="${k}"${k === kind ? " selected" : ""}>${v.label}</option>`).join("")}</select>
-          <input class="input" data-sp-rel-text placeholder="${esc(REL_KINDS[kind].hint)}" aria-label="The word the class learned" autocomplete="off" />
-          <button type="button" class="btn btn-secondary" data-sp-rel-add>${icon("plus", "i-sm")}Add</button></div>
-        ${pairs.length ? `<div class="mk-words mk-own-list">${pairs.map(chip).join("")}</div>` : `<p class="mk-review-empty">None yet — for example describe → description, push ↔ pull, bug = insect. You can also type them with your own words above (push <-> pull).</p>`}
-      </div>`;
+      return `<details class="mk-drawer" data-drawer="rel"${open ? " open" : ""}>
+        <summary class="mk-drawer-sum"><span class="mk-drawer-ico">${icon("layers", "i-xs")}</span><span>Word families &amp; opposites</span><span class="mk-drawer-badge${pairs.length ? " has" : ""}">${pairs.length ? `${pairs.length} paired` : "Optional"}</span>${icon("chevron-right", "i-xs mk-drawer-chev")}</summary>
+        <div class="mk-drawer-body mk-own mk-rel">
+          <div class="mk-own-head"><small>Lingo uses them first in the word-family, opposite and same-meaning exercises, and the word check counts them.</small></div>
+          <div class="mk-own-row mk-rel-row">
+            <select class="select sm" data-sp-rel-word aria-label="Word">${f.map((w) => `<option value="${esc(w.english)}"${w === cur ? " selected" : ""}>${esc(w.english)}</option>`).join("")}</select>
+            <select class="select sm" data-sp-rel-kind aria-label="What to add">${Object.entries(REL_KINDS).map(([k, v]) => `<option value="${k}"${k === kind ? " selected" : ""}>${v.label}</option>`).join("")}</select>
+            <input class="input" data-sp-rel-text placeholder="${esc(REL_KINDS[kind].hint)}" aria-label="The word the class learned" autocomplete="off" />
+            <button type="button" class="btn btn-secondary" data-sp-rel-add>${icon("plus", "i-sm")}Add</button></div>
+          ${pairs.length ? `<div class="mk-words mk-own-list">${pairs.map(chip).join("")}</div>` : `<p class="mk-review-empty">None yet — for example describe → description, push ↔ pull, bug = insect. You can also type them with your own words above (push &lt;-&gt; pull).</p>`}
+        </div>
+      </details>`;
     };
     // Review earlier words: what this class met before and is due again (class memory, when turned on).
     const reviewBlock = () => {
       if (!review) return "";
       const lv = level();
       const name = CLASS_PROFILES[lv]?.label || "this class";
-      const head = (sub, extra = "") => `<div class="mk-review-head"><span class="mk-lbl">${icon("clock", "i-xs")}Review earlier words · ${esc(name)}</span><small>${sub}</small>${extra}</div>`;
-      if (!classMemoryOn()) return `<div class="mk-review off">${head(`Lingo can look at what ${esc(name)} already studied this school year — your saved worksheets, dictations and tests — and suggest words that are due again.`)}<button type="button" class="btn btn-secondary btn-sm" data-sp-mem-on>${icon("sparkles", "i-sm")}Turn on</button></div>`;
-      const mem = classMemoryFor(lv);
-      const plan = reviewPlan(mem, { exclude: f, n: 10, current: currentUnit() });
-      const off = `<button type="button" class="pk-clear" data-sp-mem-off>Turn off</button>`;
-      // Two classes on the same book is where a class set from the book can mislead: say so only then.
-      const others = otherClassesOnBook(lv, st.kind === "unit" ? st.bookId : "");
-      const hint = others.length ? levelHint() : "";
-      const notes = [];
-      if (hint) notes.push(esc(hint));
-      if (plan.ahead) notes.push(`${plural(plan.ahead, "word")} from this unit or later units of the book aren’t counted yet.`);
-      if (mem.older) notes.push(`Work saved before September (last school year) isn’t counted.`);
-      const noteHtml = notes.length ? `<p class="mk-review-note">${notes.join(" ")}</p>` : "";
-      const chip = (w, early) => `<button type="button" class="word-chip off review${early ? " early" : ""}" data-sp-review="${esc(w.english)}" data-tip="${esc(early ? `${w.why} · due ${dueDate(w.dueAt)}` : w.why)}">${icon("plus", "i-xs")}<span>${esc(w.english)}</span></button>`;
-      if (!mem.items) {
-        const other = others.length ? ` ${others.map((o) => `${esc(o.label)} has ${plural(o.n, "saved unit")} of this book`).join("; ")} — each class keeps its own memory.` : "";
-        return `<div class="mk-review">${head("", off)}<p class="mk-review-empty">Nothing saved for ${esc(name)} this school year yet. The worksheets, dictations and tests you make for ${esc(name)} are remembered here.${other}</p>${noteHtml}</div>`;
-      }
-      const from = `<p class="mk-review-src">From your saved work for ${esc(name)}: ${esc(memorySummary(mem))}.</p>`;
-      let body;
-      if (plan.due.length) {
-        body = `<div class="mk-words">${plan.due.map((w) => chip(w, false)).join("")}${plan.due.length > 1 ? `<button type="button" class="mk-more-btn" data-sp-review-all>${icon("plus", "i-xs")}Add all ${plan.due.length}</button>` : ""}</div>`;
-      } else if (plan.upcoming.length) {
-        body = `<p class="mk-review-empty">None is due yet — a word comes back 1, 2, 4 and then 8 weeks after the class last met it. Next: ${esc(dueDate(plan.upcoming[0].dueAt))}. You can mix some in early:</p><div class="mk-words">${plan.upcoming.slice(0, 8).map((w) => chip(w, true)).join("")}</div>`;
+      const on = classMemoryOn();
+      const mem = on ? classMemoryFor(lv) : null;
+      const plan = on ? reviewPlan(mem, { exclude: f, n: 10, current: currentUnit() }) : null;
+      const dueN = plan?.due?.length || 0;
+      const open = drawers.rev ?? (on && dueN > 0);
+      const badge = !on ? "Off" : dueN ? `${dueN} due` : plan?.upcoming?.length ? "Upcoming" : "Up to date";
+      let inner;
+      if (!on) {
+        inner = `<div class="mk-review off"><div class="mk-review-head"><small>Lingo can look at what ${esc(name)} already studied this school year — your saved worksheets, dictations and tests — and suggest words that are due again.</small></div><button type="button" class="btn btn-secondary btn-sm" data-sp-mem-on>${icon("sparkles", "i-sm")}Turn on</button></div>`;
       } else {
-        body = `<p class="mk-review-empty">${plan.earlier ? "The earlier words are all in this test already." : `No earlier words yet — ${esc(name)}’s saved work is all from this unit or later ones.`}</p>`;
+        const off = `<button type="button" class="pk-clear" data-sp-mem-off>Turn off</button>`;
+        const others = otherClassesOnBook(lv, st.kind === "unit" ? st.bookId : "");
+        const hint = others.length ? levelHint() : "";
+        const notes = [];
+        if (hint) notes.push(esc(hint));
+        if (plan.ahead) notes.push(`${plural(plan.ahead, "word")} from this unit or later units of the book aren’t counted yet.`);
+        if (mem.older) notes.push(`Work saved before September (last school year) isn’t counted.`);
+        const noteHtml = notes.length ? `<p class="mk-review-note">${notes.join(" ")}</p>` : "";
+        const chip = (w, early) => `<button type="button" class="word-chip off review${early ? " early" : ""}" data-sp-review="${esc(w.english)}" data-tip="${esc(early ? `${w.why} · due ${dueDate(w.dueAt)}` : w.why)}">${icon("plus", "i-xs")}<span>${esc(w.english)}</span></button>`;
+        if (!mem.items) {
+          const other = others.length ? ` ${others.map((o) => `${esc(o.label)} has ${plural(o.n, "saved unit")} of this book`).join("; ")} — each class keeps its own memory.` : "";
+          inner = `<div class="mk-review"><div class="mk-review-head"><small></small>${off}</div><p class="mk-review-empty">Nothing saved for ${esc(name)} this school year yet. The worksheets, dictations and tests you make for ${esc(name)} are remembered here.${other}</p>${noteHtml}</div>`;
+        } else {
+          const from = `<p class="mk-review-src">From your saved work for ${esc(name)}: ${esc(memorySummary(mem))}.</p>`;
+          let body;
+          if (plan.due.length) {
+            body = `<div class="mk-words">${plan.due.map((w) => chip(w, false)).join("")}${plan.due.length > 1 ? `<button type="button" class="mk-more-btn" data-sp-review-all>${icon("plus", "i-xs")}Add all ${plan.due.length}</button>` : ""}</div>`;
+          } else if (plan.upcoming.length) {
+            body = `<p class="mk-review-empty">None is due yet — a word comes back 1, 2, 4 and then 8 weeks after the class last met it. Next: ${esc(dueDate(plan.upcoming[0].dueAt))}. You can mix some in early:</p><div class="mk-words">${plan.upcoming.slice(0, 8).map((w) => chip(w, true)).join("")}</div>`;
+          } else {
+            body = `<p class="mk-review-empty">${plan.earlier ? "The earlier words are all in this test already." : `No earlier words yet — ${esc(name)}’s saved work is all from this unit or later ones.`}</p>`;
+          }
+          inner = `<div class="mk-review"><div class="mk-review-head"><small>${plan.due.length ? `Words ${esc(name)} met before and should see again — tap to mix them in.` : ""}</small>${off}</div>${from}${body}${noteHtml}</div>`;
+        }
       }
-      return `<div class="mk-review">${head(plan.due.length ? `Words ${esc(name)} met before and should see again — tap to mix them in.` : "", off)}${from}${body}${noteHtml}</div>`;
+      return `<details class="mk-drawer" data-drawer="rev"${open ? " open" : ""}>
+        <summary class="mk-drawer-sum"><span class="mk-drawer-ico">${icon("clock", "i-xs")}</span><span>Review earlier words · ${esc(name)}</span><span class="mk-drawer-badge${dueN ? " has" : ""}">${esc(badge)}</span>${icon("chevron-right", "i-xs mk-drawer-chev")}</summary>
+        <div class="mk-drawer-body">${inner}</div>
+      </details>`;
     };
     const countLine = (verb) => `<p class="mk-count">${icon("target", "i-xs")}<b>${plural(f.length, "word")}</b> ${verb}${ownN ? ` · ${plural(ownN, "of your own", "of your own")}` : ""}</p>`;
     // Only what changed is touched (not the whole panel), so a tap on a word doesn't redraw every chip.
@@ -491,7 +515,7 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
           ${multiUnit ? `<label class="switch sm"><input type="checkbox" data-sp-several ${st.several ? "checked" : ""} /><span class="track"></span><span class="sw-text">Several units</span></label>` : ""}</div>
           <div class="unit-grid mk-units">${Array.from({ length: 9 }, (_, i) => i + 1).map((u) => `<button type="button" class="unit-tile${st.units.includes(u) ? " selected" : ""}" data-sp-unit="${u}" data-tip="${esc(unitTitle(u))}"><span>Unit</span><b>${u}</b><small>${esc(unitTitle(u))}</small></button>`).join("")}</div></div>
         <div class="mk-panel mk-unit">
-          <div class="mk-panel-head"><div><h4>${st.units.map((u) => `Unit ${u} · ${esc(unitTitle(u))}`).join("<br>")}</h4><p>${multiUnit && st.several ? "Tap more units to add them to the test." : `Primary Path ${st.bookId.slice(-1)} · the words, stories and Big Question come from here.`}</p></div></div>
+          <div class="mk-panel-head"><div><h4>${st.units.map((u) => `Unit ${u} · ${esc(unitTitle(u))}`).join("<br>")}</h4><p>${multiUnit && st.several ? "Tap more units to add them to the test." : `Primary Path ${st.bookId.slice(-1)} · the words, stories and Big Question come from here.`}</p></div>${st.units.length === 1 ? `<img class="mk-unit-art" src="./assets/art/units/${esc(st.bookId)}-U${st.units[0]}.webp" alt="" loading="lazy" onerror="this.hidden=true" />` : ""}</div>
           <div class="mk-field"><span class="mk-lbl">Parts of the unit</span><div class="mk-chips">${["BQ", "A", "B", "WB"].map((s) => `<button type="button" class="chip${st.sections.includes(s) ? " active" : ""}" data-sp-sec="${s}"><i class="sec-dot sec-${s.toLowerCase()}"></i>${esc(SECTION_LABEL[s])}${counts ? ` <small>${counts[s]}</small>` : ""}</button>`).join("")}</div></div>
           <div class="mk-field"><span class="mk-lbl">Words to test</span><div class="mk-chips">
             <button type="button" class="chip${st.focusMode === "key" ? " active" : ""}" data-sp-focus="key">★ Lesson key words${keyCount ? ` <small>${keyCount}</small>` : ""}</button>
@@ -578,6 +602,10 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
   function mount(el) {
     host = el;
     host.classList.add("source-picker");
+    host.addEventListener("toggle", (e) => {
+      const d = e.target;
+      if (d?.dataset?.drawer) drawers[d.dataset.drawer] = d.open;
+    }, true);
     host.addEventListener("click", async (e) => {
       const b = e.target.closest("button");
       if (!b || b.disabled) return;
@@ -585,10 +613,10 @@ export function createSourcePicker({ multiUnit = false, allowTopic = false, topi
       if (b.dataset.spOwnDel !== undefined) st.own = st.own.filter((_, i) => i !== Number(b.dataset.spOwnDel));
       if (b.dataset.spOwnClear !== undefined) st.own = [];
       // The family/opposite editor: open it on an own word, add what was typed, or take one away.
-      if (b.dataset.spRelFor) { st.relWord = b.dataset.spRelFor; render(); host.querySelector("[data-sp-rel-text]")?.focus(); return; }
+      if (b.dataset.spRelFor) { st.relWord = b.dataset.spRelFor; drawers.rel = true; render(); host.querySelector("[data-sp-rel-text]")?.focus(); return; }
       if (b.dataset.spRelAdd !== undefined && !addRel()) return;
       if (b.dataset.spRelDel !== undefined) st.rel = removeRelation(st.rel, b.dataset.w, b.dataset.k, b.dataset.t);
-      if (b.dataset.spMemOn !== undefined) { if (!(await askClassMemory())) return; }
+      if (b.dataset.spMemOn !== undefined) { if (!(await askClassMemory())) return; drawers.rev = true; }
       if (b.dataset.spMemOff !== undefined) setClassMemory(false);
       if (b.dataset.spReview || b.dataset.spReviewAll !== undefined) {
         const plan = reviewPlan(classMemoryFor(level()), { exclude: focus(), n: 10, current: currentUnit() });
@@ -745,6 +773,7 @@ export function createWizard(root, { onShow } = {}) {
   const pages = () => [...root.querySelectorAll(".mk-page")];
   let cur = 0;
   let seen = 0; // the furthest step opened: only steps up to it get a tick
+  let mounted = false;
   let marks = { done: [], locked: [] };
   const w = {
     get index() { return cur; },
@@ -754,10 +783,19 @@ export function createWizard(root, { onShow } = {}) {
       const prev = cur;
       cur = Math.max(0, Math.min(all.length - 1, Number(i) || 0));
       seen = Math.max(seen, cur);
+      const animate = mounted && cur !== prev;
+      mounted = true;
       const dir = cur >= prev ? "forward" : "backward";
       all.forEach((p, k) => {
         const show = k === cur;
-        if (show) p.dataset.dir = dir;
+        p.classList.remove("mk-step-anim");
+        if (show) {
+          p.dataset.dir = dir;
+          if (animate) {
+            p.classList.add("mk-step-anim");
+            setTimeout(() => p.classList.remove("mk-step-anim"), 340);
+          }
+        }
         p.hidden = !show;
       });
       root.dataset.page = String(cur + 1);

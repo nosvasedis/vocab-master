@@ -418,11 +418,19 @@
                 <button type="button" class="btn btn-ghost btn-sm" id="btnPoolNone">Clear</button>
               </div>
 
-              <div class="mk-own ws-own" id="ownWords">
-                <div class="mk-own-head"><span class="mk-lbl"><svg class="i i-xs"><use href="#i-plus"/></svg>Add your own words</span><small>Any words — from another unit, another book, or your own — mixed in with the unit's.</small></div>
-                <div class="mk-own-row"><input class="input" id="ownWordsInput" placeholder="e.g. crater, ash cloud, volcano - ηφαίστειο" aria-label="Add your own words" autocomplete="off" /><button type="button" class="btn btn-secondary" id="btnOwnAdd"><svg class="i i-sm"><use href="#i-plus"/></svg>Add</button></div>
-                <div class="mk-words mk-own-list hidden" id="ownWordList"></div>
-              </div>
+              <details class="mk-drawer ws-own" id="ownWords">
+                <summary class="mk-drawer-sum">
+                  <span class="mk-drawer-ico"><svg class="i i-xs"><use href="#i-plus"/></svg></span>
+                  <span>Add your own words</span>
+                  <span class="mk-drawer-badge" id="ownWordsBadge">Optional</span>
+                  <svg class="i i-xs mk-drawer-chev"><use href="#i-chevron-right"/></svg>
+                </summary>
+                <div class="mk-drawer-body mk-own">
+                  <div class="mk-own-head"><small>Any words — from another unit, another book, or your own — mixed in with the unit's.</small></div>
+                  <div class="mk-own-row"><input class="input" id="ownWordsInput" placeholder="e.g. crater, volcano - ηφαίστειο" aria-label="Add your own words" autocomplete="off" /><button type="button" class="btn btn-secondary" id="btnOwnAdd"><svg class="i i-sm"><use href="#i-plus"/></svg>Add</button></div>
+                  <div class="mk-words mk-own-list hidden" id="ownWordList"></div>
+                </div>
+              </details>
             </div>
           </div>
         </div>
@@ -498,51 +506,63 @@
           <div class="view-inner">
             <header class="mk-page-head"><div><h2>Which exercises?</h2><p>Each row is one exercise on a sheet. Open the library to choose what the children do, then tune it: lines, difficulty, word box and your wish. Then Lingo writes the sheets — both, or just the Dictation or just the Lingo Launcher (“Leave out” on a sheet).</p></div><span class="mk-pill-sum" id="wsPlanSum"></span></header>
             <div class="ws-plan-bar">
-              <div class="ws-mix-ctl">
-                <span class="label">Lingo's mix</span>
-                <label class="field-inline"><span class="sr-only">Dictation exercises</span>
-                  <select class="select sm" id="dictCount" aria-label="Dictation exercises in a new mix">
-                    <option value="0">Dictation: 3–5</option>
-                    <option value="3">Dictation: 3</option>
-                    <option value="4">Dictation: 4</option>
-                    <option value="5">Dictation: 5</option>
-                    <option value="-1">No Dictation</option>
-                  </select>
-                </label>
-                <label class="field-inline"><span class="sr-only">Lingo practice exercises</span>
-                  <select class="select sm" id="lingoCount" aria-label="Lingo practice exercises in a new mix">
-                    <option value="0">Practice: 1–2</option>
-                    <option value="1">Practice: 1</option>
-                    <option value="2">Practice: 2</option>
-                    <option value="-1">No Lingo Launcher</option>
-                  </select>
-                </label>
-                <button type="button" class="btn btn-secondary btn-sm" id="btnShuffle"><svg class="i i-sm"><use href="#i-shuffle"/></svg>New mix for the class</button>
+              <div class="ws-plan-top">
+                <div class="preset-row" id="wsPresets">
+                  <span class="label">Start from</span>
+                  <button type="button" class="chip" data-preset="balanced">⚖️ Balanced</button>
+                  <button type="button" class="chip" data-preset="recognise">🎯 Recognise first</button>
+                  <button type="button" class="chip" data-preset="recall">✍️ Recall</button>
+                  <button type="button" class="chip" data-preset="exam">🎓 Cambridge style</button>
+                  <button type="button" class="chip" data-preset="families">🌳 Word families</button>
+                </div>
               </div>
-              <div class="preset-row" id="wsPresets">
-                <span class="label">Start from</span>
-                <button type="button" class="chip" data-preset="balanced">⚖️ Balanced</button>
-                <button type="button" class="chip" data-preset="recognise">🎯 Recognise first</button>
-                <button type="button" class="chip" data-preset="recall">✍️ Recall</button>
-                <button type="button" class="chip" data-preset="exam">🎓 Cambridge style</button>
-                <button type="button" class="chip" data-preset="families">🌳 Word families</button>
+              <div class="ws-plan-bottom">
+                <div class="ws-mix-ctl">
+                  <span class="label">Lingo's mix</span>
+                  <label class="field-inline"><span class="sr-only">Dictation exercises</span>
+                    <select class="select sm" id="dictCount" aria-label="Dictation exercises in a new mix">
+                      <option value="0">Dictation: 3–5</option>
+                      <option value="3">Dictation: 3</option>
+                      <option value="4">Dictation: 4</option>
+                      <option value="5">Dictation: 5</option>
+                      <option value="-1">No Dictation</option>
+                    </select>
+                  </label>
+                  <label class="field-inline"><span class="sr-only">Lingo practice exercises</span>
+                    <select class="select sm" id="lingoCount" aria-label="Lingo practice exercises in a new mix">
+                      <option value="0">Practice: 1–2</option>
+                      <option value="1">Practice: 1</option>
+                      <option value="2">Practice: 2</option>
+                      <option value="-1">No Lingo Launcher</option>
+                    </select>
+                  </label>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnShuffle"><svg class="i i-sm"><use href="#i-shuffle"/></svg>New mix for the class</button>
+                </div>
+                <span class="ws-plan-link">Every word is tested in Dictation · <button type="button" class="ex-crosslink" data-go="dictation" title="A dictation you read aloud and the class writes down">Try Read-aloud dictation →</button></span>
               </div>
             </div>
-            <p class="card-sub ws-plan-note">Every unit word is tested in the Dictation sheet. Want one you read aloud? <button type="button" class="ex-crosslink" data-go="dictation" title="A dictation you read aloud and the class writes down">Read-aloud dictation →</button></p>
             <div id="wsParts"></div>
 
             <div class="tune-card">
               <div class="tune-panel hidden" id="tunePanel">
                 <div class="tune-head">
-                  <span class="tune-title"><svg class="i i-sm"><use href="#i-sliders"/></svg>Every exercise</span>
-                  <small class="tune-hint" id="tuneHint"></small>
-                  <span class="spacer"></span>
-                  <button type="button" class="btn btn-ghost btn-sm hidden" id="btnTuneReset">Back to class defaults</button>
+                  <div class="tune-head-title">
+                    <span class="mk-card-ico"><svg class="i"><use href="#i-sliders"/></svg></span>
+                    <div>
+                      <div class="tune-title-row">
+                        <span class="tune-title">Every exercise</span>
+                        <span class="tune-sub">Applies across both sheets — individual row Settings still win.</span>
+                      </div>
+                      <small class="tune-hint" id="tuneHint"></small>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-sm hidden" id="btnTuneReset"><svg class="i i-xs"><use href="#i-undo"/></svg>Back to class defaults</button>
                 </div>
                 <div class="tune-grid">
                   <div class="tune-field">
                     <span class="label">Lines in each exercise</span>
-                    <select class="select sm" id="tuneItems"></select>
+                    <select class="sr-only" id="tuneItems" tabindex="-1" aria-hidden="true"></select>
+                    <div class="tune-pills" id="tuneItemsPills" role="radiogroup" aria-label="Lines in each exercise"></div>
                   </div>
                   <div class="tune-field">
                     <span class="label">Sentence length</span>
@@ -564,15 +584,15 @@
                   </div>
                   <div class="tune-field">
                     <span class="label">Extra words in word boxes</span>
-                    <select class="select sm" id="tuneExtras">
+                    <select class="sr-only" id="tuneExtras" tabindex="-1" aria-hidden="true">
                       <option value="0">None (one per gap)</option>
                       <option value="1">+1 extra word</option>
                       <option value="2">+2 extra words</option>
                       <option value="3">+3 extra words</option>
                     </select>
+                    <div class="tune-pills" id="tuneExtrasPills" role="radiogroup" aria-label="Extra words in word boxes"></div>
                   </div>
                 </div>
-                <p class="tune-foot">An exercise's own settings (its row → Settings) win over these.</p>
               </div>
             </div>
 

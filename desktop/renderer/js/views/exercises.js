@@ -42,6 +42,14 @@ export function initExercises() {
   levelSeg = segmented($("tuneLevel"), { value: state.ex.tune?.level || "class", onChange: (v) => setTune({ level: v }) });
   $("tuneItems").addEventListener("change", (e) => setTune({ items: Number(e.target.value) }));
   $("tuneExtras").addEventListener("change", (e) => setTune({ extras: Number(e.target.value) }));
+  $("tuneItemsPills")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tune-items]");
+    if (b) setTune({ items: Number(b.dataset.tuneItems) });
+  });
+  $("tuneExtrasPills")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tune-extras]");
+    if (b) setTune({ extras: Number(b.dataset.tuneExtras) });
+  });
   $("btnTuneReset").addEventListener("click", () => setTune(null));
   // -1 = "none": the mix leaves that sheet out (a unit can be only a Lingo Launcher or only a Dictation), never both.
   $("dictCount").addEventListener("change", (e) => { state.ex.dictCount = Number(e.target.value); if (state.ex.dictCount < 0 && state.ex.lingoCount < 0) state.ex.lingoCount = 0; newMix(); });
@@ -191,8 +199,19 @@ function renderTune() {
   const sel = $("tuneItems");
   sel.innerHTML = [`<option value="0">For the class (${base.itemsPerExercise})</option>`,
     ...[3, 4, 5, 6, 7, 8].filter((n) => n !== base.itemsPerExercise).map((n) => `<option value="${n}">${n} lines</option>`)].join("");
-  sel.value = String(t.items && t.items !== base.itemsPerExercise ? t.items : 0);
+  const curItems = t.items && t.items !== base.itemsPerExercise ? t.items : 0;
+  sel.value = String(curItems);
+  const itemsHost = $("tuneItemsPills");
+  if (itemsHost) {
+    const opts = [[0, `Auto (${base.itemsPerExercise})`], ...[3, 4, 5, 6, 7, 8].filter((n) => n !== base.itemsPerExercise).map((n) => [n, String(n)])];
+    itemsHost.innerHTML = opts.map(([v, label]) => `<button type="button" role="radio" aria-checked="${curItems === v}" class="tune-pill${curItems === v ? " active" : ""}" data-tune-items="${v}">${esc(label)}</button>`).join("");
+  }
   $("tuneExtras").value = String(t.extras);
+  const extrasHost = $("tuneExtrasPills");
+  if (extrasHost) {
+    const opts = [[0, "None"], [1, "+1"], [2, "+2"], [3, "+3"]];
+    extrasHost.innerHTML = opts.map(([v, label]) => `<button type="button" role="radio" aria-checked="${t.extras === v}" class="tune-pill${t.extras === v ? " active" : ""}" data-tune-extras="${v}">${esc(label)}</button>`).join("");
+  }
   lengthSeg?.set(t.length);
   levelSeg?.set(t.level);
   const level = { easier: "a bit easier", class: "", harder: "a bit harder" }[t.level];

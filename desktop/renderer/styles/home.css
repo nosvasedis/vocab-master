@@ -26,7 +26,6 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.96),
     0 20px 46px -24px rgba(15, 23, 42, 0.14),
     var(--shadow-sm);
-  animation: hm-hero-in 420ms var(--ease-out) both;
 }
 :root[data-theme="dark"] .hm-hero {
   background: linear-gradient(145deg, #131a27 0%, #101722 52%, #0e1e23 100%);
@@ -268,8 +267,6 @@
   color: var(--text);
   text-align: left;
   box-shadow: var(--shadow-sm);
-  animation: hm-rise 420ms var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 45ms);
   transition: transform 220ms var(--spring), box-shadow 220ms ease, border-color 200ms ease;
 }
 :root[data-theme="dark"] .hm-bento-card {
@@ -421,8 +418,6 @@ button.hm-bento-card:active { transform: translateY(-1px) scale(0.988); }
   text-align: left;
   cursor: pointer;
   box-shadow: var(--shadow-xs);
-  animation: hm-rise 420ms var(--ease-out) both;
-  animation-delay: calc(var(--i, 4) * 45ms);
   transition: transform 200ms var(--spring), box-shadow 200ms ease, border-color 180ms ease;
 }
 .hm-quick[data-tone="lesson"] { --tone: #7c3aed; }
@@ -469,8 +464,6 @@ button.hm-bento-card:active { transform: translateY(-1px) scale(0.988); }
   text-align: left;
   cursor: pointer;
   box-shadow: var(--shadow-xs);
-  animation: hm-rise 380ms var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 35ms);
   transition: transform 200ms var(--spring), box-shadow 200ms ease, border-color 180ms ease;
 }
 .hm-doc::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--lvl); opacity: 0.85; }

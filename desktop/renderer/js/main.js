@@ -84,12 +84,23 @@ function go(view, { force = false, silent = false } = {}) {
   state.view = view;
   if (from !== view) { leaveView(from, view); closeWordFinder(); }
   if (FLOW.includes(view)) lastFlow = view;
-  const applyView = () => {
+  const applyView = (useCssAnim = false) => {
+    let targetEl = null;
     $$(".view").forEach((v) => {
       const on = v.dataset.view === view;
-      if (on) v.dataset.navDir = dir;
+      if (on) {
+        targetEl = v;
+        v.dataset.navDir = dir;
+        if (useCssAnim) v.dataset.cssAnim = "1";
+        else delete v.dataset.cssAnim;
+      } else {
+        delete v.dataset.cssAnim;
+      }
       v.classList.toggle("active", on);
     });
+    if (useCssAnim && targetEl) {
+      setTimeout(() => { delete targetEl.dataset.cssAnim; }, 380);
+    }
     $("scroller").scrollTo({ top: 0, behavior: "instant" });
     if (view === "setup") renderSetup();
     if (view === "words") renderWords();
@@ -103,9 +114,18 @@ function go(view, { force = false, silent = false } = {}) {
     emit("view");
   };
   if (!silent && from && from !== view && !isArcadeOpen()) {
-    runViewTransition(applyView, { types: [dir] });
+    let fallbackNeeded = false;
+    const { used } = runViewTransition(() => applyView(fallbackNeeded), { types: [dir] });
+    if (!used) {
+      fallbackNeeded = true;
+      const activeEl = $$(".view").find((v) => v.dataset.view === view);
+      if (activeEl) {
+        activeEl.dataset.cssAnim = "1";
+        setTimeout(() => { delete activeEl.dataset.cssAnim; }, 380);
+      }
+    }
   } else {
-    applyView();
+    applyView(false);
   }
 }
 
