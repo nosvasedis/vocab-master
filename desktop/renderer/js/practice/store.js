@@ -17,7 +17,7 @@ export const SOURCE_KEY = "vm_practice_source_v1";
 const HISTORY_MAX = 200;
 
 /* ── Classes: the one central roster (js/roster.js), shared with the Arcade and Settings ── */
-export { loadClasses, saveClass, deleteClass, getClass, createClass, addNames, removePlayer, onRosterChange, currentClassId, setCurrentClassId, recordTurn, turnHistory } from "../roster.js";
+export { loadClasses, saveClass, updateClass, deleteClass, getClass, createClass, addNames, removePlayer, onRosterChange, currentClassId, setCurrentClassId, recordTurn, turnHistory } from "../roster.js";
 import { loadClasses } from "../roster.js";
 /** The class to show first for a level: the one tied to it, else the one used last, else the first. */
 export function classFor(levelId, lastId = "") {
