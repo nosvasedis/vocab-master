@@ -64,6 +64,14 @@ export function saveClass(cls, o) {
   saveClasses(list, o);
   return cls;
 }
+/** Apply a scoped change to the latest local/synced record. Never recreate a removed class. */
+export function updateClass(id, mutate, options) {
+  const list = loadClasses();
+  const cls = list.find((c) => c.id === id);
+  if (!cls || mutate(cls) === false) return null;
+  saveClasses(list, options);
+  return cls;
+}
 export function deleteClass(id) {
   saveClasses(loadClasses().filter((c) => c.id !== id));
   const turns = read(TURNS_KEY, {});

@@ -43,8 +43,6 @@ let session = null;
 const PICK_KEY = "vm_arcade_pick";
 function store(key, value) { try { localStorage.setItem(key, typeof value === "string" ? value : JSON.stringify(value)); } catch { /* storage unavailable */ } }
 const loadClasses = () => R.loadClasses();
-/** Quick classroom changes made here (shuffle the teams) go to the same store. */
-const saveClasses = () => R.saveClasses(session.classes, { quiet: true });
 const currentClass = () => session.classes.find((c) => c.id === session.classId) || null;
 
 /**
@@ -831,9 +829,11 @@ function onWhoClick(e) {
   if (t.dataset.mode) { session.mode = t.dataset.mode; store("vm_arcade_mode", session.mode); sfx.tap(); refreshWho(); return; }
   if (t.hasAttribute("data-manage")) { sfx.tap(); session.manageClasses?.(); return; }
   if (t.hasAttribute("data-shuffle") && cls) {
-    R.shuffleTeams(cls, cls.players.filter((p) => !session.absent.has(p.id)).map((p) => p.id));
-    P.fillTeams(cls, cls.players.map((p) => p.id), cls.teamCount || 2);
-    saveClasses();
+    R.updateClass(cls.id, (latest) => {
+      R.shuffleTeams(latest, latest.players.filter((p) => !session.absent.has(p.id)).map((p) => p.id));
+      P.fillTeams(latest, latest.players.map((p) => p.id), latest.teamCount || 2);
+    }, { quiet: true });
+    session.classes = R.loadClasses();
     sfx.whoosh();
     refreshWho();
     e.currentTarget.querySelectorAll(".ht-chip").forEach((c, i) => c.animate?.([{ transform: "scale(0.6)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 360, delay: i * 18, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)", fill: "backwards" }));

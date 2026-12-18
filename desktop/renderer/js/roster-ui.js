@@ -3,7 +3,7 @@
    saved at once (the dialog's Save button is for the other tabs), and changes that arrive by sync show up live. */
 import * as R from "./roster.js";
 import { TEAM_PRESETS } from "../arcade/players.js";
-import { playerLook, teamCrest, avatarDisc, crestBadge, shuffleAvatars } from "../arcade/avatars.js";
+import { playerLook, teamCrest, avatarDisc, crestBadge, shuffleAvatars, setTeamCrest } from "../arcade/avatars.js";
 import { openAvatarPicker, openCrestPicker } from "../arcade/avatar-picker.js";
 import { sfx } from "../arcade/audio.js";
 import { esc, icon } from "./html.js";
@@ -28,7 +28,12 @@ export function mountRoster(root) {
   let delArm = false;
   let delTimer = null;
   const sel = () => classes.find((c) => c.id === selId) || null;
-  const save = (cls) => { R.saveClass(cls); classes = R.loadClasses(); };
+  const edit = (id, mutate) => {
+    const changed = R.updateClass(id, mutate);
+    classes = R.loadClasses();
+    if (!sel() && !creating) selId = classes[0]?.id || "";
+    return changed;
+  };
 
   const levelSelect = (id, value, label) => `<select class="select rs-level" id="${id}" aria-label="${esc(label)}">
       <option value="">No level</option>${R.CLASS_LEVELS.map((l) => `<option value="${l.id}" ${value === l.id ? "selected" : ""}>${esc(l.label)}</option>`).join("")}</select>`;
@@ -121,8 +126,8 @@ export function mountRoster(root) {
   function addFrom(el) {
     const cls = sel();
     if (!cls || !el?.value.trim()) return;
-    const ids = R.addNames(cls, el.value);
-    save(cls);
+    let ids = [];
+    edit(cls.id, (latest) => { ids = R.addNames(latest, el.value); return ids.length > 0; });
     if (ids.length) sfx.pop?.();
     render();
     body.querySelector("#rsAdd")?.focus();
@@ -152,10 +157,10 @@ export function mountRoster(root) {
     }
     if (!cls) return;
     if (b.hasAttribute("data-add")) { addFrom(body.querySelector("#rsAdd")); return; }
-    if (b.dataset.remove) { R.removePlayer(cls, b.dataset.remove); save(cls); sfx.pointsDown?.(); render(); return; }
-    if (b.dataset.teams) { R.setTeamCount(cls, Number(b.dataset.teams)); save(cls); sfx.tap?.(); render(); return; }
-    if (b.hasAttribute("data-shuffle")) { R.shuffleTeams(cls); save(cls); sfx.whoosh?.(); render(); return; }
-    if (b.hasAttribute("data-surprise")) { shuffleAvatars(cls); save(cls); sfx.sparkle?.(); render(); return; }
+    if (b.dataset.remove) { edit(cls.id, (latest) => R.removePlayer(latest, b.dataset.remove)); sfx.pointsDown?.(); render(); return; }
+    if (b.dataset.teams) { edit(cls.id, (latest) => R.setTeamCount(latest, Number(b.dataset.teams))); sfx.tap?.(); render(); return; }
+    if (b.hasAttribute("data-shuffle")) { edit(cls.id, (latest) => R.shuffleTeams(latest)); sfx.whoosh?.(); render(); return; }
+    if (b.hasAttribute("data-surprise")) { edit(cls.id, (latest) => shuffleAvatars(latest)); sfx.sparkle?.(); render(); return; }
     if (b.hasAttribute("data-del-class")) {
       if (!delArm) {
         delArm = true;
@@ -174,7 +179,14 @@ export function mountRoster(root) {
     }
     if (b.dataset.avatar) {
       const host = avpHost();
-      openAvatarPicker({ root: host, cls, playerId: b.dataset.avatar, sfx, esc, ownEscape: true, onChange() { save(cls); render(); }, onClosed() { host.remove(); } });
+      openAvatarPicker({ root: host, cls, playerId: b.dataset.avatar, sfx, esc, ownEscape: true, onChange(patch, playerId) {
+        edit(cls.id, (latest) => {
+          const player = latest.players.find((p) => p.id === playerId);
+          if (!player) return false;
+          Object.assign(player, patch);
+        });
+        render();
+      }, onClosed() { host.remove(); } });
       return;
     }
     if (b.dataset.crest != null) {
@@ -182,8 +194,22 @@ export function mountRoster(root) {
       openCrestPicker({
         root: host, cls, teamIndex: Number(b.dataset.crest), sfx, esc, ownEscape: true,
         teamName: (i) => R.teamName(cls, i),
-        onRename(i, name) { cls.teamNames = cls.teamNames || []; cls.teamNames[i] = name; },
-        onChange() { save(cls); render(); },
+        onRename(i, name) {
+          cls.teamNames[i] = name;
+          edit(cls.id, (latest) => {
+            if (i >= latest.teamCount) return false;
+            latest.teamNames[i] = name;
+          });
+          render();
+        },
+        onChange(patch) {
+          const i = Number(b.dataset.crest);
+          edit(cls.id, (latest) => {
+            if (i >= latest.teamCount) return false;
+            setTeamCrest(latest, i, patch);
+          });
+          render();
+        },
         onClosed() { host.remove(); },
       });
     }
@@ -193,15 +219,23 @@ export function mountRoster(root) {
     const t = e.target;
     const cls = sel();
     if (!cls) return;
-    if (t.id === "rsName") { cls.name = t.value.trim().slice(0, 30) || cls.name; save(cls); render(); return; }
-    if (t.id === "rsLevel") { if (t.value) cls.levelId = t.value; else delete cls.levelId; save(cls); render(); return; }
-    if (t.dataset.rename) { if (!R.renamePlayer(cls, t.dataset.rename, t.value)) t.value = cls.players.find((p) => p.id === t.dataset.rename)?.name || ""; else save(cls); return; }
-    if (t.dataset.teamOf) { cls.assign[t.dataset.teamOf] = Number(t.value); save(cls); render(); return; }
+    if (t.id === "rsName") { edit(cls.id, (latest) => { latest.name = t.value.trim().slice(0, 30) || latest.name; }); render(); return; }
+    if (t.id === "rsLevel") { edit(cls.id, (latest) => { if (t.value) latest.levelId = t.value; else delete latest.levelId; }); render(); return; }
+    if (t.dataset.rename) { edit(cls.id, (latest) => R.renamePlayer(latest, t.dataset.rename, t.value)); render(); return; }
+    if (t.dataset.teamOf) {
+      edit(cls.id, (latest) => {
+        const team = Number(t.value);
+        if (!latest.players.some((p) => p.id === t.dataset.teamOf) || team < 0 || team >= latest.teamCount) return false;
+        latest.assign[t.dataset.teamOf] = team;
+      });
+      render(); return;
+    }
     if (t.dataset.tname != null) {
       const i = Number(t.dataset.tname);
-      cls.teamNames = cls.teamNames || [];
-      cls.teamNames[i] = t.value.trim() || TEAM_PRESETS[i]?.name || "";
-      save(cls);
+      edit(cls.id, (latest) => {
+        if (i >= latest.teamCount) return false;
+        latest.teamNames[i] = t.value.trim() || TEAM_PRESETS[i]?.name || "";
+      });
       render();
     }
   });
