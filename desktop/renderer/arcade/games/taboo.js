@@ -20,11 +20,19 @@ export default {
     let roundNo = 0;
     // Teams: two rounds each. Players: each child once in the hot seat (up to 12 rounds).
     const totalRounds = () => (teams.mode === "players" ? Math.min(12, teams.teams.length) : Math.max(1, teams.teams.length) * 2);
-    const timers = [];
+    let pending = null;
+    let disposed = false;
+    let lastWord = "";
+    const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     function drawCard() {
-      if (!queue.length) queue = shuffle(ctx.deck);
+      if (!queue.length) {
+        queue = shuffle(ctx.deck);
+        const other = queue.findIndex((w) => w.english !== lastWord);
+        if (other > 0) [queue[0], queue[other]] = [queue[other], queue[0]];
+      }
       card = buildTabooCard(queue.shift(), ctx.fullDeck);
+      lastWord = card.english;
     }
 
     function lobby() {
@@ -33,6 +41,7 @@ export default {
       ctx.setProgress(`Round <b>${roundNo + 1}</b> / ${totalRounds()}`);
       stage.innerHTML = `
         <div class="ts-lobby">
+          ${roundNo + 1 === totalRounds() ? '<span class="arc-stakes">Final turn · make every word count</span>' : ""}
           <div class="ts-seat" style="--team:${team.color}">
             <span class="ts-emoji">${teams.solo ? "🪑" : teams.player() ? teams.badge(teams.player(), { cls: "xl" }) : teams.badge(team, { cls: "xl" })}</span>
             <h2>${teams.solo ? "Who's in the hot seat?" : teams.player() ? `${teams.turnHtml()}<span class="ts-up">you're in the hot seat!</span>` : `${esc(team.name)}, you're up!`}</h2>
@@ -54,7 +63,7 @@ export default {
       stage.querySelector(".ts-lobby")?.classList.add("leaving");
       await fx.countdown({ go: "Describe!" });
       starting = false;
-      if (stage.isConnected) startRound();
+      if (!disposed && stage.isConnected) startRound();
     }
 
     function startRound() {
@@ -118,7 +127,7 @@ export default {
     }
 
     function nextCard(kind) {
-      if (!card || left <= 0 || paused) return;
+      if (!card || left <= 0 || paused || pending !== null || disposed) return;
       const el = stage.querySelector("#tsCard");
       if (kind === "got") {
         round.got.push(card.english);
@@ -129,18 +138,37 @@ export default {
         round.skipped.push(card.english);
         sfx.pop();
       }
-      el.classList.add(kind === "got" ? "out-up" : "out-left");
-      timers.push(setTimeout(() => {
+      el.classList.remove("in");
+      // Wait for this card's own animation, not a wall-clock timeout. A slow projector can
+      // still be painting its first frame at 220ms; a cancelled animation must not redraw a dead round.
+      const exit = !still() && el.animate ? el.animate([
+        { opacity: 1, transform: "none" },
+        { opacity: 0, transform: kind === "got" ? "translateY(-40px) scale(.95)" : "translateX(-60px) rotate(-4deg)" },
+      ], { duration: 220, easing: "ease-out", fill: "forwards" }) : null;
+      const token = { exit };
+      pending = token;
+      const advance = () => {
+        if (pending !== token) return;
+        pending = null;
+        if (!card || disposed || !el.isConnected) return;
         drawCard();
-        el.className = "ts-card in";
-        el.innerHTML = cardInner();
+        // New element per word: an entrance can never override the next exit, even after rapid skips.
+        const next = document.createElement("div");
+        next.className = "ts-card in";
+        next.id = "tsCard";
+        next.innerHTML = cardInner();
+        el.replaceWith(next);
         stage.querySelector("#tsGot").textContent = round.got.length;
         stage.querySelector("#tsSkip").textContent = round.skipped.length;
-      }, 220));
+      };
+      if (exit) exit.finished.then(advance, () => {});
+      else queueMicrotask(advance);
     }
 
     function endRound() {
       clearInterval(tick);
+      pending?.exit?.cancel();
+      pending = null;
       teams.done(); // whoever sat in the hot seat has had their turn (the next game starts with someone else)
       sfx.buzzer();
       const got = round.got.length;
@@ -171,8 +199,10 @@ export default {
     function togglePause() {
       if (!card) return;
       paused = !paused;
-      renderPlay();
+      // Keep the card node alive if a transition is already in flight.
       stage.querySelector(".ts-play")?.classList.toggle("paused", paused);
+      const button = stage.querySelector("[data-pause]");
+      if (button) button.innerHTML = svg(paused ? "play" : "pause", "i-sm") + (paused ? "Resume" : "Pause");
     }
 
     stage.addEventListener("click", (e) => {
@@ -193,6 +223,8 @@ export default {
     lobby();
 
     return {
+      canChooseTurn() { return !starting && !!stage.querySelector("[data-start]"); },
+      onTurn() { if (!starting && stage.querySelector("[data-start]")) lobby(); },
       onKey(e) {
         const inRound = !!card && !!stage.querySelector(".ts-play");
         if (inRound) {
@@ -205,7 +237,7 @@ export default {
           else if (stage.querySelector("[data-continue]")) cont();
         }
       },
-      destroy() { clearInterval(tick); timers.forEach(clearTimeout); },
+      destroy() { disposed = true; clearInterval(tick); pending?.exit?.cancel(); pending = null; },
     };
   },
 };

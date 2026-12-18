@@ -15,6 +15,8 @@ export default {
     let deck = ctx.deck;
     let i = 0;
     let flipped = false;
+    let passing = false;
+    let transition = null;
     // "english" = word first; "picture" = picture (and Greek, when it's on) first.
     let front = localStorage.getItem("vm_fc_front") === "english" ? "english" : localStorage.getItem("vm_fc_front") ? "picture" : "english";
     const status = new Map(); // english → "know" | "learn"
@@ -93,7 +95,7 @@ export default {
     function renderDots() {
       stage.querySelector("#fcDots").innerHTML = deck.map((w, k) => `<span class="${status.get(w.english) || ""}${k === i ? " cur" : ""}"></span>`).join("");
       const known = [...status.values()].filter((s) => s === "know").length;
-      ctx.setProgress(`<b>${i + 1}</b> / ${deck.length} · ${known} known`);
+      ctx.setProgress(`${deck.length - status.size === 1 ? "Last unsorted card · " : ""}<b>${i + 1}</b> / ${deck.length} · ${known} known`);
       stage.querySelector("#fcKnowN").textContent = known;
       stage.querySelector("#fcLearnN").textContent = [...status.values()].filter((s) => s === "learn").length;
       // The deck under the card gets thinner as cards are sorted.
@@ -108,13 +110,15 @@ export default {
       if (dir) card.classList.add(dir > 0 ? "in-right" : "in-left");
       wireCard(card);
       renderDots();
+      stage.querySelector('[data-nav="-1"]').disabled = i === 0;
+      stage.querySelector('[data-nav="1"]').disabled = i === deck.length - 1;
       stage.querySelectorAll("[data-front]").forEach((b) => b.classList.toggle("on", b.dataset.front === front));
       if (front === "english" || !stack.querySelector(".fc-greek, .fc-emoji.xl, .fc-gap")) speak(w.english);
     }
 
     function flip() {
       const card = stack.querySelector(".fc-card");
-      if (!card) return;
+      if (!card || passing) return;
       flipped = !flipped;
       card.classList.toggle("flipped", flipped);
       sfx.flip();
@@ -123,7 +127,7 @@ export default {
 
     function go(delta) {
       const n = i + delta;
-      if (n < 0 || n >= deck.length) return;
+      if (passing || n < 0 || n >= deck.length) return;
       i = n;
       sfx.whoosh();
       render(delta);
@@ -131,14 +135,16 @@ export default {
 
     function mark(kind) {
       const card = stack.querySelector(".fc-card");
-      if (!card || card.classList.contains("leaving")) return;
+      if (!card || passing) return;
+      passing = true;
       status.set(deck[i].english, kind);
       kind === "know" ? sfx.correct() : sfx.pop();
       renderDots();
       if (kind === "know") fx.sparks(card, { count: 24, color: "#34d399", spread: 1.4 });
       fx.pop(stage.querySelector(kind === "know" ? "#fcKnowN" : "#fcLearnN"), { scale: 1.6 });
       card.classList.add("leaving", kind === "know" ? "out-right" : "out-left");
-      setTimeout(() => {
+      transition = setTimeout(() => {
+        passing = false;
         const next = deck.findIndex((w, k) => k > i && !status.has(w.english));
         const wrap = deck.findIndex((w) => !status.has(w.english));
         if (next >= 0) { i = next; render(1); }
@@ -197,7 +203,11 @@ export default {
         else if (!moved) flip();
       };
       card.addEventListener("pointerup", end);
-      card.addEventListener("pointercancel", end);
+      card.addEventListener("pointercancel", () => {
+        dragging = false; moved = false; dx = 0;
+        card.classList.remove("dragging", "hint-know", "hint-learn");
+        card.style.transform = "";
+      });
       card.querySelectorAll("[data-say]").forEach((b) => b.addEventListener("click", (e) => {
         e.stopPropagation();
         speak(deck[i].english, { force: true });
@@ -211,7 +221,7 @@ export default {
       if (m) mark(m.dataset.mark);
       if (e.target.closest("[data-flip]")) flip();
       const f = e.target.closest("[data-front]");
-      if (f && f.dataset.front !== front) {
+      if (f && !passing && f.dataset.front !== front) {
         front = f.dataset.front;
         localStorage.setItem("vm_fc_front", front);
         render();
@@ -233,6 +243,8 @@ export default {
 
     return {
       onKey(e) {
+        // Space/Enter on a focused control should activate that control, not also flip a card.
+        if ([" ", "Enter"].includes(e.key) && document.activeElement?.closest("button")) return;
         if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(); }
         else if (e.key === "ArrowRight") { e.preventDefault(); go(1); }
         else if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
@@ -240,8 +252,8 @@ export default {
         else if (e.key === "2") mark("know");
         else if (e.key.toLowerCase() === "s") speak(deck[i].english, { force: true });
       },
-      onGreek() { render(); },
-      destroy() {},
+      onGreek() { if (!passing) render(); },
+      destroy() { clearTimeout(transition); },
     };
   },
 };

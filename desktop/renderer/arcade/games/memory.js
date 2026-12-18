@@ -1,6 +1,5 @@
 /* Memory Match — numbered tiles; find each English word's partner. Teams keep their turn on a match. */
 import { shuffle, maskWordInText } from "../deck.js";
-import { teamPic } from "../../js/pics.js";
 
 const MODES = {
   emoji: { label: "Picture", partner: (w) => ({ main: w.emojis, sub: "", big: true }) },
@@ -25,15 +24,24 @@ export default {
   minWords: 3,
   create(ctx) {
     const { stage, esc, svg, sfx, speak, teams, pic } = ctx;
-    const available = (mode) => ctx.deck.filter((w) => {
-      if (mode === "greek") return ctx.greek() && !!w.greek;
-      if (mode === "emoji") return !!pic(w.emojis);
-      return !!gapPhrase(w);
-    });
-    let mode = localStorage.getItem("vm_mem_mode") || "emoji";
+    const available = (mode) => {
+      // If two words have the same visible partner, neither a pupil nor a teacher
+      // can tell which numbered tile the game considers correct. Use each clue once.
+      const clues = new Set();
+      return ctx.deck.filter(w => {
+        const clue = mode === "greek" ? (ctx.greek() && w.greek) : mode === "emoji" ? pic(w.emojis) : gapPhrase(w);
+        const key = String(clue || "").trim().replace(/\s+/g, " ").toLowerCase();
+        if (!key || clues.has(key)) return false;
+        clues.add(key);
+        return true;
+      });
+    };
+    const storedMode = localStorage.getItem("vm_mem_mode");
+    let mode = Object.hasOwn(MODES, storedMode) ? storedMode : "emoji";
     const fallback = () => { if (available(mode).length < 3) mode = ["emoji", "phrase", "greek"].find((m) => available(m).length >= 3) || "emoji"; };
     fallback();
-    let pairs = Number(localStorage.getItem("vm_mem_pairs") || 6);
+    const storedPairs = Number(localStorage.getItem("vm_mem_pairs"));
+    let pairs = [6, 8, 10].includes(storedPairs) ? storedPairs : 6;
     let tiles = [];
     let open = [];
     let lock = false;
@@ -42,9 +50,27 @@ export default {
     let started = Date.now();
     let clock = null;
 
+    let typed = "";
+    let typedTimer = null;
+    const pending = new Set();
+    function later(fn, ms) { const id = setTimeout(() => { pending.delete(id); fn(); }, ms); pending.add(id); }
+    function cancel() {
+      pending.forEach(clearTimeout); pending.clear();
+      clearTimeout(typedTimer); typed = "";
+      clearInterval(clock);
+    }
+
     function setup() {
+      cancel();
+      fallback();
       const pool = available(mode).map((w) => ({ ...w, maskedPhrase: gapPhrase(w) }));
-      const n = Math.max(3, Math.min(pairs, pool.length));
+      if (pool.length < 3) {
+        tiles = []; open = []; lock = true;
+        ctx.setProgress("Choose a matching set");
+        stage.innerHTML = '<div class="arc-empty">Memory Match needs three different clues of the same kind. Try Greek on, or choose words with three different pictures or sentences.</div>';
+        return;
+      }
+      const n = Math.min(pairs, pool.length);
       const chosen = shuffle(pool).slice(0, n);
       tiles = shuffle(chosen.flatMap((w, k) => [
         { pair: k, kind: "word", word: w },
@@ -67,12 +93,14 @@ export default {
     }
 
     function render() {
-      const cols = tiles.length <= 12 ? 4 : tiles.length <= 16 ? 4 : 5;
+      const cols = tiles.length <= 16 ? 4 : 5;
+      const availableCount = available(mode).length;
+      const sizes = [6, 8, 10].filter((n, i) => i === 0 || availableCount > n - 2);
       stage.innerHTML = `
         <div class="mm">
           <div class="mm-bar">
             <span class="mm-label">Match words with</span><div class="arc-seg sm" id="mmMode">${Object.entries(MODES).map(([k, m]) => `<button type="button" data-mode="${k}" class="${k === mode ? "on" : ""}${k === "greek" ? " gk" : ""}" ${available(k).length < 3 ? "disabled" : ""}>${m.label}</button>`).join("")}</div>
-            <div class="arc-seg sm" id="mmPairs">${[6, 8, 10].map((n) => `<button type="button" data-pairs="${n}" class="${n === pairs ? "on" : ""}" ${available(mode).length < n && n !== 6 ? "disabled" : ""}>${n * 2} tiles</button>`).join("")}</div>
+            <div class="arc-seg sm" id="mmPairs">${sizes.map((n) => `<button type="button" data-pairs="${n}" class="${Math.min(n, availableCount) === tiles.length / 2 ? "on" : ""}">${2 * Math.min(n, availableCount)} tiles</button>`).join("")}</div>
             <span class="mm-turn" id="mmTurn"></span>
           </div>
           <div class="mm-grid" style="--cols:${cols}">
@@ -92,7 +120,7 @@ export default {
 
     function updateBar() {
       const secs = Math.round((Date.now() - started) / 1000);
-      ctx.setProgress(`<b>${found}</b> / ${tiles.length / 2} pairs · ${moves} ${moves === 1 ? "move" : "moves"} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`);
+      ctx.setProgress(`${found > 0 && found === tiles.length / 2 - 1 ? "Final pair · " : ""}<b>${found}</b> / ${tiles.length / 2} pairs · ${moves} ${moves === 1 ? "move" : "moves"} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`);
       const turn = stage.querySelector("#mmTurn");
       if (turn) turn.innerHTML = teams.solo ? "" : `<span class="mm-who" style="--team:${teams.active().color}">Turn: ${teams.turnHtml()}</span>`;
     }
@@ -111,7 +139,7 @@ export default {
       const [a, b] = open.map((k) => tiles[k]);
       lock = true;
       if (a.pair === b.pair) {
-        setTimeout(() => {
+        later(() => {
           [a, b].forEach((x) => { x.state = "done"; });
           open.forEach((k) => {
             const n = stage.querySelector(`[data-idx="${k}"]`);
@@ -128,18 +156,18 @@ export default {
           if (found === tiles.length / 2) {
             clearInterval(clock);
             teams.done(); // the last pair's finder had their turn
-            setTimeout(() => ctx.finish({
+            later(() => ctx.finish({
               title: "All pairs found!",
               stats: [{ value: moves, label: "moves" }, { value: `${Math.round((Date.now() - started) / 1000)}s`, label: "time" }],
             }), 700);
           }
         }, 380);
       } else {
-        setTimeout(() => {
+        later(() => {
           open.forEach((k) => stage.querySelector(`[data-idx="${k}"]`)?.classList.add("nope"));
           sfx.wrong();
         }, 450);
-        setTimeout(() => {
+        later(() => {
           open.forEach((k) => {
             tiles[k].state = "down";
             stage.querySelector(`[data-idx="${k}"]`)?.classList.remove("up", "nope");
@@ -162,7 +190,7 @@ export default {
         setup();
       }
       const p = e.target.closest("[data-pairs]");
-      if (p && !p.disabled) {
+      if (p && !p.disabled && Number(p.dataset.pairs) !== pairs) {
         pairs = Number(p.dataset.pairs);
         localStorage.setItem("vm_mem_pairs", String(pairs));
         setup();
@@ -170,10 +198,8 @@ export default {
     });
 
     setup();
-
-    let typed = "";
-    let typedTimer = null;
     return {
+      canChooseTurn: () => !!tiles.length && !lock && open.length === 0 && found < tiles.length / 2,
       onTurn: () => updateBar(),
       onKey(e) {
         // Type a tile number (e.g. 1 then 2 for tile 12).
@@ -192,10 +218,10 @@ export default {
       },
       onGreek() {
         // Greek pairs only exist while Greek is on; otherwise fall back to pictures or sentences.
-        if (mode === "greek" && !ctx.greek()) { fallback(); setup(); return; }
+        if (!tiles.length || (mode === "greek" && !ctx.greek())) { setup(); return; }
         stage.querySelectorAll("[data-mode]").forEach((b) => { b.disabled = available(b.dataset.mode).length < 3; });
       },
-      destroy() { clearInterval(clock); clearTimeout(typedTimer); },
+      destroy: cancel,
     };
   },
 };

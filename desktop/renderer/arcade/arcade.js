@@ -282,7 +282,6 @@ function renderTeams() {
         <span class="t-emoji">${player ? A.avatarDisc(player.emoji, player.color, { cls: "sm" }) : ""}</span>
         <span class="t-name">${esc(player?.name || "")}</span>
         <span class="t-score">${player?.score ?? 0}</span>
-        <span class="t-adj"><button type="button" data-adj="1" aria-label="Add a point">+</button><button type="button" data-adj="-1" aria-label="Remove a point">−</button></span>
       </div>
       ${spinBtn}
       <button type="button" class="arc-board-btn" data-board title="All players' scores">🏆<span>${top && top.score > 0 ? `${esc(top.name)} ${top.score}` : `${play.players.length} players`}</span></button>`;
@@ -293,31 +292,45 @@ function renderTeams() {
   const sides = P.sides(play);
   const maxScore = solo ? 0 : Math.max(0, ...sides.map((s) => s.score || 0));
   wrap.innerHTML = sides.map((t, i) => `
-    <div class="arc-team${!solo && i === play.team ? " active" : ""}${!solo && maxScore > 0 && t.score === maxScore ? " leading" : ""}" data-team="${i}" style="--team:${t.color}" title="${solo ? "Class score" : "Click to make it this team's turn"}">
+    <${solo ? "div" : "button type=\"button\""} class="arc-team${!solo && i === play.team ? " active" : ""}${!solo && maxScore > 0 && t.score === maxScore ? " leading" : ""}" data-team="${i}" style="--team:${t.color}" ${solo ? 'title="Class score"' : `aria-haspopup="dialog" aria-label="View members of ${esc(t.name)}, ${t.score} points" title="View team members"`}>
       ${!solo && maxScore > 0 && t.score === maxScore ? `<span class="t-crown" aria-hidden="true">👑</span>` : ""}
       <span class="t-emoji">${solo ? A.crestBadge({ ...t, shape: "star" }, { cls: "sm" }) : A.crestBadge(t, { cls: "sm" })}</span>
       <span class="t-name">${esc(t.name)}${!solo && i === play.team && player ? `<small class="t-who">${esc(player.name)}</small>` : ""}</span>
       <span class="t-score">${t.score}</span>
-      <span class="t-adj"><button type="button" data-adj="1" aria-label="Add a point">+</button><button type="button" data-adj="-1" aria-label="Remove a point">−</button></span>
-    </div>`).join("") + spinBtn + (play.mode === "teams" ? `<button type="button" class="arc-board-btn icon" data-board title="Players' points">🏅</button>` : "");
+    </${solo ? "div" : "button"}>`).join("") + spinBtn + (play.mode === "teams" ? `<button type="button" class="arc-board-btn icon" data-board title="Players' points">🏅</button>` : "");
 }
 
 function onScoreboardClick(e) {
   const play = session.play;
   if (e.target.closest("[data-spin]")) { openSpinner(); return; }
   if (e.target.closest("[data-board]")) { openBoard(); return; }
-  const adj = e.target.closest("[data-adj]");
-  const pill = e.target.closest(".arc-team");
-  if (!pill) return;
-  const side = play.mode === "players" ? P.activeSide(play) : P.sides(play)[Number(pill.dataset.team)];
-  if (adj) {
-    if (!side) return;
-    side.score = Math.max(0, side.score + Number(adj.dataset.adj));
-    Number(adj.dataset.adj) > 0 ? sfx.points() : sfx.pointsDown();
-    renderTeams();
-    return;
-  }
-  if (play.mode === "teams") { P.choose(play, { team: Number(pill.dataset.team) }); sfx.tap(); afterTurnChange(); }
+  const pill = e.target.closest("button[data-team]");
+  if (!pill || play.mode !== "teams") return;
+  const index = Number(pill.dataset.team);
+  const team = play.teams[index];
+  if (!team) return;
+  const members = play.players.filter((p) => p.team === index);
+  const dialog = document.createElement("dialog");
+  dialog.className = "arc-roster";
+  dialog.setAttribute("aria-labelledby", "arcRosterTitle");
+  dialog.style.setProperty("--team", team.color);
+  const canChoose = session.game?.canChooseTurn?.() ?? false;
+  dialog.innerHTML = `<header>${sideBadge(team, { cls: "md" })}<div><small>Today's team · ${members.length} present</small><h2 id="arcRosterTitle">${esc(team.name)}</h2></div>
+    <button type="button" class="arc-icon" data-dismiss aria-label="Close team members">${svg("x")}</button></header>
+    <ul>${members.map((p) => `<li>${playerChip(p)}${p.id === play.player ? "<small>Up now</small>" : ""}</li>`).join("")}</ul>
+    ${canChoose && index !== play.team ? '<button type="button" class="arc-btn ghost" data-turn>Give this team the turn</button>' : ""}`;
+  session.root.appendChild(dialog);
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    session?.root?.querySelector(`button[data-team="${index}"]`)?.focus({ preventScroll: true });
+  }, { once: true });
+  dialog.addEventListener("click", (event) => {
+    if (event.target.closest("[data-turn]") && session?.game?.canChooseTurn?.()) {
+      P.choose(play, { team: index }); sfx.tap(); afterTurnChange();
+      dialog.close();
+    } else if (event.target.closest("[data-dismiss]") || event.target === dialog) dialog.close();
+  });
+  dialog.showModal();
 }
 
 /** Tell the running game that the teacher changed whose turn it is. */
@@ -327,9 +340,14 @@ function afterTurnChange() {
 }
 
 /* ── Spinner: a random pick among those who haven't answered yet ─────── */
+function manualTurnAllowed() {
+  // For games with a locked answer, keep every route (roster, leaderboard and spinner) consistent.
+  return session?.game?.canChooseTurn ? session.game.canChooseTurn() : true;
+}
+
 function openSpinner() {
   const play = session.play;
-  if (play.mode === "class" || session.root.querySelector(".arc-spinner")) return;
+  if (play.mode === "class" || session.root.querySelector(".arc-spinner") || !manualTurnAllowed()) return;
   const { pick, pool } = P.spin(play);
   if (!pick) return;
   const ov = document.createElement("div");
@@ -374,12 +392,12 @@ function openBoard() {
   const teamOf = (p) => (play.mode === "teams" && play.teams[p.team] ? `<span class="bd-team">${A.crestBadge(play.teams[p.team], { cls: "sm" })}</span>` : "");
   ov.innerHTML = `<div class="bd-box">
     <header><h2>${play.mode === "teams" ? "🏅 Players' points" : "🏆 Scores"}</h2><button type="button" class="arc-btn ghost" data-close-board>${svg("x", "i-sm")}Close</button></header>
-    <ol class="bd-list">${ranked.map((p) => `<li style="--team:${p.color}" class="${p.id === play.player ? "up" : ""}"><span class="bd-rank">${p.rank}</span>${A.avatarDisc(p.emoji, p.color, { cls: "md" })}<b>${esc(p.name)}</b>${teamOf(p)}<span class="bd-turns">${p.right}/${p.turns} right</span><span class="bd-score">${p.score}</span><button type="button" data-pick="${p.id}" title="Make it ${esc(p.name)}'s turn">Their turn</button></li>`).join("")}</ol>
+    <ol class="bd-list">${ranked.map((p) => `<li style="--team:${p.color}" class="${p.id === play.player ? "up" : ""}"><span class="bd-rank">${p.rank}</span>${A.avatarDisc(p.emoji, p.color, { cls: "md" })}<b>${esc(p.name)}</b>${teamOf(p)}<span class="bd-turns">${p.right}/${p.turns} right</span><span class="bd-score">${p.score}</span>${manualTurnAllowed() ? `<button type="button" data-pick="${esc(p.id)}" title="Make it ${esc(p.name)}'s turn">Their turn</button>` : ""}</li>`).join("")}</ol>
   </div>`;
   session.root.appendChild(ov);
   ov.addEventListener("click", (e) => {
     const pick = e.target.closest("[data-pick]");
-    if (pick) { P.choose(play, { player: pick.dataset.pick }); sfx.tap(); ov.remove(); afterTurnChange(); return; }
+    if (pick && manualTurnAllowed()) { P.choose(play, { player: pick.dataset.pick }); sfx.tap(); ov.remove(); afterTurnChange(); return; }
     if (e.target === ov || e.target.closest("[data-close-board]")) ov.remove();
   });
 }
@@ -448,7 +466,7 @@ function firstPicture(emojis) {
 
 /* ── Hub ─────────────────────────────────────────────────────────── */
 function clearFx() {
-  session.root?.querySelectorAll(".arc-confetti, .arc-spinner, .arc-board, .avp").forEach((c) => c.remove());
+  session.root?.querySelectorAll(".arc-confetti, .arc-spinner, .arc-board, .avp, .arc-roster").forEach((c) => c.remove());
   document.querySelectorAll(".sx-sparks").forEach((c) => c.remove());
   session.intro?.destroy();
   session.intro = null;
@@ -973,6 +991,11 @@ function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extr
   const tie = !solo && ranked.length > 1 && ranked[0].score === ranked[1].score;
   const winner = ranked[0];
   const heading = solo ? title : tie ? "It's a tie!" : play.mode === "players" ? `${winner.name} wins!` : `${winner.name} win!`;
+  const placeOf = (score) => ranked.findIndex((side) => side.score === score) + 1;
+  const gap = ranked.length > 1 ? winner.score - ranked[1].score : 0;
+  const recap = solo || ranked.length < 2 ? "" : tie
+    ? `${ranked.filter((s) => s.score === winner.score).length} share first place · ${winner.score} points each`
+    : `Won by ${gap} ${gap === 1 ? "point" : "points"}`;
   const podium = solo ? [] : ranked.slice(0, play.mode === "players" ? 3 : 4);
   const nextId = session.plan?.ids[session.plan.i + 1];
   const nextDef = nextId ? GAMES.find((g) => g.id === nextId) : null;
@@ -1003,6 +1026,7 @@ function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extr
       <div class="fin-head">
         <div class="fin-kick">${def.emoji} ${esc(def.title)} · ${solo ? "well played!" : tie ? "what a game!" : "and the winner is…"}</div>
         <h1 class="fin-title" style="--d:${winAt}ms" aria-label="${esc(heading)}">${bouncy(heading, "fin-l")}</h1>
+        ${recap ? `<p class="fin-sub fin-margin" style="--d:${after}ms">${esc(recap)}</p>` : ""}
         ${subtitle ? `<p class="fin-sub" style="--d:${after}ms">${esc(subtitle)}</p>` : ""}
       </div>
       ${solo ? `<div class="fin-solo" style="--d:${winAt}ms"><div class="fin-trophy">🏆</div>${unscored ? "" : `<div class="fin-score"><b data-count="${winner.score}">0</b><span>class points</span></div>`}</div>`
@@ -1013,12 +1037,12 @@ function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extr
             <span class="pod-crown" aria-hidden="true">${first ? "👑" : ""}</span>
             <span class="pod-face">${sideBadge(t, { cls: first ? "xl" : "lg" })}</span>
             <span class="pod-name">${esc(t.name)}</span>
-            <span class="pod-bar"><b data-count="${t.score}" data-at="${at(i)}">0</b><i class="pod-place">${i + 1}</i></span>
+            <span class="pod-bar"><b data-count="${t.score}" data-at="${at(i)}">0</b><i class="pod-place">${placeOf(t.score)}</i></span>
           </div>`;
         }).join("")}</div>`}
       ${stats.length ? `<div class="fin-stats" style="--d:${after}ms">${stats.map((s) => `<div><b>${esc(s.value)}</b><span>${esc(s.label)}</span></div>`).join("")}</div>` : ""}
       ${stars.length ? `<div class="fin-stars" style="--d:${after + 150}ms"><span>⭐ Stars of the game</span>${stars.map((p) => `${playerChip(p)}<em>${p.score}</em>`).join("")}</div>` : ""}
-      ${rest.length ? `<ol class="fin-rest" start="4" style="--d:${after + 150}ms">${rest.map((p) => `<li>${A.avatarDisc(p.emoji, p.color, { cls: "sm" })}<b>${esc(p.name)}</b><em>${p.score}</em></li>`).join("")}</ol>` : ""}
+      ${rest.length ? `<ol class="fin-rest" start="4" style="--d:${after + 150}ms">${rest.map((p) => `<li value="${placeOf(p.score)}">${A.avatarDisc(p.emoji, p.color, { cls: "sm" })}<b>${esc(p.name)}</b><em>${p.score}</em></li>`).join("")}</ol>` : ""}
       <div class="fin-actions" style="--d:${after + 250}ms">
         ${extraAction ? `<button type="button" class="arc-btn ghost" data-extra>${esc(extraAction.label)}</button>` : ""}
         ${rec ? `<button type="button" class="arc-btn ghost" data-save-results title="A spreadsheet (CSV) with every question and the words to review">${svg("download", "i-sm")}Save results</button>` : ""}
@@ -1052,6 +1076,15 @@ function onKey(e) {
   if (!session) return;
   // Settings (Students & teams) open over the arcade: its keys are its own.
   if (document.querySelector(".dialog-backdrop")) return;
+  // Native dialog handles Tab and the button's Enter/Space. Neither should play the game underneath.
+  const roster = session.root.querySelector("dialog.arc-roster[open]");
+  if (roster) {
+    if (e.key === "Escape") { e.preventDefault(); roster.close(); }
+    e.stopImmediatePropagation(); return;
+  }
+  if (e.target.closest?.("#arcTeams button") && (e.key === "Enter" || e.key === " ")) {
+    e.stopImmediatePropagation(); return;
+  }
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
   if (e.key === "Escape") {
     e.preventDefault();

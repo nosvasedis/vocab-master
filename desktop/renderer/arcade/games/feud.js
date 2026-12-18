@@ -191,6 +191,8 @@ export default {
     let flow = null;
     let fresh = -1; // the tile that has just flipped (only it animates)
     let entering = true; // a new board: tiles slide in one by one
+    let disposed = false;
+    let notice = "";
     let busy = false; // a round card is on screen
     const timers = [];
     const later = (fn, ms) => timers.push(setTimeout(fn, ms));
@@ -213,8 +215,9 @@ export default {
       const half = Math.ceil(board.answers.length / 2);
       const slot = (a, i) => {
         const k = i < half ? i : i - half;
+        const mystery = board.answers.slice(i + 1).filter((_, j) => !flow.said(i + j + 1)).length;
         if (s.revealed.has(i)) {
-          return `<div class="fd-slot on${s.over && !flow.said(i) ? " late" : ""}${i === fresh ? " fresh" : ""}${entering ? " enter" : ""}" style="--i:${k}" data-on="${i}"><span class="fd-n">${i + 1}</span><span class="fd-pic">${tilePic(a)}</span><b>${esc(a.text)}</b><span class="fd-pts">${a.points * m}</span></div>`;
+          return `<div class="fd-slot on${s.over && !flow.said(i) ? " late" : ""}${i === fresh ? " fresh" : ""}${entering ? " enter" : ""}" style="--i:${k};--reveal:${mystery * 125}ms" data-on="${i}"><span class="fd-n">${i + 1}</span><span class="fd-pic">${tilePic(a)}</span><b>${esc(a.text)}</b><span class="fd-pts">${a.points * m}</span></div>`;
         }
         return `<button type="button" class="fd-slot${entering ? " enter" : ""}" style="--i:${k}" data-slot="${i}" title="Tap if the class said this one"><span class="fd-n">${i + 1}</span>${s.hinted.has(i) ? `<span class="fd-hint">${letters(a)}</span>` : ""}</button>`;
       };
@@ -231,16 +234,17 @@ export default {
           <div class="fd-marquee${entering ? " enter" : ""}">
             <span class="fd-topic">${esc(board.topic || "📋")}</span>
             <h2 class="fd-prompt">${esc(board.prompt)}</h2>
-            <span class="fd-survey">100 children surveyed</span>
+            <span class="fd-survey">${s.over ? "The answer board" : s.stealing ? "One guess for the bank" : s.b === boards.length - 1 ? "Final board" : "Find the ranked answers"} · ${s.over ? board.answers.filter((_, i) => flow.said(i)).length : board.answers.length - s.revealed.size}${s.over ? " found" : " still hidden"}</span>
           </div>
           <div class="fd-board">
             <div class="fd-col">${board.answers.slice(0, half).map((a, i) => slot(a, i)).join("")}</div>
             <div class="fd-col">${board.answers.slice(half).map((a, i) => slot(a, i + half)).join("")}</div>
           </div>
           <div class="fd-strikes">${[0, 1, 2].map((i) => `<span class="${i < s.strikes ? "on" : ""}">✕</span>`).join("")}</div>
+          <div class="fd-feedback" role="status">${esc(notice)}</div>
           <div class="fd-controls" id="fdControls">
             ${s.over ? `<span class="fd-note">${esc(s.note)}</span><button type="button" class="arc-btn primary" data-next>${s.b + 1 < boards.length ? "Next round" : "See the winners"}${svg("arrow-right", "i-sm")}<kbd>Enter</kbd></button>`
-              : `<input id="fdSay" placeholder="${s.stealing ? "One guess to steal…" : "Type what they say, press Enter"}" autocomplete="off" spellcheck="false" maxlength="40">
+              : `<input id="fdSay" aria-label="Team answer" placeholder="${s.stealing ? "One guess to steal…" : "Type what they say, press Enter"}" autocomplete="off" spellcheck="false" maxlength="40">
                  <button type="button" class="arc-btn primary" data-check>Check<kbd>Enter</kbd></button>
                  <button type="button" class="arc-btn ghost" data-strike title="A wrong answer">✕ Strike</button>
                  <button type="button" class="arc-btn ghost" data-hint title="Show the first letter of the top answer left">💡 Hint</button>
@@ -248,7 +252,7 @@ export default {
           </div>
         </div>`;
       entering = false;
-      if (!s.over && !busy) setTimeout(() => stage.querySelector("#fdSay")?.focus(), 30);
+      if (!s.over && !busy) later(() => { if (!document.querySelector("dialog[open]") && !disposed) stage.querySelector("#fdSay")?.focus(); }, 30);
     }
 
     function bigX() {
@@ -264,12 +268,13 @@ export default {
     function roundOver(res) {
       fresh = -1;
       render();
-      if (flow.state.found) ctx.confetti({ count: flow.mult() > 1 ? 130 : 70, originY: 0.35 });
+      if (boards[flow.state.b].answers.some((_, i) => flow.said(i))) ctx.confetti({ count: flow.mult() > 1 ? 130 : 70, originY: 0.35 });
       if (res.kind === "steal-won" || res.kind === "cleared") sfx.fanfare();
     }
 
     function reveal(i) {
       if (busy || !flow || flow.state.over) return;
+      notice = "";
       const a = boards[flow.state.b].answers[i];
       const from = stage.querySelector(`[data-slot="${i}"]`);
       const res = flow.found(i, { from: from || stage.querySelector(".fd-prompt") });
@@ -286,6 +291,7 @@ export default {
 
     function strike() {
       if (busy || !flow || flow.state.over) return;
+      notice = "";
       const res = flow.strike();
       if (!res) return;
       sfx.buzzer();
@@ -295,18 +301,19 @@ export default {
         busy = true;
         later(async () => {
           await fx.announce({ kicker: "Three strikes!", title: "Steal!", sub: `${teams.turnHtml()}<span>one guess to steal <b>${flow.state.bank}</b> points</span>`, icon: teams.badge(res.thief, { cls: "xl" }), color: res.thief.color, ms: 1900, big: true });
+          if (disposed || !stage.isConnected) return;
           busy = false;
           render();
         }, 800);
         return;
       }
-      if (res.kind === "out") { later(() => roundOver(res), 900); return; }
-      later(render, 600);
+      busy = true;
+      later(() => { busy = false; if (res.kind === "out") roundOver(res); else render(); }, res.kind === "out" ? 900 : 600);
     }
 
     function hint() {
       if (busy || !flow || flow.hint() < 0) return;
-      sfx.sparkle();
+      notice = ""; sfx.sparkle();
       render();
     }
 
@@ -316,7 +323,7 @@ export default {
       const m = flow.mult();
       const opener = flow.teamsMode() ? teams.active() : null;
       const up = teams.mode === "players" ? teams.player() : null;
-      busy = true;
+      busy = true; notice = "";
       await fx.announce({
         kicker: `Round ${s.b + 1} of ${boards.length}`,
         title: m === 3 ? "Triple points!" : m === 2 ? "Double points!" : opener ? `${opener.name} start!` : up ? `${up.name} starts!` : "Survey says…",
@@ -326,6 +333,7 @@ export default {
         big: m > 1,
         ms: m > 1 ? 1900 : 1500,
       });
+      if (disposed || !stage.isConnected) return;
       busy = false;
       entering = true;
       render();
@@ -336,14 +344,18 @@ export default {
     function check() {
       const input = stage.querySelector("#fdSay");
       const said = input?.value || "";
-      if (!said.trim() || !flow) return;
+      if (!said.trim() || !flow || busy || flow.state.over) return;
       const i = matchAnswer(said, boards[flow.state.b].answers, flow.state.revealed);
       if (i >= 0) reveal(i);
-      else { if (input) input.value = ""; strike(); }
+      else if (matchAnswer(said, boards[flow.state.b].answers) >= 0) {
+        notice = "Already on the board. Try another answer — no strike.";
+        render();
+      } else { if (input) input.value = ""; strike(); }
     }
 
     function revealAll() {
       if (busy || !flow) return;
+      notice = "";
       const res = flow.revealAll({ from: stage.querySelector(".fd-bank") });
       if (res) { sfx.reveal(); roundOver(res); }
     }
@@ -375,6 +387,7 @@ export default {
 
     stage.innerHTML = `<div class="fd"><h2 class="fd-prompt fd-loading">Loading the boards…</h2></div>`;
     loadBoards().then((data) => {
+      if (disposed || !stage.isConnected) return;
       // Deep copies: the cached file is shared between games.
       boards = pickRounds(boardsForDeck(ctx.fullDeck || ctx.deck, data)).map((x) => JSON.parse(JSON.stringify(x)));
       if (!boards.length) { stage.innerHTML = `<div class="fd"><h2 class="fd-prompt">No Top Answers boards yet — run scripts/lessons/build-feud.mjs.</h2></div>`; return; }
@@ -385,6 +398,7 @@ export default {
 
     return {
       capturesLetters: true, // typing in the answer box must not toggle Greek
+      canChooseTurn() { return !!flow && !busy && !flow.state.over && !flow.state.stealing && !flow.state.bank && !flow.state.strikes && !flow.state.revealed.size; },
       onTurn() { if (flow && !flow.state.over && !busy) render(); },
       onKey(e) {
         if (!flow || busy) return;
@@ -392,7 +406,7 @@ export default {
         if (flow.state.over && (e.key === "Enter" || e.key === " " || e.key === "ArrowRight")) { e.preventDefault(); next(); }
         else if (!flow.state.over && /^[1-8]$/.test(e.key)) { const i = Number(e.key) - 1; if (i < boards[flow.state.b].answers.length) reveal(i); }
       },
-      destroy() { timers.forEach(clearTimeout); },
+      destroy() { disposed=true; timers.forEach(clearTimeout); },
     };
   },
 };

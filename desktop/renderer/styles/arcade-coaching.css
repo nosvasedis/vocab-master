@@ -1,0 +1,26 @@
+/* A compact letter bench: even a long worksheet word fits the board. */
+.spell { gap: clamp(10px, 1.8vh, 20px); }
+.spell .sp-slots { container-type: inline-size; width: 100%; }
+.spell .sp-wordgroup {
+  --slot-gap: clamp(2px, .75cqw, 8px);
+  display: grid; grid-template-columns: repeat(var(--letters), minmax(0, 1fr)); gap: var(--slot-gap);
+  width: min(100%, calc(var(--letters) * (clamp(35px, 5.2vw, 62px) + var(--slot-gap)) - var(--slot-gap)));
+}
+.spell .sp-wordgroup .sp-slot { width: 100%; min-width: 0; overflow: hidden; }
+.spell .sp-wordgroup .sp-slot.fixed { border-color: transparent; }
+.spell #spCoach { color: var(--ink-2); font: 600 clamp(14px, 1.35vw, 18px)/1.3 var(--font-ui); text-align: center; }
+.spell:has(.sp-slots.win) #spCoach { color: var(--good); }
+.spell .sp-clue { min-width: min(620px, 100%); max-width: 100%; box-sizing: border-box; }
+.spell .sp-tiles { min-height: 0; }
+@media (max-width: 640px) {
+  .spell .sp-clue { padding: 14px; }
+  .spell .sp-meta { flex-wrap: wrap; align-items: center; justify-content: center; }
+  .spell .sp-hear { position: static; height: auto; min-height: 30px; }
+  .spell .sp-tile { width: 43px; height: 45px; font-size: 24px; }
+  .spell .sp-slots { gap: 7px 12px; }
+  .spell .sp-slot { height: 46px; font-size: clamp(14px, 6vw, 27px); border-radius: 8px; }
+  .spell .sp-actions { gap: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spell .sp-slots.win .sp-slot:not(.fixed) { animation: none; }
+}

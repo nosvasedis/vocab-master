@@ -21,7 +21,10 @@ export default {
     let timerOn = localStorage.getItem("vm_quiz_timer") !== "off";
     let left = TIME;
     let tick = null;
-    let streak = 0;
+    const streaks = new Map(); // one team's miss should not erase another team's streak
+    // Lesson-hosted practice exposes fresh class objects; use a stable scoring key there.
+    const sideKey = () => teams.solo ? 0 : teams.teams.indexOf(teams.active());
+    const streakOf = () => streaks.get(sideKey()) || 0;
     let correct = 0;
     const log = []; // per question, for the saved results
     const lifelines = new Map(); // team index → used
@@ -32,14 +35,14 @@ export default {
       answered = false;
       left = TIME;
       const team = teams.active();
-      const teamIdx = teams.teams.indexOf(team);
-      ctx.setProgress(`Question <b>${q + 1}</b> / ${questions.length}${streak > 1 ? ` · 🔥 ${streak} streak` : ""}`);
+      const teamIdx = sideKey();
+      ctx.setProgress(`${q === questions.length - 1 ? "Final question" : "Question"} <b>${q + 1}</b> / ${questions.length}${streakOf() > 1 ? ` · 🔥 ${streakOf()} streak` : ""}`);
       stage.innerHTML = `
         <div class="qz">
           <div class="qz-top">
             ${teams.solo ? `<span></span>` : `<div class="turn-banner" style="--team:${team.color}"><span>Question for</span>${teams.turnHtml()}</div>`}
             <div class="qz-tools">
-              <button type="button" class="arc-btn ghost sm" data-fifty ${lifelines.get(teamIdx) ? "disabled" : ""}>${svg("scissors", "i-sm")}50 : 50</button>
+              <button type="button" class="arc-btn ghost sm" data-fifty ${lifelines.get(teamIdx) || item.options.length < 3 ? "disabled" : ""}>${svg("scissors", "i-sm")}50 : 50</button>
               <button type="button" class="arc-btn ghost sm" data-timer>${svg("timer", "i-sm")}${timerOn ? "Timer on" : "Timer off"}</button>
             </div>
           </div>
@@ -101,14 +104,15 @@ export default {
       log.push({ n: q + 1, kind: item.kindLabel, prompt: item.speakOnly ? `(listen) ${item.answer}` : item.prompt || "", answer: item.answer, word: w.english, right: right ? 1 : 0, answered: choice == null ? 0 : 1, of: 1, team: teams.solo ? "" : teams.active()?.name || "" });
       if (right) {
         correct++;
-        streak++;
+        const streak = streakOf() + 1;
+        streaks.set(sideKey(), streak);
         const pts = 10 + (timerOn ? Math.ceil(left / 4) : 0) + (streak >= 3 ? 5 : 0);
         sfx.correct();
         teams.award(pts, { from: stage.querySelector(".qz-opt.right") });
         ctx.fx.sparks(stage.querySelector(".qz-opt.right"), { count: 18 });
         if (streak >= 3) ctx.confetti({ count: 90, originY: 0.55 });
       } else {
-        streak = 0;
+        streaks.set(sideKey(), 0);
         choice == null ? sfx.buzzer() : sfx.wrong();
         ctx.fx.shake(stage.querySelector(".qz-opt.wrong") || stage.querySelector(".qz-card"));
       }
@@ -123,7 +127,8 @@ export default {
     }
 
     function next() {
-      teams.nextTurn();
+      if (!answered || q >= questions.length) return;
+      if (q + 1 < questions.length) teams.nextTurn(); else teams.done();
       q++;
       if (q >= questions.length) {
         ctx.finish({ title: "Quiz complete!", stats: [{ value: `${correct}/${questions.length}`, label: "correct" }], results: { questions: log } });
@@ -134,12 +139,12 @@ export default {
     }
 
     function fifty() {
-      const teamIdx = teams.teams.indexOf(teams.active());
-      if (answered || lifelines.get(teamIdx)) return;
+      const teamIdx = sideKey();
+      if (answered || lifelines.get(teamIdx) || questions[q].options.length < 3) return;
       lifelines.set(teamIdx, true);
       const item = questions[q];
       const wrong = [...stage.querySelectorAll(".qz-opt")].filter((b) => b.dataset.opt.toLowerCase() !== item.answer.toLowerCase());
-      wrong.sort(() => Math.random() - 0.5).slice(0, 2).forEach((b) => { b.disabled = true; b.classList.add("gone"); });
+      wrong.sort(() => Math.random() - 0.5).slice(0, Math.max(0, wrong.length - 1)).forEach((b) => { b.disabled = true; b.classList.add("gone"); });
       stage.querySelector("[data-fifty]").disabled = true;
       sfx.pop();
     }
@@ -168,9 +173,13 @@ export default {
 
     return {
       /** The teacher spun or picked someone else: show who answers now. */
+      canChooseTurn: () => !answered && !stage.querySelector(".qz-opt.gone"),
       onTurn() {
         const b = stage.querySelector(".turn-banner");
         if (b && !answered) { b.style.setProperty("--team", teams.active().color); b.innerHTML = `<span>Question for</span>${teams.turnHtml()}`; }
+        const fifty = stage.querySelector("[data-fifty]");
+        if (fifty && !answered) fifty.disabled = !!lifelines.get(sideKey()) || questions[q].options.length < 3 || !!stage.querySelector(".qz-opt.gone");
+        if (!answered) ctx.setProgress(`${q === questions.length - 1 ? "Final question" : "Question"} <b>${q + 1}</b> / ${questions.length}${streakOf() > 1 ? ` · 🔥 ${streakOf()} streak` : ""}`);
       },
       onKey(e) {
         const k = e.key.toLowerCase();

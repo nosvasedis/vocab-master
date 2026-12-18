@@ -257,10 +257,12 @@ export default {
       clearTimers();
       phase = "intro";
       const q = questions[qi];
-      ctx.setProgress(`Question <b>${qi + 1}</b> / ${questions.length}`);
+      const last = qi + 1 === questions.length;
+      const label = last ? "Final question" : qi + 2 === questions.length ? "Two questions left" : "";
+      ctx.setProgress(`${last ? "Final question" : "Question"} <b>${qi + 1}</b> / ${questions.length}`);
       set(`
         <div class="lv-intro">
-          <div class="lv-intro-num">Question ${qi + 1}<small> of ${questions.length}</small></div>
+          <div class="lv-intro-num">${label || `Question ${qi + 1}`}<small>${label ? `Question ${qi + 1} of ${questions.length}` : ` of ${questions.length}`}</small></div>
           <div class="lv-intro-kind"><span>${KIND_ICON[q.kind] || "❓"}</span>${esc(q.kindLabel)}</div>
           <div class="lv-intro-bar"><i></i></div>
         </div>`, "is-intro");
@@ -463,7 +465,7 @@ export default {
     function board() {
       clearTimers();
       phase = "board";
-      if (solo() && !phones()) { nextQuestion(); return; }
+      if (qi + 1 >= questions.length || (solo() && !phones())) { nextQuestion(); return; }
       net?.setPhase("board").catch(() => {});
       if (solo()) { playerBoard(); return; }
       const ranked = rankTeams(show.pts);
@@ -588,7 +590,7 @@ export default {
       later(() => stings.drumroll(1.8), 2200);
       later(() => {
         screen.querySelector(".lv-pod.first")?.classList.add("up");
-        if (top[0]) screen.querySelector(".lv-final-title").textContent = `${players[top[0].uid]?.name || "Winner"} wins!`;
+        if (top[0]) screen.querySelector(".lv-final-title").textContent = top[1]?.score === top[0].score ? "It’s a tie!" : `${players[top[0].uid]?.name || "Winner"} wins!`;
         stings.fanfare();
         ctx.confetti({ count: 300, originY: 0.3 });
         screen.querySelector(".lv-final-actions")?.classList.add("show");
