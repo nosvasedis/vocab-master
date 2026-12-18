@@ -2,16 +2,19 @@
    Lingo Live — Kahoot-style quiz show (fixed 1600×900 canvas, scaled)
    ══════════════════════════════════════════════════════════════════ */
 .arc-game.g-live .game-stage { padding: 0; }
-.lv-viewport { position: relative; flex: 1; overflow: hidden; background: #090d18; }
+.lv-viewport {
+  position: relative; flex: 1; overflow: hidden;
+  background:
+    radial-gradient(ellipse 64% 54% at 20% 10%, rgba(20, 184, 166, 0.22), transparent 65%),
+    radial-gradient(ellipse 58% 52% at 86% 85%, rgba(99, 102, 241, 0.24), transparent 68%),
+    radial-gradient(ellipse 75% 65% at 50% 34%, #19243d 0%, #101627 52%, #090d18 100%);
+}
 .lv {
   --c-tri: #e8364f; --c-dia: #2563eb; --c-cir: #f59e0b; --c-sq: #10b981;
   position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px;
   transform-origin: center; color: #f4f6fb; font-family: var(--font-play);
   border-radius: 0; overflow: hidden;
-  background:
-    radial-gradient(ellipse 64% 54% at 20% 10%, rgba(20, 184, 166, 0.22), transparent 65%),
-    radial-gradient(ellipse 58% 52% at 86% 85%, rgba(99, 102, 241, 0.24), transparent 68%),
-    radial-gradient(ellipse 75% 65% at 50% 34%, #19243d 0%, #101627 52%, #090d18 100%);
+  background: transparent;
 }
 .lv .s-tri { --c: var(--c-tri); } .lv .s-dia { --c: var(--c-dia); } .lv .s-cir { --c: var(--c-cir); } .lv .s-sq { --c: var(--c-sq); }
 .lv svg path, .lv svg circle, .lv svg rect { fill: currentColor; }
@@ -56,6 +59,7 @@
 .lv-settings label { display: flex; align-items: center; gap: 12px; font: 700 20px var(--font-play); }
 .lv .arc-seg button { height: 42px; padding: 0 18px; font-size: 17px; }
 .lv-start { display: inline-flex; align-items: center; gap: 12px; height: 84px; padding: 0 46px; border-radius: 26px; font: 700 34px var(--font-play); color: #042f2e; background: linear-gradient(180deg, #5eead4, #14b8a6); box-shadow: 0 8px 0 #0f766e, 0 22px 50px rgba(20, 184, 166, 0.42), inset 0 2px 0 rgba(255, 255, 255, 0.45); transition: transform 150ms var(--ease); animation: lv-breathe 2.4s ease-in-out infinite; }
+.lv-start kbd { color: #042f2e; background: rgba(4, 47, 46, 0.14); border-color: rgba(4, 47, 46, 0.28); }
 .lv-start .i { width: 30px; height: 30px; }
 .lv-start:hover { transform: translateY(-3px); }
 .lv-start:active { transform: translateY(5px); box-shadow: 0 3px 0 #0f766e, 0 10px 24px rgba(20, 184, 166, 0.35); }

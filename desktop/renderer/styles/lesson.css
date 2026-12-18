@@ -73,7 +73,6 @@
   border: 1px solid var(--border); border-radius: 22px; corner-shape: squircle;
   padding: 16px; box-shadow: var(--shadow-xs); border-top: 3.5px solid var(--book);
   transition: transform 220ms var(--spring), box-shadow 220ms ease, border-color 180ms ease;
-  animation: rise-in 340ms var(--ease-out) both;
 }
 .lsn-unit:hover, .lsn-unit:focus-within { transform: translateY(-3px); box-shadow: var(--shadow-lg); border-color: color-mix(in oklab, var(--book) 42%, var(--border)); }
 .lsn-unit header { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }

@@ -106,7 +106,7 @@ export async function renderLessons() {
         const hero = onePicture(mine.find((l) => l?.hero)?.hero) || "📚";
         const heroImg = art.units?.[`${book}-U${u}`];
         const hay = `unit ${u} ${info.title} ${mine.filter(Boolean).map((l) => l.title).join(" ")}`.toLowerCase();
-        return `<article class="lsn-unit${heroImg ? " has-art" : ""}" data-search="${esc(hay)}" style="--book:${BOOK_COLORS[book]};animation-delay:${Math.min(i, 10) * 35}ms">
+        return `<article class="lsn-unit${heroImg ? " has-art" : ""}" data-search="${esc(hay)}" style="--book:${BOOK_COLORS[book]}">
           ${heroImg ? `<div class="lsn-art-wrap"><img class="lsn-art" src="./assets/art/${esc(heroImg)}" alt="" loading="lazy"></div>` : ""}
           <header><span class="lsn-hero-emoji">${esc(hero)}</span><div><small>Unit ${u}</small><h3>${esc(info.title)}</h3></div></header>
           <div class="lsn-list">
@@ -115,9 +115,9 @@ export async function renderLessons() {
               if (!l) return `<div class="lsn-row empty"><span class="lsn-ico">${SECTION_ICONS[s]}</span><span class="lsn-name"><b>${SECTION_NAMES[s]}</b><small>Not written yet</small></span></div>`;
               return `<div class="lsn-row" data-lesson="${esc(l.id)}">
                 <span class="lsn-ico">${SECTION_ICONS[s]}</span>
-                <span class="lsn-name"><b>${esc(l.title)}</b><small>${SECTION_NAMES[s]} · ${l.focusCount} words · ${l.durationMin} min${l.status !== "approved" ? ` · <em class="lsn-badge ${esc(l.status)}">${esc(l.status)}</em>` : ""}</small></span>
-                <button type="button" class="btn btn-ghost btn-sm lsn-live" data-lesson-act="live" title="Live quiz: this lesson's questions in Lingo Live — on phones or with answer cards">🎯</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-lesson-act="games" title="Play arcade games with these words">${icon("gamepad", "i-sm")}</button>
+                <span class="lsn-name"><b>${esc(l.title)}</b><small>${SECTION_NAMES[s]} · ${l.focusCount}&nbsp;words · ${l.durationMin}&nbsp;min${l.status !== "approved" ? ` · <em class="lsn-badge ${esc(l.status)}">${esc(l.status)}</em>` : ""}</small></span>
+                <button type="button" class="btn btn-ghost btn-sm lsn-live" data-lesson-act="live" aria-label="Live quiz for ${esc(l.title)}" title="Live quiz: this lesson's questions in Lingo Live — on phones or with answer cards">🎯</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-lesson-act="games" aria-label="Play arcade games for ${esc(l.title)}" title="Play arcade games with these words">${icon("gamepad", "i-sm")}</button>
                 <button type="button" class="btn btn-primary btn-sm" data-lesson-act="teach">${icon("play", "i-sm")}Teach</button>
               </div>`;
             }).join("")}

@@ -304,7 +304,7 @@
 .fc-card.flipped .fc-inner { transform: rotateY(180deg); }
 .fc-face {
   position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
-  border-radius: 30px; corner-shape: squircle;
+  border-radius: 30px;
   display: flex; align-items: center; justify-content: center;
   overflow: hidden;
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.55);
@@ -1474,7 +1474,7 @@ button.fd-slot:has(.fd-hint) { gap: 18px; }
 
 /* ── Per-game polish (2026-10) ───────────────────────────────────────── */
 /* Flashcards: the rest of the deck sits under the card and thins out as cards are sorted */
-.fc-stack::before, .fc-stack::after { content: ""; position: absolute; inset: 0; border-radius: 30px; corner-shape: squircle; background: linear-gradient(160deg, #ebe6da, #d9d2c2); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35); transition: opacity 300ms; }
+.fc-stack::before, .fc-stack::after { content: ""; position: absolute; inset: 0; border-radius: 30px; background: linear-gradient(160deg, #ebe6da, #d9d2c2); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35); transition: opacity 300ms; }
 .fc-stack::before { transform: translate(14px, 14px) rotate(3deg); opacity: clamp(0, var(--left, 3) - 1, 1); filter: brightness(0.84); }
 .fc-stack::after { transform: translate(7px, 7px) rotate(1.4deg); opacity: clamp(0, var(--left, 3), 1); filter: brightness(0.94); }
 .fc-card { z-index: 1; }

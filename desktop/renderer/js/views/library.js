@@ -15,7 +15,7 @@ const KINDS = [
   ["all", "Everything", "library"],
   ["unit", "Worksheets", "file"],
   ["test", "Tests", "clipboard"],
-  ["dictation", "Read-aloud dictations", "mic"],
+  ["dictation", "Dictations", "mic"],
 ];
 let kind = "all";
 
