@@ -902,8 +902,14 @@ function setBusy(on, title = "") {
       void p.offsetWidth;
       p.style.animation = "";
     }
-    $("genBar").style.width = `${Math.round(95 * (1 - Math.exp(-s / 38)))}%`;
-    $("genBusyTime").textContent = `${Math.round(s)}s · usually 30–90 seconds`;
+    // Honest progress: real elapsed time and provider; the bar only shows that work is going on.
+    const clock = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+    const offline = navigator.onLine === false;
+    const t = $("genBusyTime");
+    t.dataset.tone = offline ? "warn" : s > 120 ? "info" : "";
+    t.textContent = offline ? `${clock} · this computer seems to be offline — Lingo will stop with a message if it stays offline`
+      : s > 120 ? `${clock} · taking longer than usual, still working — nothing is lost if you wait`
+      : `${clock} · usually 30–90 seconds`;
   };
   tick();
   genTimer = setInterval(tick, 1000);

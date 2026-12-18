@@ -109,6 +109,22 @@ function keysBlock(s, open) {
   </div>`;
 }
 
+/** Two accounts, two jobs: said once, before anyone signs in. */
+function twoAccounts() {
+  return `<div class="acct-two">
+    <div class="acct-two-item is-main">${icon("users", "i-sm")}<span><b>Vocab Master account</b><small>Your classes, saved work and settings, on every computer you sign in to.</small></span></div>
+    <div class="acct-two-item">${icon("sparkles", "i-sm")}<span><b>ChatGPT (optional)</b><small>Only writes the material. Connect it on each computer in AI &amp; Models.</small></span></div>
+  </div>`;
+}
+
+/** Changing computers, in three steps, with the teacher's own sign-in. */
+function movingGuide(p) {
+  const how = p.provider === "google" ? "Continue with Google" : `sign in as ${esc(p.email || "you")}`;
+  return `<div class="acct-move"><h5>${icon("monitor", "i-sm")}Using another computer?</h5>
+    <ol><li>Install Vocab Master and open <b>Settings → Account &amp; Sync</b>.</li><li>${how[0].toUpperCase() + how.slice(1)} — your classes and saved work arrive by themselves.</li><li>Connect your AI service there too (keys follow only if “Sync my AI keys” is on).</li></ol>
+    <small>Everything you have saved is up to date. Unsaved drafts stay on this computer.</small></div>`;
+}
+
 function backupBlock() {
   return `<div class="acct-sub" data-area="backup"><h5>${icon("package", "i-sm")}Backup file</h5>
     <p class="hint">Save everything to a file, or bring a file's worksheets, classes and settings into this computer. Works without an account.</p>
@@ -127,13 +143,13 @@ function render(body, ui) {
   let html = "";
   if (s.emulator) html += `<div class="key-status info">${icon("info", "i-sm")}<span>Developer mode: using the local Firebase emulators.</span></div>`;
   if (!p) {
-    html += `<p class="hint">On a second computer, use the same Google account or email sign-in to bring over your classes, saved work and settings. Connect ChatGPT separately on each computer.</p>`;
+    html += twoAccounts();
     html += signInForm();
   } else {
-    html += `<div class="acct-card">
+    html += `<div class="acct-card acct-card-id" data-tone="${tone}">
       <span class="acct-avatar">${initial(p)}</span>
-      <span class="acct-who"><strong>${who(p)}</strong><small>${esc(p.email || "")}${p.provider === "google" ? " · Google" : ""}</small></span>
-      <span class="badge ${tone}"><span class="dot"></span>${label}</span>
+      <span class="acct-who"><small class="acct-kicker">Signed in as</small><strong>${who(p)}</strong><small>${esc(p.email || "")}${p.provider === "google" ? " · Google" : ""}</small></span>
+      <span class="badge ${tone}" role="status"><span class="dot"></span>${label}</span>
     </div>`;
     if (s.phase === "restoring") {
       html += `<p class="hint">You can keep working while we check your account.</p>`;
@@ -143,7 +159,7 @@ function render(body, ui) {
     } else {
       const line = statusLine(s);
       if (line) html += `<p class="hint">${esc(line)}</p>`;
-      if (s.phase === "synced" && !s.pending) html += `<p class="hint">Saved work is up to date. On another computer, sign in with this same account. Unsaved drafts stay here.</p>`;
+      if (s.phase === "synced" && !s.pending) html += movingGuide(p);
       html += `<div class="acct-actions" data-area="main">
         <button type="button" class="btn btn-secondary btn-sm" data-ac="sync">${icon("refresh", "i-sm")}Sync now</button>
         <button type="button" class="btn btn-secondary btn-sm" data-ac="add">${icon("users", "i-sm")}Add another teacher</button>

@@ -2,7 +2,8 @@
  * shows an editable plan card, then builds it with the Test Maker, Dictation or worksheet makers. */
 import { CPP_BOOKS, CLASS_PROFILES, lookupCoursebookWord } from "../../app.js";
 import { state, emit, LEVEL_COLORS, targetText, makeWord, coursebookEntryToWord, SMART_PICK } from "../state.js";
-import { isAiReady, readJSON, writeJSON } from "../bridge.js";
+import { isAiReady, readJSON, writeJSON, getProvider, PROVIDERS } from "../bridge.js";
+import { classArt } from "../class-art.js";
 import { actions } from "../actions.js";
 import { segmented } from "../ui.js";
 import { $, esc, icon, plural, toast, askAi, aiErrorToast, segHtml, switchHtml, stepperHtml, owl, owlHead, loadLessonJson, pageTag, askClassMemory, classMemoryFor } from "./studio-common.js";
@@ -84,7 +85,7 @@ const autoGrow = (el) => { el.style.height = "auto"; el.style.height = `${Math.m
 function build() {
   $("assistantView").innerHTML = `
   <div class="as-shell" id="asShell">
-    <div class="as-aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="as-aurora" aria-hidden="true"></div>
     <div class="as-layout">
       <div class="as-chat">
         <div class="as-messages" id="asMessages"></div>
@@ -95,7 +96,7 @@ function build() {
             <textarea id="asText" rows="1" aria-label="Message to Lingo" placeholder="Try “Τεστ για PP2 ενότητα 4”"></textarea>
             <button type="submit" class="as-send" id="asSend" aria-label="Send">${icon("arrow-right")}</button>
           </form>
-          <p class="as-foot-note">English or <span lang="el">Ελληνικά</span> · <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line · you can change everything before it’s written</p>
+          <p class="as-foot-note">English or <span lang="el">Ελληνικά</span> · <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · nothing is written until you press Create</p>
         </div>
       </div>
       <aside class="as-plan" id="asPlan"></aside>
@@ -110,7 +111,7 @@ function build() {
       const plan = savedFormat(repeat.dataset.repeat, repeat.dataset.next === "true");
       if (!plan) return;
       as.plan = completePlan(plan);
-      as.messages.push({ role: "teacher", text: repeat.textContent.trim() });
+      as.messages.push({ role: "teacher", text: repeat.dataset.label || repeat.textContent.trim() });
       respond();
       refreshKeyWords();
       return;
@@ -160,7 +161,7 @@ async function send(text) {
   const base = partial.kind || partial.dictationChoice || !as.plan ? {} : as.plan;
   let plan = { ...base, ...partial, ...(partial.grammar && base.grammar ? { grammar: [...new Set([...base.grammar, ...partial.grammar])] } : {}) };
   if (needsAi(text, partial) && isAiReady()) {
-    as.thinking = true;
+    as.thinking = { understood: understoodBits(partial, here), provider: PROVIDERS[getProvider()]?.name || "the AI" };
     renderMessages();
     try {
       const { system, user } = assistantPrompt(text, here, plan);
@@ -193,7 +194,9 @@ function bubble(m) {
   const q = m.question && m === as.messages.findLast((x) => x.question) && as.questions[0]?.id === m.question.id
     ? `<div class="as-q"><b>${esc(m.question.text)}</b><div class="as-q-chips">${m.question.options.map((o, i) => `<button type="button" class="as-opt" data-q="${m.question.id}" data-answer="${i}" style="--i:${i}">${esc(o.label)}</button>`).join("")}</div></div>`
     : m.question ? `<div class="as-q done">${icon("check", "i-xs")}<b>${esc(m.question.text)}</b></div>` : "";
-  return `<div class="as-msg ${m.role}">${m.role === "assistant" ? `<span class="as-avatar">${owlHead()}</span>` : ""}<div class="as-bubble">${m.role === "assistant" ? `<span class="as-name">Lingo</span>` : ""}${body}${q}</div></div>`;
+  return m.role === "assistant"
+    ? `<div class="as-msg assistant"><span class="as-avatar">${owlHead()}</span><div class="as-bubble"><span class="as-name">Lingo</span><div class="as-text">${body}</div>${q}</div></div>`
+    : `<div class="as-msg teacher"><div class="as-bubble"><div class="as-text">${body}</div></div></div>`;
 }
 
 const KIND_ICON = { test: "clipboard", quiz: "zap", dictation: "mic", worksheet: "file" };
@@ -203,29 +206,71 @@ function greeting() {
   return h < 5 ? "Working late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
+/** What the local reading already understood, shown while the AI fills the rest (real state, not a timer). */
+function understoodBits(partial, here) {
+  const bits = [];
+  const lvl = partial.levelId || here.level;
+  if (partial.kind) bits.push(KINDS[partial.kind]?.label || partial.kind);
+  if (lvl && CLASS_PROFILES[lvl]) bits.push(CLASS_PROFILES[lvl].label);
+  const src = partial.source;
+  if (src?.kind === "unit" && src.bookId) bits.push(`Primary Path ${src.bookId.slice(-1)}${src.units?.length ? ` · Unit${src.units.length > 1 ? "s" : ""} ${src.units.join(", ")}` : ""}`);
+  if (src?.kind === "topic" && src.topic) bits.push(src.topic);
+  if (partial.grammar?.length) bits.push(partial.grammar.join(", "));
+  return bits;
+}
+
+function thinkingHtml() {
+  const t = as.thinking || {};
+  const known = (t.understood || []).length
+    ? `<li class="done">${icon("check", "i-xs")}<span>Understood: <b>${t.understood.map(esc).join(" · ")}</b></span></li>`
+    : `<li class="done">${icon("check", "i-xs")}<span>Read your request</span></li>`;
+  return `<div class="as-msg assistant as-thinking" role="status" aria-live="polite"><span class="as-avatar is-busy">${owlHead()}</span>
+    <div class="as-bubble"><span class="as-name">Lingo</span><ol class="as-steps">${known}
+      <li class="now"><span class="as-spin" aria-hidden="true"></span><span>Asking ${esc(t.provider || "the AI")} to fill in the rest of the plan…</span></li>
+      <li><span class="as-step-dot" aria-hidden="true"></span><span>Show you the plan to check</span></li></ol></div></div>`;
+}
+
+/** "Pick up where you left off": one card per class that has a saved format. */
+function repeatCards() {
+  return LEVEL_IDS.map((level) => {
+    const saved = savedFormat(level);
+    if (!saved) return "";
+    const next = savedFormat(level, true);
+    const kind = KINDS[saved.kind].label;
+    const book = `Primary Path ${saved.source.bookId.slice(-1)}`;
+    const units = saved.source.units.join(", ");
+    const label = `${kind} for ${CLASS_PROFILES[level].label} · Group ${groupFor(level)} · ${next ? `same format for Unit ${next.source.units[0]}` : `repeat the format for Unit ${units}`}`;
+    return `<button type="button" class="as-repeat as-lvl-scope" data-repeat="${level}" data-next="${!!next}" data-label="${esc(label)}" style="--lvl:${LEVEL_COLORS[level]}">
+      <span class="as-repeat-art">${classArt(level)}</span>
+      <span class="as-repeat-text"><small>${esc(CLASS_PROFILES[level].label)} · Group ${groupFor(level)}</small><b>${esc(kind)}</b><span>${esc(book)} · Unit ${esc(units)}${next ? ` <i aria-hidden="true">→</i> Unit ${next.source.units[0]}` : ""}</span></span>
+      <span class="as-repeat-go">${next ? `Same format, Unit ${next.source.units[0]}` : "Repeat format"}${icon("arrow-right", "i-xs")}</span>
+    </button>`;
+  }).join("");
+}
+
 function renderMessages() {
   const intro = !as.messages.length;
   $("asShell").classList.toggle("intro", intro);
+  const c = context();
+  const lastLine = c.level && CLASS_PROFILES[c.level]
+    ? `Last plan: <b>${esc(CLASS_PROFILES[c.level].label)}</b> · Group ${groupFor(c.level)}${c.bookId && c.unit ? ` · Primary Path ${c.bookId.slice(-1)}, Unit ${c.unit}` : ""}`
+    : "Ask for a test, dictation, quick quiz or worksheets — for any unit or grammar point.";
+  const repeats = intro ? repeatCards() : "";
   const hero = intro
     ? `<div class="as-hero">
-        <div class="as-hero-owl">${owl()}</div>
-        <span class="as-hero-kicker">${icon("wand", "i-xs")}Teacher assistant</span>
-        <h2>${greeting()}! <span class="as-grad">What shall we make today?</span></h2>
-        <p>Ask Lingo for a <b>test</b>, a <b>dictation</b>, a <b>quick quiz</b> or <b>worksheets</b> — for any Primary Path unit or grammar point. If something is missing it asks, then shows you a plan to change before anything is written.</p>
-        <div class="as-starters">${suggestions().map(([text, kind, title], i) => `<button type="button" class="as-starter" data-suggest="${esc(text)}" data-kind="${kind}" style="--i:${i}"><span class="as-starter-ico">${icon(KIND_ICON[kind], "i-sm")}</span><span class="as-starter-text"><small>${esc(title)}</small>${esc(text)}</span>${icon("arrow-right", "i-sm as-starter-go")}</button>`).join("")}</div>
-        <div class="kind-chips">${LEVEL_IDS.map(level => {
-          const saved = savedFormat(level);
-          if (!saved) return "";
-          const next = savedFormat(level, true);
-          const title = level[0] + " · Group " + groupFor(level) + " · " + KINDS[saved.kind].label;
-          return `<button type="button" class="chip" data-repeat="${level}" data-next="${!!next}">${esc(title)} · ${next ? "Same format for Unit " + next.source.units[0] : "Repeat format"}</button>`;
-        }).join("")}</div>
-        <p class="as-hero-el" lang="el">Γράψτε μου στα αγγλικά ή στα ελληνικά.</p>
+        <div class="as-hero-id"><span class="as-mark">${owlHead()}</span><span><small>Lingo · Teacher assistant</small><b>${greeting()}.</b></span></div>
+        <h2>What shall we prepare today?</h2>
+        <p class="as-hero-ctx">${lastLine}</p>
+        ${repeats ? `<section class="as-block" aria-label="Pick up where you left off"><h3 class="as-block-h">${icon("undo", "i-xs")}Pick up where you left off</h3><div class="as-repeats">${repeats}</div></section>` : ""}
+        <section class="as-block" aria-label="Ideas"><h3 class="as-block-h">${icon("sparkles", "i-xs")}${repeats ? "Or start something new" : "Start with an idea"}</h3>
+        <div class="as-starters">${suggestions().map(([text, kind, title], i) => `<button type="button" class="as-starter" data-suggest="${esc(text)}" data-kind="${kind}" style="--i:${i}"><span class="as-starter-ico">${icon(KIND_ICON[kind], "i-sm")}</span><span class="as-starter-text"><small>${esc(title)}</small>${esc(text)}</span>${icon("arrow-right", "i-sm as-starter-go")}</button>`).join("")}</div></section>
       </div>`
     : "";
-  $("asMessages").innerHTML = hero + as.messages.map(bubble).join("") + (as.thinking ? `<div class="as-msg assistant"><span class="as-avatar">${owlHead()}</span><div class="as-bubble as-typing"><span class="as-name">Lingo is thinking</span><span class="as-dots"><i></i><i></i><i></i></span></div></div>` : "");
+  $("asMessages").innerHTML = hero + as.messages.map(bubble).join("") + (as.thinking ? thinkingHtml() : "");
   $("asMessages").scrollTop = $("asMessages").scrollHeight;
-  $("asSuggest").innerHTML = intro ? "" : suggestions().slice(0, 3).map(([s]) => `<button type="button" class="chip" data-suggest="${esc(s)}">${icon("sparkles", "i-xs")}${esc(s)}</button>`).join("");
+  $("asSuggest").innerHTML = intro || as.thinking ? "" : suggestions().slice(0, 3).map(([s, kind]) => `<button type="button" class="chip" data-suggest="${esc(s)}">${icon(KIND_ICON[kind], "i-xs")}${esc(s)}</button>`).join("");
+  $("asForm").classList.toggle("busy", !!as.thinking);
+  $("asSend").disabled = !!as.thinking;
 }
 
 /* ── Plan card ────────────────────────────────────────────────────── */
@@ -240,16 +285,16 @@ function renderPlan() {
   const extraGrammar = (p.grammar || []).filter((g) => !grammar.includes(g));
   const kindLabel = { worksheet: "Worksheets" };
   $("asPlan").innerHTML = `
-    <header class="as-plan-head" data-kind="${p.kind || ""}">
+    <header class="as-plan-head as-lvl-scope" data-kind="${p.kind || ""}" style="--lvl:${p.levelId ? LEVEL_COLORS[p.levelId] : "var(--brand)"}">
       <span class="as-plan-ico">${icon(KIND_ICON[p.kind] || "clipboard")}</span>
-      <div><small>Your plan</small><h3>${esc(kindLabel[p.kind] || KINDS[p.kind]?.label || "Something new")}</h3></div>
-      ${p.levelId ? `<span class="as-plan-lvl" style="--lvl:${LEVEL_COLORS[p.levelId]}">${esc(CLASS_PROFILES[p.levelId].label)}</span>` : ""}
+      <div><small>Plan · editable</small><h3>${esc(kindLabel[p.kind] || KINDS[p.kind]?.label || "Something new")}</h3></div>
+      ${p.levelId ? `<span class="as-plan-lvl">${classArt(p.levelId)}${esc(CLASS_PROFILES[p.levelId].label)} · G${groupFor(p.levelId)}</span>` : ""}
       <p>${esc(planSummary(p))}</p>
     </header>
     <div class="as-plan-body">
     <div class="st-row col"><span class="st-lbl">What shall I make?</span><div class="as-kinds">${Object.entries(KINDS).map(([k, v]) => `<button type="button" class="as-kind${p.kind === k ? " active" : ""}" data-kind="${k}">${icon(KIND_ICON[k], "i-sm")}<span>${esc(kindLabel[k] || v.label)}</span></button>`).join("")}</div></div>
-    <div class="st-row col"><span class="st-lbl">For which class?</span><div class="as-levels">${LEVEL_IDS.map((id) => `<button type="button" class="as-level${p.levelId === id ? " active" : ""}" data-level="${id}" style="--lvl:${LEVEL_COLORS[id]}" title="${esc(CLASS_PROFILES[id].label)} · ${esc(CLASS_PROFILES[id].cefr)}">${esc(CLASS_PROFILES[id].label[0])}</button>`).join("")}</div></div>
-    ${p.levelId ? `<button type="button" class="btn btn-secondary btn-sm" data-teach-edit>${icon("sparkles", "i-sm")}Group ${groupFor(p.levelId)} · ${OPTIONS.support[teachingFor(p.levelId).support]} · ${OPTIONS.goal[teachingFor(p.levelId).goal]} · Edit</button>` : ""}
+    <div class="st-row col"><span class="st-lbl">For which class?</span><div class="as-levels" role="group" aria-label="Class">${LEVEL_IDS.map((id) => `<button type="button" aria-pressed="${p.levelId === id}" class="as-level as-lvl-scope${p.levelId === id ? " active" : ""}" data-level="${id}" style="--lvl:${LEVEL_COLORS[id]}" title="${esc(CLASS_PROFILES[id].label)} · ${esc(CLASS_PROFILES[id].cefr)}"><span class="as-level-art">${classArt(id)}</span><b>${esc(CLASS_PROFILES[id].label[0])}</b></button>`).join("")}</div>
+    ${p.levelId ? `<button type="button" class="as-profile as-lvl-scope" data-teach-edit style="--lvl:${LEVEL_COLORS[p.levelId]}" title="Change this class's defaults in Settings → My classes"><span class="as-profile-k">Class defaults · Group ${groupFor(p.levelId)}</span><span class="as-profile-v">${esc(OPTIONS.support[teachingFor(p.levelId).support])} · ${esc(OPTIONS.goal[teachingFor(p.levelId).goal])} · ${esc(OPTIONS.focus[teachingFor(p.levelId).focus])}</span><span class="as-profile-edit">${icon("sliders", "i-xs")}Edit</span></button>` : ""}</div>
     <div class="st-row col"><span class="st-lbl">Based on</span>
       <div class="kind-chips">
         <button type="button" class="chip${src.kind === "unit" ? " active" : ""}" data-src="unit">${icon("book", "i-xs")}A coursebook unit</button>

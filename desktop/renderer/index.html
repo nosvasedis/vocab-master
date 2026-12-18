@@ -72,6 +72,7 @@
   <link rel="stylesheet" href="./styles/ws-steps.css" />
   <link rel="stylesheet" href="./styles/home.css" />
   <link rel="stylesheet" href="./styles/sync.css" />
+  <link rel="stylesheet" href="./styles/intelligence.css" />
 </head>
 <body>
   <!-- ── Start-up splash (js/splash.js; the boot in js/main.js reports its steps and removes it) ── -->
@@ -535,8 +536,8 @@
                     <div class="gen-busy-text">
                       <strong id="genBusyTitle">Writing your worksheets…</strong>
                       <p id="genBusyStage">Planning the exercise mix</p>
-                      <div class="gen-bar"><span id="genBar"></span></div>
-                      <small id="genBusyTime">0s · usually 30–90 seconds</small>
+                      <div class="gen-bar is-indeterminate"><span id="genBar"></span></div>
+                      <small id="genBusyTime" aria-live="off">0:00 · usually 30–90 seconds</small>
                     </div>
                   </div>
                   <div class="gen-error hidden" id="genError"></div>
