@@ -6,17 +6,18 @@ import { initSync } from "./sync/index.js";
 import { askMerge } from "./sync/account-ui.js";
 import * as engine from "../app.js";
 import {
-  CLASS_PROFILES, CPP_BOOKS, getSavedSession, normalizeWorksheetExercises,
+  CLASS_PROFILES, CPP_BOOKS, getSavedSession, getAllSavedSessions, normalizeWorksheetExercises,
   saveWorksheetSession, lookupCoursebookWord, splitEmojiText,
 } from "../app.js";
 import { $, $$, esc, icon, plural, toast, confirmDialog, closeTopDialog, hasOpenDialog, setNavProgress } from "./ui.js";
 import {
   state, prefs, savePrefs, soundPrefs, emit, on, loadDraft, flushDraft, resetState, applyForm, filledWords,
-  bookTitle, unitNumber, pageRange, isCpp, LEVEL_COLORS, BOOK_COLORS, coursebookQuery, pickFromQuery,
+  bookTitle, unitNumber, pageRange, isCpp, LEVEL_COLORS, BOOK_COLORS, coursebookQuery, pickFromQuery, buildForm,
 } from "./state.js";
 import { actions } from "./actions.js";
 import { closeWordFinder } from "./word-finder.js";
-import { registerMaker, closeMade, leaveView, deleteMade, reconcile, makerActsHtml, SAVES_KEY, DOCS_KEY } from "./made.js";
+import { registerMaker, closeMade, closeMaking, openMade, leaveView, enterMaker, deleteMade, reconcile, makerActsHtml, MAKER_VIEWS, SAVES_KEY, DOCS_KEY } from "./made.js";
+import { startHtml, wireStart } from "./maker-start.js";
 import { initSetup, loadPoolWords, validateSetup, renderSetup, highlightSetupGap } from "./views/setup.js";
 import { initWsRelations } from "./views/ws-relations-panel.js";
 import { initWords, renderWords } from "./views/words.js";
@@ -44,6 +45,7 @@ import { initFluentMotion, triggerThemeMorph, runViewTransition } from "./fluent
 
 const FLOW = ["setup", "words", "exercises", "preview"];
 const VIEW_META = {
+  sheets: { title: "Worksheets", sub: "A Lingo Launcher and a Dictation sheet for one unit — start a new one, pick up a draft, or open one you made." },
   home: { title: "Home", sub: "Your teaching studio: make something, pick up where you left off, or take it to class." },
   setup: { title: "Worksheets", sub: "A Lingo Launcher and a Dictation sheet for one unit — step 1: the class and the unit." },
   words: { title: "Worksheets", sub: "Step 2: the words — check them, and let Lingo add the Greek, phrases and word families." },
@@ -58,8 +60,8 @@ const VIEW_META = {
 let lastFlow = "setup";
 
 function go(view, { force = false, silent = false } = {}) {
-  // "Worksheets" in the sidebar opens the step the teacher was last on.
-  if (view === "worksheets") view = lastFlow;
+  // "Worksheets" (sidebar, Ctrl+K) opens on its start screen; inside the maker, or while Lingo writes, it stays on the step.
+  if (view === "worksheets") view = FLOW.includes(state.view) || state.busy ? lastFlow : "sheets";
   if (!VIEW_META[view]) view = "home";
   const idx = FLOW.indexOf(view);
   if (!force && idx >= 1) {
@@ -75,14 +77,16 @@ function go(view, { force = false, silent = false } = {}) {
   }
   const from = state.view;
   if (!silent && from !== view) {
-    const order = ["home", ...FLOW, ...Object.keys(STUDIO_VIEWS), "lessons", "library"];
+    const order = ["home", "sheets", ...FLOW, ...Object.keys(STUDIO_VIEWS), "lessons", "library"];
     play(order.indexOf(view) < order.indexOf(from) ? "navBack" : "nav");
   }
-  const navOrder = ["home", "assistant", ...FLOW, "tests", "dictation", "lessons", "library"];
+  const navOrder = ["home", "assistant", "sheets", ...FLOW, "tests", "dictation", "lessons", "library"];
   const flowFrom = FLOW.indexOf(from), flowTo = FLOW.indexOf(view);
   const dir = flowFrom >= 0 && flowTo >= 0
     ? (flowTo >= flowFrom ? "forward" : "backward")
     : (navOrder.indexOf(view) < navOrder.indexOf(from) ? "nav-up" : "nav-down");
+  // The Test Maker and the dictation maker open on their start screen when the teacher comes from elsewhere.
+  for (const kind of ["test", "dictation"]) if (MAKER_VIEWS[kind].includes(view)) enterMaker(kind, !MAKER_VIEWS[kind].includes(from));
   state.view = view;
   if (from !== view) { leaveView(from, view); closeWordFinder(); }
   if (FLOW.includes(view)) lastFlow = view;
@@ -104,6 +108,7 @@ function go(view, { force = false, silent = false } = {}) {
       setTimeout(() => { delete targetEl.dataset.cssAnim; }, 380);
     }
     $("scroller").scrollTo({ top: 0, behavior: "instant" });
+    if (view === "sheets") renderSheetsStart();
     if (view === "setup") renderSetup();
     if (view === "words") renderWords();
     if (view === "exercises") enterExercises();
@@ -157,7 +162,7 @@ function initSidebar() {
 }
 
 /* ── Chrome: sidebar, top bar, flow bar ──────────────────────────── */
-const VIEW_ICON = { home: "home", setup: "file", words: "file", exercises: "file", preview: "file", tests: "clipboard", dictation: "mic", assistant: "sparkles", library: "library", lessons: "graduation" };
+const VIEW_ICON = { home: "home", sheets: "file", setup: "file", words: "file", exercises: "file", preview: "file", tests: "clipboard", dictation: "mic", assistant: "sparkles", library: "library", lessons: "graduation" };
 /** The Worksheets maker's steps (its header pills, like the Test Maker's). */
 const WS_STEPS = [
   { view: "setup", label: "Class & unit", sub: "Level, book, words" },
@@ -193,9 +198,73 @@ function renderWsNavProgress(view) {
   const words = state.inputMode === "freeform" ? (state.freeform.trim() ? "a description" : "") : filledWords().length ? plural(filledWords().length, "word") : "";
   setNavProgress("worksheets", {
     count: FLOW.length,
-    step: idx >= 0 ? idx : state.data || words ? lastWsStep : -1,
+    step: idx >= 0 ? idx : view !== "sheets" && (state.data || words) ? lastWsStep : -1,
     done: FLOW.map((s, i) => (stepDone(s) ? i : -1)).filter((i) => i >= 0),
     text: unit || words || "New unit",
+  });
+}
+
+/* ── Worksheets start screen (js/maker-start.js): what "Worksheets" opens on ── */
+const wsDraftPrecious = () => !state.data && (filledWords().length > 0 || !!state.freeform.trim());
+
+/** The open unit's words, class, book or exercises differ from what its saved sheets were made from: Step 2 and 3
+ *  edits are kept on screen only (the Library entry changes when the sheets are made again), so Close must ask. */
+function wsUnitEdited() {
+  if (!state.data || !state.sessionId) return false;
+  const saved = getSavedSession(state.sessionId);
+  if (!saved) return false;
+  const formKey = (f = {}) => JSON.stringify([f.classProfile || "", f.bookTitle || "", String(f.unit ?? ""), String(f.pageRange || ""), f.inputMode || "structured",
+    String(f.freeform || "").trim(), (f.vocabRows || []).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "fieldToggles").map(([k, v]) => [k, String(v ?? "").trim()])))]);
+  const planKey = (p) => JSON.stringify(p ? [p.exerciseMode || "", p.dictationTypes || [], p.lingoTypes || [], p.dictationExerciseCount || 0, p.lingoPracticeCount || 0] : null);
+  // The plan is compared only when the teacher set one on screen (a class change clears a random plan until Step 3).
+  return formKey(buildForm()) !== formKey(saved.form) || (!!saved.plan && !!state.plan && planKey(state.plan) !== planKey(saved.plan));
+}
+
+function renderSheetsStart() {
+  const root = $("wsStartRoot");
+  if (!root) return;
+  const open = !!(state.data && state.sessionId);
+  const p = CLASS_PROFILES[state.profileId];
+  const unit = bookTitle() ? `${isCpp() ? `Primary Path ${state.cpp.bookId.slice(-1)}` : bookTitle()}${unitNumber() ? ` · Unit ${unitNumber()}` : ""}` : "";
+  const words = state.inputMode === "freeform" ? "from a description" : plural(filledWords().length, "word");
+  const draft = open
+    ? { saved: !wsUnitEdited(), title: getSavedSession(state.sessionId)?.label || unit || "Your worksheet unit", sub: [p?.label, words, wsUnitEdited() ? "changed since the sheets were made" : ""].filter(Boolean).join(" · "), step: wsUnitEdited() ? Math.max(1, FLOW.indexOf(lastFlow)) : 3, levelId: state.profileId }
+    : wsDraftPrecious() ? { title: unit || "Your word list", sub: [p?.label, words].filter(Boolean).join(" · "), step: FLOW.indexOf(lastFlow), levelId: state.profileId } : null;
+  const recent = (getAllSavedSessions() || []).filter((s) => s.id !== state.sessionId).map((s) => ({
+    id: s.id, levelId: s.profileId, title: s.label || "Worksheet unit",
+    sub: `${CLASS_PROFILES[s.profileId]?.label || ""}${s.pageRange ? ` · p. ${s.pageRange}` : ""}`,
+    meta: plural(s.data?.lingoLauncher?.vocabulary?.length || 0, "word"), savedAt: s.savedAt,
+  }));
+  root.innerHTML = `<header class="mk-top"><div class="mk-brand"><span class="mk-badge">${icon("file")}</span><div><b>Worksheets</b><span>Lingo Launcher + Dictation</span></div></div></header>
+    <div class="mk-start" id="wsStart">${startHtml("unit", { levelId: state.profileId, draft, recent })}</div>`;
+}
+
+/** A new worksheet unit for the class chosen on the start screen: the book and unit stay, the words start empty. */
+async function startUnit(levelId) {
+  if (state.busy) { toast("Please wait for the AI to finish first.", "warn"); return; }
+  if (state.data && state.sessionId) closeMade("unit");
+  else if (wsDraftPrecious()) {
+    const ok = await confirmDialog({ title: "Start a new unit?", body: "The word list you were working on hasn’t been turned into worksheets yet. Starting a new unit clears it.", okLabel: "Start a new one", cancelLabel: "Keep it", tone: "brand", iconName: "plus" });
+    if (!ok) return;
+  }
+  const view = state.view;
+  resetState();
+  state.view = view;
+  state.profileId = levelId;
+  lastFlow = "setup";
+  emit("setup", "words", "data", "level", "library");
+  play("launch");
+  go("setup", { force: true, silent: true });
+}
+
+function wireSheetsStart() {
+  wireStart($("wsStartRoot"), {
+    onNew: (levelId) => startUnit(levelId),
+    onContinue: () => go(state.data && !wsUnitEdited() ? "preview" : lastFlow, { force: !!state.data }),
+    onDiscard: () => closeMaking("unit"),
+    onOpen: (id) => openMade("unit", id),
+    onLibrary: () => go("library"),
+    onAssistant: () => go("assistant"),
   });
 }
 
@@ -211,14 +280,14 @@ function renderChrome() {
   const meta = VIEW_META[view];
   $("pageTitle").textContent = meta.title;
   $("pageIco").innerHTML = icon(VIEW_ICON[view] || "home");
-  $("pageIco").dataset.view = FLOW.includes(view) ? "worksheets" : view;
+  $("pageIco").dataset.view = FLOW.includes(view) || view === "sheets" ? "worksheets" : view;
   document.querySelector(".tb-ask")?.classList.toggle("hidden", view === "assistant");
   $("pageSub").textContent = meta.sub;
 
   const inFlow = FLOW.includes(view);
   $("app").dataset.view = view;
-  $("app").dataset.mode = (inFlow || view === "tests" || view === "dictation") ? "maker" : "studio";
-  $$(".sb-item[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === view || (inFlow && b.dataset.nav === "worksheets")));
+  $("app").dataset.mode = (inFlow || view === "sheets" || view === "tests" || view === "dictation") ? "maker" : "studio";
+  $$(".sb-item[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === view || ((inFlow || view === "sheets") && b.dataset.nav === "worksheets")));
   if (inFlow) renderWorksheetsTop(view);
   renderWsNavProgress(view);
   const p = CLASS_PROFILES[state.profileId];
@@ -345,13 +414,28 @@ function registerWorksheets() {
       return true;
     },
     // Closed (deleted here or on another computer): the unit's words and sheets go, the class and book stay.
-    close() {
+    // Deleted or gone while the teacher is in the maker: its start screen (Close and New unit go on by themselves).
+    close(reason) {
       const view = state.view;
       resetState();
       state.view = view;
       emit("setup", "words", "data", "level");
       lastFlow = "setup";
-      if (FLOW.includes(view)) go("setup", { force: true, silent: true });
+      if (FLOW.includes(view) && reason !== "closed") go("sheets", { force: true, silent: true });
+      if (view === "sheets") renderSheetsStart();
+    },
+    // A word list not yet made into worksheets is saved nowhere.
+    precious: () => wsDraftPrecious(),
+    edited: () => wsUnitEdited(),
+    // The header's Close: the draft goes (the class and book stay) and Worksheets shows its start screen.
+    discard() {
+      const view = state.view;
+      resetState();
+      state.view = view;
+      lastFlow = "setup";
+      emit("setup", "words", "data", "level", "library");
+      play("close");
+      go("sheets", { force: true, silent: state.view === "sheets" });
     },
     busy: () => state.busy,
     // A word list that hasn't become worksheets yet is in no library entry.
@@ -482,7 +566,7 @@ function wire() {
     if (g) go(g.dataset.goto);
   });
   document.addEventListener("click", (e) => {
-    if (e.target.closest("[data-ws-top] [data-mk-close]")) newUnit();
+    if (e.target.closest("[data-ws-top] [data-mk-close]")) closeMaking("unit");
     if (e.target.closest("[data-ws-top] [data-mk-del]") && state.sessionId) deleteMade("unit", state.sessionId);
   });
   initSidebar();
@@ -587,6 +671,8 @@ async function boot() {
       else state.sessionId = null;
     }
     registerWorksheets();
+    wireSheetsStart();
+    on("library", () => { if (state.view === "sheets") renderSheetsStart(); });
 
     Object.assign(actions, { go, openSettings, openArcade: openGames, openProjector, setAiState, settingsSaved: async () => { await ensurePictureStyle(prefs.pictureStyle); if (state.view === "preview") renderPreview(); } });
     initSetup();

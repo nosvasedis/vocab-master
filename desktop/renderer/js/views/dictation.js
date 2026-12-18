@@ -14,7 +14,10 @@ import {
   makePicFor, safePaperHtml, pageControlsHtml, wirePageControls, printHtml, exportPdf, exportWord, packPdf, packWord, packBytes, savePack, recentDocs, saveDoc, segHtml, switchHtml, stepperHtml, owl, busyOverlay,
   wizardNav, createWizard, classMemoryBrief, classMemoryOn,
 } from "./studio-common.js";
-import { segmented, withBusy, setNavProgress } from "../ui.js";
+import { segmented, withBusy, setNavProgress, confirmDialog } from "../ui.js";
+import { play } from "../../arcade/audio.js";
+import { startHtml, wireStart } from "../maker-start.js";
+import { actions } from "../actions.js";
 import { dictationDefaults, dictationPrompt, bookSentences, buildDictationDoc, readAloudLines, dictationScore } from "../../studio/dictation.js";
 import { DICTATION_STYLES } from "../../studio/tasks.js";
 import { containsForm } from "../../studio/word-scope.js";
@@ -25,7 +28,7 @@ import { openHeaderDialog, paperWords } from "../header-dialog.js";
 import { readDictation, dictationWav } from "../voices/listening.js";
 import { voicePickerHtml, pickVoice, voiceNote, statusPill } from "./voice-ui.js";
 import { openProjector } from "./projector.js";
-import { registerMaker, openMade, closeMade, deleteMade, rememberOpen, rememberedOpen, findMade, makerActsHtml } from "../made.js";
+import { registerMaker, openMade, closeMaking, deleteMade, rememberOpen, rememberedOpen, findMade, makerActsHtml, holdMaker, markDraft, draftMark } from "../made.js";
 
 /** The header lines of the student paper and the teacher's pack the teacher can reword (Header dialog). */
 const docWords = (meta = {}) => paperWords(meta, {
@@ -60,7 +63,7 @@ let picker;
 let paper;
 let wiz;
 let built = false;
-const dc = { spec: null, doc: null, sheet: "student", player: null, status: null, epoch: 0 };
+const dc = { spec: null, doc: null, sheet: "student", player: null, status: null, epoch: 0, stage: "start" };
 
 function savePrefs() { writeJSON(PREFS_KEY, dc.spec); }
 const grammarList = () => [...dc.spec.grammar, ...(dc.spec.grammarOwn?.trim() ? [grammarLabel(dc.spec.grammarOwn)] : [])];
@@ -79,9 +82,15 @@ export function initDictation() {
       if (!d) return false;
       if (!built) build();
       openDoc(d);
+      setStage("make");
       return true;
     },
-    reveal() { dc.showResult = true; },
+    reveal() { dc.showResult = true; setStage("make"); },
+    // Coming to the dictation maker from another screen: its start screen first (unless one was just opened, or Lingo is writing).
+    enter(keep) { setStage(keep ? "make" : "start"); },
+    // Choices made past Step 1 are saved nowhere until the dictation is made.
+    precious: () => !dc.doc && (draftMark("dictation")?.step || 0) >= 1,
+    discard() { if (!built) build(); resetDraft(); setStage("start"); renderAll(); },
     // Changed on another computer: the new version, on the sheet the teacher was looking at.
     reload(id) {
       const d = findMade("dictation", id);
@@ -115,12 +124,89 @@ function openDoc(d) {
 /** Put the open dictation away (it stays in the Library) and start again at Step 1. */
 function closeDoc() {
   dc.epoch++;
+  // The dictation is in the Library: making it is over, so the start screen no longer offers to continue it.
+  markDraft("dictation", null);
   if (!built) { rememberOpen("dictation", null); return; }
   stopReading();
   setDoc(null);
   dc.sheet = "student";
   renderAll();
-  if (!dc.writing) wiz.show(0, { scroll: false });
+  if (!dc.writing) { wiz.reset(); wiz.show(0, { scroll: false }); setStage("start"); }
+}
+
+/* ── The start screen (js/maker-start.js): what the teacher sees first on coming to the dictation maker ── */
+function setStage(stage) {
+  dc.stage = stage;
+  const root = built && $("dictationView").querySelector(".mk");
+  if (!root) return;
+  root.dataset.stage = stage;
+  if (stage === "start") renderStart();
+  renderFoot();
+}
+
+function renderStart() {
+  if (!built) return;
+  const mark = draftMark("dictation");
+  const styleOf = (d) => DICTATION_STYLES[d?.sections?.[0]?.style]?.label;
+  let draft = null;
+  if (dc.doc) {
+    const sec = dc.doc.sections?.[0] || {};
+    draft = { saved: true, title: `${styleOf(dc.doc) || "Read-aloud"} dictation`, sub: [dc.doc.meta?.label || dc.doc.meta?.bookTitle, plural(sec.sentences?.length || 0, "sentence")].filter(Boolean).join(" · "), step: RESULT, levelId: dc.doc.meta?.classProfile };
+  } else if (mark) {
+    const sel = picker.value();
+    draft = { title: sel?.label || "Your dictation", sub: `${levelLabel(dc.spec.levelId)} · ${DICTATION_STYLES[dc.spec.style]?.label || ""} · ${plural(dc.spec.count, "sentence")}`, step: mark.step, levelId: dc.spec.levelId };
+  }
+  const recent = recentDocs("dictation").filter((d) => d.id !== dc.doc?.id).map((d) => ({
+    id: d.id, levelId: d.meta?.classProfile, title: `${styleOf(d) || "Read-aloud"} dictation`, sub: d.meta?.label || d.meta?.bookTitle || "",
+    meta: plural(d.sections?.[0]?.sentences?.length || 0, "sentence"), savedAt: d.savedAt,
+  }));
+  $("dcStart").innerHTML = startHtml("dictation", { levelId: dc.spec.levelId, draft, recent });
+}
+
+/** A new dictation: the class from the start screen with its own defaults; the teacher's writer choice and the book
+ *  and unit stay, the rest starts afresh. */
+function resetDraft(levelId = dc.spec.levelId) {
+  dc.showResult = false;
+  dc.epoch++;
+  stopReading();
+  setDoc(null);
+  dc.spec = { ...dictationDefaults(levelId), source: dc.spec.source || "ai" };
+  dc.sheet = "student";
+  const sel = picker.value();
+  picker.set({ kind: "unit", bookId: sel.bookId || "CPP1", units: sel.units?.length ? [sel.units[0]] : [1], sections: ["BQ", "A", "B"], focusMode: "key" });
+  savePrefs();
+  markDraft("dictation", null);
+  wiz.reset();
+}
+
+function startNew(levelId) {
+  if (dc.writing) { toast("Lingo is still writing — please wait a moment.", "warn"); return; }
+  resetDraft(levelId);
+  renderAll();
+  wiz.show(0, { scroll: true });
+  setStage("make");
+  play("launch");
+}
+
+function wireStartScreen() {
+  wireStart($("dcStart"), {
+    onNew: (levelId) => {
+      const unsaved = !dc.doc && (draftMark("dictation")?.step || 0) >= 1;
+      if (!unsaved) { startNew(levelId); return; }
+      confirmDialog({ title: "Start a new dictation?", body: "The dictation you were setting up hasn’t been made yet. Starting a new one clears it.", okLabel: "Start a new one", cancelLabel: "Keep it", tone: "brand", iconName: "plus" })
+        .then((ok) => { if (ok) startNew(levelId); });
+    },
+    onContinue: () => {
+      dc.showResult = false;
+      if (dc.doc) { wiz.show(RESULT, { scroll: true }); setStage("make"); return; }
+      wiz.show(Math.min(RESULT - 1, draftMark("dictation")?.step || 0), { scroll: true });
+      setStage("make");
+    },
+    onDiscard: () => closeMaking("dictation"),
+    onOpen: (id) => openMade("dictation", id),
+    onLibrary: () => actions.go("library"),
+    onAssistant: () => actions.go("assistant"),
+  });
 }
 
 function stopReading() { if (dc.player) toggleRead(); }
@@ -129,17 +215,17 @@ function build() {
   const host = $("dictationView");
   const head = (title, sub) => `<header class="mk-page-head"><div><h2>${title}</h2><p>${sub}</p></div></header>`;
   host.innerHTML = `
-  <div class="mk mk-dictation">
+  <div class="mk mk-dictation" data-stage="${dc.stage}">
     <header class="mk-top">
       <div class="mk-brand"><span class="mk-badge">${icon("mic")}</span><div><b>Read-aloud dictation</b><span id="dcSummary"></span></div></div>
       ${wizardNav(STEPS)}
       <div class="mk-acts" id="dcActs"></div>
     </header>
+    <div class="mk-start" id="dcStart"></div>
     <div class="mk-body">
       <section class="mk-page">
         ${head("Which words?", "The sentences are built around these words: a coursebook unit, plus any words of your own.")}
         <div class="mk-card"><div id="dcSource"></div></div>
-        <div class="mk-recent hidden" id="dcRecentWrap"><h4>${icon("clock", "i-sm")}Or open one of your dictations</h4><div id="dcRecent" class="tb-recent-grid"></div></div>
       </section>
       <section class="mk-page" hidden>
         ${head("How will you dictate?", "Not sure? <b>Classic</b> suits younger classes; <b>Gapped</b> or <b>Dictogloss</b> suit older ones.")}
@@ -276,14 +362,9 @@ function build() {
   $("dcProject").addEventListener("click", () => { if (dc.doc) openProjector({ kind: "dictation", id: dc.doc.id }); });
   $("dcPdf").addEventListener("click", (e) => withBusy(e.currentTarget, () => exportPdf(sheetHtml(), sheetTitle(), fileBase())));
   $("dcWord").addEventListener("click", (e) => withBusy(e.currentTarget, () => exportWord(dc.doc, dc.sheet === "teacher" ? "teacher" : "student", fileBase()).catch((err) => toast(err.message, "error"))));
-  $("dcRecent").addEventListener("click", (e) => {
-    const row = e.target.closest("[data-doc]");
-    if (!row) return;
-    if (e.target.closest("[data-del]")) deleteMade("dictation", row.dataset.doc);
-    else openMade("dictation", row.dataset.doc);
-  });
+  wireStartScreen();
   $("dcActs").addEventListener("click", (e) => {
-    if (e.target.closest("[data-mk-close]")) closeMade("dictation");
+    if (e.target.closest("[data-mk-close]")) closeMaking("dictation");
     if (e.target.closest("[data-mk-del]") && dc.doc) deleteMade("dictation", dc.doc.id);
   });
   built = true;
@@ -291,7 +372,7 @@ function build() {
   const left = rememberedOpen("dictation");
   if (left) { const d = findMade("dictation", left); if (d) openDoc(d); else rememberOpen("dictation", null); }
   // Something saved, opened or deleted anywhere (Library, Home, another computer): refresh this screen's list.
-  on("library", () => { if (state.view === "dictation") { renderRecent(); renderFoot(); } });
+  on("library", () => { if (state.view === "dictation") { if (dc.stage === "start") renderStart(); renderFoot(); } });
   wiz.show(0, { scroll: false });
 }
 
@@ -477,22 +558,14 @@ function renderFoot() {
   if ((sel?.focus || []).length >= 3) done.push(0);
   if (dc.doc) done.push(3);
   wiz.mark({ done, locked: dc.doc || dc.writing ? [] : [RESULT] });
+  if (dc.stage === "start") {
+    setNavProgress("dictation", dc.doc || draftMark("dictation") ? { count: STEPS.length, step: -1, done: [], text: sel?.label || "" } : {});
+    $("dcActs").innerHTML = "";
+    return;
+  }
   setNavProgress("dictation", { count: STEPS.length, step: i, done: wiz.ticked, text: sel?.label || "Choose the words" });
-  $("dcActs").innerHTML = makerActsHtml("dictation", { open: !!dc.doc && !dc.writing });
-}
-
-function renderRecent() {
-  const list = recentDocs("dictation").slice(0, 6);
-  $("dcRecentWrap").classList.toggle("hidden", !list.length);
-  const when = (iso) => { const d = iso ? new Date(iso) : null; return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) : ""; };
-  $("dcRecent").innerHTML = list.map((d) => {
-    const sec = d.sections?.[0] || {};
-    const style = DICTATION_STYLES[sec.style];
-    return `<div class="tb-recent-card${d.id === dc.doc?.id ? " is-open" : ""}" data-doc="${esc(d.id)}" style="--lvl:${LEVEL_COLORS[d.meta?.classProfile] || "var(--brand)"}">
-        <button type="button" class="recent-open"><span class="trc-lvl">${esc((levelLabel(d.meta?.classProfile) || "?")[0])}</span><b>${STYLE_ICON[sec.style] || ""} ${esc(style?.label || "Read-aloud dictation")}</b><span>${esc(d.meta?.label || d.meta?.bookTitle || "")}</span>
-          <span class="trc-meta">${plural(sec.sentences?.length || 0, "sentence")}${when(d.savedAt) ? ` · ${esc(when(d.savedAt))}` : ""}</span></button>
-        <button type="button" class="icon-btn sm danger trc-del" data-del aria-label="Delete">${icon("trash", "i-sm")}</button></div>`;
-  }).join("");
+  if (!dc.doc && !dc.writing) markDraft("dictation", i);
+  $("dcActs").innerHTML = makerActsHtml("dictation", { open: !!dc.doc && !dc.writing, draft: !dc.doc && i >= 1 });
 }
 
 /* ── Generate ─────────────────────────────────────────────────────── */
@@ -718,7 +791,6 @@ function setReadBtn(on) {
 function renderAll() {
   renderStyles();
   renderShape();
-  renderRecent();
   renderPaper();
 }
 
@@ -728,11 +800,15 @@ export function renderDictationView(preset = null) {
   if (preset) applyPreset(preset);
   renderAll();
   // A dictation opened from the Library shows its paper.
-  if (dc.showResult) { dc.showResult = false; wiz.show(RESULT, { scroll: false }); }
+  if (dc.showResult && dc.stage === "make") { dc.showResult = false; wiz.show(RESULT, { scroll: false }); }
+  setStage(dc.stage);
 }
 
 /** Settings handed over by the assistant: { levelId, style, count, grammar, topic, source: picker state }. */
 export function applyPreset(p) {
+  // The assistant's plan goes straight to the steps, not to the start screen.
+  holdMaker("dictation");
+  dc.stage = "make";
   dc.spec = { ...dictationDefaults(p.levelId || dc.spec.levelId), ...p.spec };
   if (p.picker) picker.set(p.picker);
   dc.epoch++;

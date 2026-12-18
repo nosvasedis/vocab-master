@@ -16,12 +16,17 @@ const MAX_DOCS = 300;
 export const KIND_NAME = { unit: "worksheet unit", test: "test", dictation: "dictation" };
 /** The screen each kind opens on, and the screens that belong to its maker. */
 const HOME_VIEW = { unit: "preview", test: "tests", dictation: "dictation" };
-const MAKER_VIEWS = { unit: ["setup", "words", "exercises", "preview"], test: ["tests"], dictation: ["dictation"] };
+export const MAKER_VIEWS = { unit: ["setup", "words", "exercises", "preview"], test: ["tests"], dictation: ["dictation"] };
 
 /**
- * kind → { openId(): string|null, open(id): boolean, close(reason): void, reveal?(), busy?(): boolean, unsaved?(): boolean }
+ * kind → { openId(): string|null, open(id): boolean, close(reason): void, reveal?(), busy?(): boolean, unsaved?(): boolean,
+ *          enter?(keep): void, precious?(): boolean, edited?(): boolean, discard?(): void }
  * open() only loads the item into the maker (no navigation); reveal() shows the open item's paper again;
- * close() empties the maker (the item stays saved).
+ * close() empties the maker (the item stays saved). enter(keep): the teacher came into the maker from another
+ * screen — its start screen, unless keep (an item was just opened there, or Lingo is writing). precious(): work
+ * that is not saved anywhere (a word list, tuned parts) that Close would throw away. edited(): the open (saved) item
+ * has changes that are not in the Library yet (new words or exercises the sheets weren't remade with). discard(): end the making
+ * (the draft goes) and show the start screen.
  */
 const makers = {};
 /** Ids deleted in this run: a late save (an AI reply that lands after the delete) must not bring them back. */
@@ -110,6 +115,7 @@ export async function openMade(kind, id, { view = HOME_VIEW[kind], quiet = false
     if (!m.open(id)) { toast(`That ${KIND_NAME[kind]} couldn’t be opened.`, "error"); return false; }
     if (!quiet) toast(`Opened “${madeTitle(kind, item)}”.`, "ok", { ms: 2200 });
   } else m.reveal?.();
+  holdMaker(kind);
   actions.go(view, { force: true });
   emit("library");
   return true;
@@ -123,11 +129,69 @@ export async function openMade(kind, id, { view = HOME_VIEW[kind], quiet = false
 export function leaveView(from, to) {
   let changed = false;
   for (const [kind, views] of Object.entries(MAKER_VIEWS)) {
-    if (!views.includes(from) || views.includes(to) || !openId(kind) || makers[kind]?.busy?.()) continue;
+    // Changes not in the Library yet keep the item open too: the start screen offers to continue it.
+    if (!views.includes(from) || views.includes(to) || !openId(kind) || makers[kind]?.busy?.() || makers[kind]?.edited?.()) continue;
     makers[kind].close("left");
     changed = true;
   }
   if (changed) emit("library");
+}
+
+/* ── Start screens and Close ──
+ * Every maker opens on a start screen when the teacher comes to it from another screen; an item opened from the
+ * Library or Home, a plan from the assistant, or Lingo still writing go straight to the maker instead. */
+const held = new Set();
+/** The next time the teacher comes into this maker, show the maker (an item was just opened there), not its start screen. */
+export function holdMaker(kind) { held.add(kind); }
+/** Called by the shell when the screen changes to one of a maker's screens. */
+export function enterMaker(kind, fromOutside) {
+  const keep = held.delete(kind);
+  if (!fromOutside) return;
+  makers[kind]?.enter?.(keep || !!makers[kind]?.busy?.());
+}
+
+/** A maker's "draft": that the teacher is making one (and on which step), kept across restarts. */
+const DRAFT_KEY = "vm_maker_drafts_v1";
+export function markDraft(kind, step) {
+  const all = { ...(readJSON(DRAFT_KEY, {}) || {}) };
+  if (step == null) { if (!(kind in all)) return; delete all[kind]; }
+  else { if (all[kind]?.step === step) return; all[kind] = { step, at: new Date().toISOString() }; }
+  writeJSON(DRAFT_KEY, all);
+}
+export const draftMark = (kind) => (readJSON(DRAFT_KEY, {}) || {})[kind] || null;
+
+/**
+ * The header's Close: ends making this item, whatever step the teacher is on, and shows the maker's start screen.
+ * Something saved (open from the Library, or just written) is put away — it stays in the Library, with
+ * "Open again". Work that is saved nowhere (a word list, tuned parts) is thrown away only after asking.
+ */
+export async function closeMaking(kind) {
+  const m = makers[kind];
+  if (!m || busyNow(kind)) return false;
+  const id = openId(kind);
+  if (id && m.edited?.()) {
+    const ok = await confirmDialog({
+      title: `Close this ${KIND_NAME[kind]}?`,
+      body: kind === "unit"
+        ? "You changed the words or the exercises after these sheets were made. The sheets in your Library don’t have those changes yet, so closing drops them."
+        : "You changed parts that haven’t been written again yet. The test in your Library doesn’t have those changes, so closing drops them.",
+      okLabel: "Close and drop the changes", cancelLabel: "Keep working", tone: "brand", iconName: "x",
+    });
+    if (!ok) return false;
+  }
+  if (!id && m.precious?.()) {
+    const ok = await confirmDialog({
+      title: `Close this ${KIND_NAME[kind]}?`,
+      body: kind === "unit"
+        ? "These words haven’t been turned into worksheets yet, so they aren’t in your library. Closing clears them."
+        : `It hasn’t been written yet, so it isn’t in your library. Closing clears what you set up for it.`,
+      okLabel: "Close it", cancelLabel: "Keep working", tone: "brand", iconName: "x",
+    });
+    if (!ok) return false;
+  }
+  if (id) closeMade(kind);
+  m.discard?.();
+  return true;
 }
 
 /** Close what a maker has open (Ctrl+N / New unit): it stays in the Library, and the maker starts again. */
@@ -225,11 +289,11 @@ function reloadOpen(kind, id) {
  */
 export function makerActsHtml(kind, { open, draft = false }) {
   const what = KIND_NAME[kind];
-  // No Close: leaving the maker puts the item away by itself (leaveView).
+  const close = (tip) => `<button type="button" class="btn btn-ghost btn-sm mk-close" data-mk-close data-tip="${tip}" data-tip-pos="bottom-end" aria-label="Close this ${what}">${icon("x", "i-sm")}<span>Close</span></button>`;
   if (open) {
     return `<span class="mk-saved" data-tip="Saved in your Library — every change is kept" data-tip-pos="bottom">${icon("check", "i-xs")}<span>Saved</span></span>
-    <button type="button" class="icon-btn sm danger mk-del" data-mk-del data-tip="Delete this ${what}" data-tip-pos="bottom-end" aria-label="Delete this ${what}">${icon("trash", "i-sm")}</button>`;
+    <button type="button" class="icon-btn sm danger mk-del" data-mk-del data-tip="Delete this ${what}" data-tip-pos="bottom-end" aria-label="Delete this ${what}">${icon("trash", "i-sm")}</button>
+    ${close(`Close this ${what} and go back to the start — it stays in your Library`)}`;
   }
-  if (draft) return `<button type="button" class="btn btn-ghost btn-sm mk-close" data-mk-close data-tip="Clear this word list and start again (Ctrl+N)" data-tip-pos="bottom-end">${icon("refresh", "i-sm")}<span>Start over</span></button>`;
-  return "";
+  return close(draft ? `Stop making this ${what} and go back to the start — what you set up is cleared` : `Stop making this ${what} and go back to the start`);
 }

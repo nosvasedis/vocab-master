@@ -4,18 +4,9 @@ import { play, claimed } from "../arcade/audio.js";
 export const $ = (id) => document.getElementById(id);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-export function esc(s) {
-  return String(s ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-export function icon(name, cls = "") {
-  return `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
-}
+// esc and icon live in html.js (no DOM, so pure modules and their tests can use them too).
+export { esc, icon } from "./html.js";
+import { esc, icon } from "./html.js";
 
 export function plural(n, one, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
