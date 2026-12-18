@@ -3,7 +3,8 @@
  * cheers and flies the points like the projector's class game, brings missed words back at the end ("Second
  * chance"), then records the round (records.js) and shows the stars, the podium, experience and trophies. */
 import { esc, icon } from "../html.js";
-import { sfx, speak, stopSpeaking, configureAudio, audioSettings } from "../../arcade/audio.js";
+import { sfx, speak, stopSpeaking, configureAudio, audioSettings, sharedContext } from "../../arcade/audio.js";
+import { startPracticeMusic, stopPracticeMusic, setPracticeMusicEnabled, isPracticeMusicEnabled, setPracticeUrgent, duckPracticeMusic } from "./music.js";
 import { countdown, turnToast, announce } from "../../arcade/showtime.js";
 import { avatarDisc, crestBadge, playerLook } from "../../arcade/avatars.js";
 import * as R from "../roster.js";
@@ -14,11 +15,15 @@ import { pointsFor, starsFor, levelOf, TROPHIES } from "../../studio/practice/sc
 import { supportRules } from "../../studio/practice/catalog.js";
 import { mountScreen, OWN_TIME } from "./screens.js";
 import { recordRound, missedOf } from "./records.js";
+import { loadPrefs as loadPracticePrefs, savePrefs as savePracticePrefs } from "./store.js";
 import { trophyBadge, flameIcon, heartSvg, starSvg, crownSvg, ukFlagSvg } from "./art.js";
 
 let session = null;
 export const isPlayerOpen = () => !!session;
 
+const ARCADE_KINDS = new Set(["rain", "memory", "speed", "rescue"]);
+const loadMusicPref = () => loadPracticePrefs().music !== false;
+const saveMusicPref = (on) => savePracticePrefs({ music: !!on });
 const CHEERS = { 3: ["Nice streak!", "#34d399"], 5: ["On fire!", "#f97316"], 8: ["Amazing!", "#a855f7"], 10: ["Unstoppable!", "#ef4444"], 15: ["Legendary!", "#eab308"], 20: ["Word wizard!", "#06b6d4"] };
 const reduced = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -31,6 +36,8 @@ const reduced = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").
 export function openPlayer(o) {
   if (session) return;
   configureAudio(o.prefs || {});
+  sharedContext()?.resume?.().catch(() => {});
+  setPracticeMusicEnabled(loadMusicPref());
   const opts = { timer: true, lives: 0, hints: 2, greek: true, lenient: true, second: true, auto: true, read: false, ...o.opts };
   const sup = supportRules(opts.support);
   const who = buildWho(o.who);
@@ -47,7 +54,8 @@ export function openPlayer(o) {
       <div class="px-top-mid"><div class="px-sides" data-sides hidden></div></div>
       <div class="px-tools">
         <button type="button" class="px-icon" data-tool="greek" aria-pressed="${opts.greek}" title="Greek help (G)">ΕΛ</button>
-        <button type="button" class="px-icon" data-tool="sfx" aria-label="Sounds" title="Sounds">${icon(audioSettings.sfx ? "volume" : "volume-off")}</button>
+        <button type="button" class="px-icon" data-tool="music" aria-pressed="${isPracticeMusicEnabled()}" aria-label="Ambient music" title="Ambient music (M)">♪</button>
+        <button type="button" class="px-icon" data-tool="sfx" aria-label="Sounds" aria-pressed="${audioSettings.sfx}" title="Sound effects">${icon(audioSettings.sfx ? "volume" : "volume-off")}</button>
         <button type="button" class="px-icon" data-tool="full" aria-label="Full screen" title="Full screen (F)">${icon("maximize")}</button>
         <button type="button" class="px-exit" data-tool="exit">${icon("x", "i-sm")}<span>Exit</span></button>
       </div>
@@ -68,11 +76,30 @@ export function openPlayer(o) {
 
   /* ── Tools ── */
   root.querySelector(".px-tools").addEventListener("click", (e) => {
-    const t = e.target.closest("[data-tool]")?.dataset.tool;
-    if (t === "exit") exit();
-    if (t === "full") toggleFull();
-    if (t === "sfx") { const on = !audioSettings.sfx; configureAudio({ sfx: on }); o.onPrefs?.({ sfx: on, tts: audioSettings.tts }); e.target.closest("button").innerHTML = icon(on ? "volume" : "volume-off"); }
-    if (t === "greek") { opts.greek = !opts.greek; e.target.closest("button").setAttribute("aria-pressed", String(opts.greek)); root.classList.toggle("no-greek", !opts.greek); }
+    const btn = e.target.closest("[data-tool]");
+    const t = btn?.dataset.tool;
+    if (!t) return;
+    if (t === "exit") { sfx.back?.({ gain: 0.55 }); exit(); }
+    if (t === "full") { sfx.tap?.({ gain: 0.55 }); toggleFull(); }
+    if (t === "music") {
+      const on = !isPracticeMusicEnabled();
+      setPracticeMusicEnabled(on);
+      saveMusicPref(on);
+      btn.setAttribute("aria-pressed", String(on));
+      if (on && !s.over) startPracticeMusic(ARCADE_KINDS.has(s.queue[s.i]?.kind) ? "arcade" : "calm");
+      else if (on && s.over) startPracticeMusic("celebrate");
+      sfx.tap?.({ gain: 0.55, rate: on ? 1.15 : 0.85 });
+    }
+    if (t === "sfx") {
+      const on = !audioSettings.sfx;
+      configureAudio({ sfx: on });
+      o.onPrefs?.({ sfx: on, tts: audioSettings.tts });
+      btn.innerHTML = icon(on ? "volume" : "volume-off");
+      btn.setAttribute("aria-pressed", String(on));
+      if (on) { sfx.tap?.({ gain: 0.7 }); if (isPracticeMusicEnabled()) startPracticeMusic(s.over ? "celebrate" : ARCADE_KINDS.has(s.queue[s.i]?.kind) ? "arcade" : "calm"); }
+      else stopPracticeMusic(0.2, true);
+    }
+    if (t === "greek") { opts.greek = !opts.greek; btn.setAttribute("aria-pressed", String(opts.greek)); root.classList.toggle("no-greek", !opts.greek); sfx.tap?.({ gain: 0.55, rate: opts.greek ? 1.12 : 0.9 }); }
   });
   root.classList.toggle("no-greek", !opts.greek);
   const toggleFull = () => { if (document.fullscreenElement) document.exitFullscreen?.(); else root.requestFullscreen?.().catch(() => {}); };
@@ -84,6 +111,7 @@ export function openPlayer(o) {
     const typing = e.target.matches?.("input, textarea");
     if (s.waiting && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); next(); return; }
     if (!typing && e.key === "?" ) { useHint(); return; }
+    if (!typing && (e.key === "m" || e.key === "M")) { root.querySelector('[data-tool="music"]')?.click(); return; }
     if (!typing && (e.key === "f" || e.key === "F") && !["type", "tiles", "rescue"].includes(s.queue[s.i]?.kind)) { toggleFull(); return; }
     if (s.screen && !s.waiting && s.screen.key(e)) e.preventDefault();
   };
@@ -145,11 +173,14 @@ export function openPlayer(o) {
     const stage = $("[data-stage]");
     const prev = stage.firstElementChild;
     if (prev && !reduced()) {
+      sfx.whoosh?.({ gain: 0.28, rate: 1.15 });
       const anim = prev.animate?.([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(-22px) scale(.97)" }], { duration: 180, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" });
       if (anim) await anim.finished.catch(() => {});
       if (session !== s) return;
     }
     hud();
+    setPracticeUrgent(false);
+    startPracticeMusic(ARCADE_KINDS.has(item.kind) ? "arcade" : "calm");
     if (who.turns) {
       const up = who.current();
       turnToast(root, { html: `${up.badge}<b>${esc(up.name)}</b>${up.team ? `<small>${esc(up.team)}</small>` : ""}`, color: up.color, label: "Your turn" });
@@ -162,10 +193,10 @@ export function openPlayer(o) {
     s.startedAt = performance.now();
     s.screen = mountScreen(card, item, {
       pic: o.picture, icon, greek: opts.greek, lenient: opts.lenient, timeScale: sup.time, sfx, fx,
-      speak: (t) => speak(t, { force: true }),
+      speak: (t) => { duckPracticeMusic(1600, 0.2); speak(t, { force: true }); },
       done: (r) => answered(r),
     });
-    if (opts.read && item.say && !item.listen) setTimeout(() => speak(item.say), 300);
+    if (opts.read && item.say && !item.listen) setTimeout(() => { duckPracticeMusic(1600, 0.2); speak(item.say); }, 300);
     startClock(item);
   }
   function startClock(item) {
@@ -179,13 +210,15 @@ export function openPlayer(o) {
     const draw = () => {
       $("[data-left]").textContent = String(Math.ceil(s.left));
       clock.style.setProperty("--p", String(s.left / s.total));
-      clock.classList.toggle("urgent", s.left <= 5);
+      const urg = s.left <= 5;
+      clock.classList.toggle("urgent", urg);
+      setPracticeUrgent(urg && s.left > 0);
     };
     draw();
     s.timer = setInterval(() => {
       s.left = Math.max(0, s.left - 0.25);
       draw();
-      if (s.left <= 5 && s.left > 0 && Number.isInteger(s.left)) sfx.tick?.({ gain: 0.5 });
+      if (s.left <= 5 && s.left > 0 && Number.isInteger(s.left)) sfx.urgent?.({ gain: 0.72, rate: 1 + (5 - s.left) * 0.04 });
       if (s.left <= 0) { clearInterval(s.timer); s.screen?.stop(); }
     }, 250);
   }
@@ -248,18 +281,21 @@ export function openPlayer(o) {
     const fb = $("[data-feedback]");
     const scoreEl = $("[data-score-to]");
     if (r.right) {
-      sfx.correct?.();
+      duckPracticeMusic(900, 0.32);
+      sfx.correct?.({ gain: 1, rate: 1 + Math.min(0.22, Math.max(0, streak - 1) * 0.028) });
       fx.burst(r.el || $("[data-card]"), { color: "#34d399", size: 0.9, count: 18 });
       if (points) fx.flyPoints(r.el || $("[data-card]"), who.sideEl(root) || scoreEl, `+${points}`, who.current().color || "#34d399", () => {
+        sfx.points?.({ gain: 0.72, rate: 1 + Math.min(0.18, streak * 0.02) });
         const scEl = $("[data-score]");
         if (scEl && st === who.stat()) countUp(scEl, st.score, Math.max(0, st.score - points));
         drawSides();
       });
       const cheer = CHEERS[streak];
-      if (cheer) setTimeout(() => { fx.cheer(cheer[0], { color: cheer[1], sub: `${streak} in a row` }); sfx.fanfare?.({ gain: 0.6 }); }, 350);
+      if (cheer) setTimeout(() => { duckPracticeMusic(1800, 0.2); fx.cheer(cheer[0], { color: cheer[1], sub: `${streak} in a row` }); sfx.fanfare?.({ gain: 0.72 }); }, 350);
       fb.innerHTML = `<span class="px-fb ok">${r.almost ? "Almost! Watch the spelling" : r.alt ? "Also correct!" : pick(["Great!", "Well done!", "Brilliant!", "Yes!", "Super!", "Spot on!"])}</span>`;
     } else {
-      if (r.timeout) sfx.buzzer?.(); else sfx.wrong?.();
+      duckPracticeMusic(750, 0.35);
+      if (r.timeout) sfx.buzzer?.({ gain: 0.95 }); else sfx.wrong?.({ gain: 0.95 });
       fx.shake($("[data-card]"));
       if (points) setTimeout(() => { const scEl = $("[data-score]"); if (scEl && st === who.stat()) countUp(scEl, st.score, Math.max(0, st.score - points)); }, 200);
       const correct = r.correct ? `It’s <b>${esc(r.correct)}</b>` : r.share > 0 ? `${Math.round(r.share * 100)}% right` : "";
@@ -361,10 +397,23 @@ export function openPlayer(o) {
         <button type="button" class="px-btn ghost" data-done>${icon("check", "i-sm")}Done</button>
       </div>
     </div>`;
+    setPracticeUrgent(false);
+    startPracticeMusic("celebrate");
     countUp($("[data-final]"), summary.people.reduce((t, p) => t + p.score, 0), 0, 1200);
-    sfx[stars >= 2 ? "win" : "reveal"]?.();
+    if (!solo) {
+      duckPracticeMusic(2200, 0.2);
+      sfx.drumroll?.({ gain: 0.65 });
+      setTimeout(() => sfx[stars >= 2 ? "win" : "fanfare"]?.({ gain: 0.95 }), 1150);
+    } else {
+      duckPracticeMusic(1800, 0.25);
+      sfx[stars >= 2 ? "win" : "reveal"]?.({ gain: 0.95 });
+    }
+    for (let k = 0; k < stars; k++) {
+      setTimeout(() => sfx.star?.({ gain: 0.72, rate: 1 + k * 0.08 }), 320 + k * 240);
+    }
     if (stars >= 2 || !solo) setTimeout(() => fx.confetti({ count: stars === 3 ? 220 : 140 }), 300);
-    if (mine && mine.after.level > mine.before.level) setTimeout(() => fx.cheer(`Level ${mine.after.level}!`, { color: "#a855f7", sub: mine.after.title }), 1400);
+    if (mine && mine.after.level > mine.before.level) setTimeout(() => { fx.cheer(`Level ${mine.after.level}!`, { color: "#a855f7", sub: mine.after.title }); sfx.fanfare?.({ gain: 0.75 }); }, 1400);
+    else if (mine?.unlocked?.length) setTimeout(() => sfx.sparkle?.({ gain: 0.75 }), 1050);
     $("[data-done]").onclick = () => close();
     $("[data-again]").onclick = () => { close(); o.onAgain?.(); };
     $("[data-missed]")?.addEventListener("click", () => { close(); o.onMissed?.(missed.slice(0, 16).map((m) => m.english)); });
@@ -398,13 +447,15 @@ export function openPlayer(o) {
     const draw = () => {
       $("[data-left]").textContent = String(Math.ceil(s.left));
       clock?.style.setProperty("--p", String(s.left / s.total));
-      clock?.classList.toggle("urgent", s.left <= 5);
+      const urg = s.left <= 5;
+      clock?.classList.toggle("urgent", urg);
+      setPracticeUrgent(urg && s.left > 0);
     };
     draw();
     s.timer = setInterval(() => {
       s.left = Math.max(0, s.left - 0.25);
       draw();
-      if (s.left <= 5 && s.left > 0 && Number.isInteger(s.left)) sfx.tick?.({ gain: 0.5 });
+      if (s.left <= 5 && s.left > 0 && Number.isInteger(s.left)) sfx.urgent?.({ gain: 0.72, rate: 1 + (5 - s.left) * 0.04 });
       if (s.left <= 0) { clearInterval(s.timer); s.screen?.stop(); }
     }, 250);
   }
@@ -415,6 +466,7 @@ export function openPlayer(o) {
     clearTimeout(s.autoNext);
     s.screen?.destroy();
     stopSpeaking();
+    stopPracticeMusic(0.35);
     window.removeEventListener("keydown", onKey, true);
     if (document.fullscreenElement === root) document.exitFullscreen?.();
     root.classList.add("closing");
@@ -426,6 +478,7 @@ export function openPlayer(o) {
   // Go!
   (async () => {
     hud();
+    startPracticeMusic("calm");
     const intro = who.mode === "solo" ? who.current().name : who.mode === "teams" ? `${who.teams().length} teams` : who.mode === "players" ? `${who.people().length} players` : "The whole class";
     await announce(root, { kicker: o.set.title || "Practice", title: "Let’s practise!", sub: `${esc(intro)} · ${s.queue.length} questions`, icon: "🎯", color: "#14b8a6", sfx, ms: 1500 });
     if (session !== s) return;
