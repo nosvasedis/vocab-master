@@ -61,13 +61,13 @@ function oneSheet(data) {
 function allItems() {
   const units = (getAllSavedSessions() || []).map((s) => ({
     type: "unit", id: s.id, savedAt: s.savedAt, level: s.profileId, title: s.label, raw: s,
-    sub: `${CLASS_PROFILES[s.profileId]?.label || s.profileId || ""}${s.pageRange ? ` · p. ${s.pageRange}` : ""}${oneSheet(s.data)}`,
+    sub: `${CLASS_PROFILES[s.profileId]?.label || s.profileId || ""} · Group ${s.data?.meta?.teachingGroup || 1}${s.pageRange ? ` · p. ${s.pageRange}` : ""}${oneSheet(s.data)}`,
     words: (s.data?.lingoLauncher?.vocabulary || []).map((v) => v.english).filter(Boolean),
   }));
   const docs = recentDocs().map((d) => ({
     type: d.kind === "dictation" ? "dictation" : "test", id: d.id, savedAt: d.savedAt || d.createdAt, level: d.meta?.classProfile, raw: d,
     title: d.kind === "dictation" ? `${DICTATION_STYLES[d.sections?.[0]?.style]?.label || "Read-aloud"} dictation` : d.meta?.title || "Test",
-    sub: `${CLASS_PROFILES[d.meta?.classProfile]?.label || ""}${d.meta?.label || d.meta?.subtitle ? ` · ${d.meta.label || d.meta.subtitle}` : ""}`,
+    sub: `${CLASS_PROFILES[d.meta?.classProfile]?.label || ""} · Group ${d.meta?.teachingGroup || 1}${d.meta?.label || d.meta?.subtitle ? ` · ${d.meta.label || d.meta.subtitle}` : ""}`,
     words: (d.focusWords || []).map((w) => w.english).filter(Boolean),
   }));
   return [...units, ...docs].sort((a, b) => new Date(b.savedAt || 0) - new Date(a.savedAt || 0));

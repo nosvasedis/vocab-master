@@ -1363,7 +1363,7 @@ button.cov-chip[data-cov-find]:hover, button.cov-chip[data-cov-find]:focus-visib
 .cmd-foot span { display: inline-flex; align-items: center; gap: 4px; }
 
 /* ── Two-Pane Settings Studio ────────────────────────────────────── */
-.dialog.settings-studio { width: min(920px, calc(100vw - 32px)); max-height: min(86vh, 720px); }
+.dialog.settings-studio { width: min(1060px, calc(100vw - 32px)); max-height: min(86vh, 720px); }
 .dialog.settings-studio .dialog-body { padding: 0; overflow: hidden; }
 .set-layout { display: grid; grid-template-columns: 224px minmax(0, 1fr); min-height: 0; flex: 1; height: 100%; }
 .set-nav {

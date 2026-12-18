@@ -2,19 +2,21 @@
  * shows an editable plan card, then builds it with the Test Maker, Dictation or worksheet makers. */
 import { CPP_BOOKS, CLASS_PROFILES, lookupCoursebookWord } from "../../app.js";
 import { state, emit, LEVEL_COLORS, targetText, makeWord, coursebookEntryToWord, SMART_PICK } from "../state.js";
-import { isAiReady, readJSON, writeJSON } from "../bridge.js";
+import { isAiReady, readJSON, writeJSON, getProvider, PROVIDERS } from "../bridge.js";
+import { classArt } from "../class-art.js";
 import { actions } from "../actions.js";
 import { segmented } from "../ui.js";
 import { $, esc, icon, plural, toast, askAi, aiErrorToast, segHtml, switchHtml, stepperHtml, owl, owlHead, loadLessonJson, pageTag, askClassMemory, classMemoryFor } from "./studio-common.js";
+import { greekDefault, OPTIONS, teachingFor, groupFor, classKey } from "../../studio/teaching.js";
 import { reviewWords } from "../../studio/class-memory.js";
 import { unitWords, SECTION_LABEL } from "../../studio/unit-context.js";
 import { chooseUnitWords, normalizeChoice, WORD_MODES, SECTION_KEYS } from "../../studio/word-choice.js";
 import { addOwnWords } from "../../studio/own-words.js";
 import { CPP_WORDBANK } from "../../coursebook-data.js";
 import {
-  KINDS, parseRequest, completePlan, clarifyingQuestions, answerQuestion, planSummary, assistantPrompt, mergeAiPlan, needsAi,
+  KINDS, reusableFormat, parseRequest, completePlan, clarifyingQuestions, answerQuestion, planSummary, assistantPrompt, mergeAiPlan, needsAi,
 } from "../../studio/assistant.js";
-import { GRAMMAR_MENU, LEVEL_IDS, DIFFICULTY } from "../../studio/levels.js";
+import { parseLevel, GRAMMAR_MENU, LEVEL_IDS, DIFFICULTY } from "../../studio/levels.js";
 import { SKILLS, DICTATION_STYLES, defaultTask } from "../../studio/tasks.js";
 import { testDefaults, makePart, presetParts, LENGTHS } from "../../studio/test-builder.js";
 import { dictationDefaults } from "../../studio/dictation.js";
@@ -26,28 +28,52 @@ import { runGenerate } from "./exercises.js";
 let built = false;
 const as = { messages: [], plan: null, questions: [], thinking: false, keyWords: [], keyFor: "", wordsOpen: false };
 
-export function initAssistant() {}
+export function initAssistant() {
+  window.addEventListener("teaching-saved", () => {
+    if (!built) return;
+    renderMessages();
+    renderPlan();
+  });
+}
 
 /** The assistant's own memory: the class, book and unit of the last plan it made (never another screen's choice). */
+const FORMATS = "vm_assistant_formats_v1";
+function savedFormat(level, next = false) {
+  const saved = readJSON(FORMATS, {})?.[classKey(level)];
+  return saved?.levelId === level ? reusableFormat(saved, next) : null;
+}
 const LAST_KEY = "vm_assistant_last_v1";
 const context = () => {
   const last = readJSON(LAST_KEY, null) || {};
+  if (last.level && (last.group || 1) !== groupFor(last.level)) {
+    const src = savedFormat(last.level)?.source;
+    return { level: last.level, bookId: src?.bookId || "", unit: src?.units[0] || 0 };
+  }
   return { bookId: CPP_BOOKS[last.bookId] ? last.bookId : "", unit: Number(last.unit) || 0, level: CLASS_PROFILES[last.level] ? last.level : "" };
 };
 function rememberPlan(p) {
   const src = p.source?.kind === "unit" ? p.source : null;
-  writeJSON(LAST_KEY, { level: p.levelId || "", bookId: src?.bookId || context().bookId, unit: src?.units?.[0] || context().unit });
+  const format = reusableFormat(p);
+  if (format) writeJSON(FORMATS, { ...readJSON(FORMATS, {}), [classKey(p.levelId)]: format });
+  const previous = savedFormat(p.levelId)?.source;
+  writeJSON(LAST_KEY, { level: p.levelId, group: groupFor(p.levelId), bookId: src?.bookId || previous?.bookId || "", unit: src?.units?.[0] || previous?.units[0] || 0 });
 }
 
 /** Starter ideas: [what the teacher would type, kind, short title]. */
 function suggestions() {
-  const c = context();
-  const unit = c.bookId ? `Unit ${c.unit}` : "Unit 4";
+  const source = as.plan?.source;
+  const c = source?.kind === "unit" && source.bookId && source.units?.length
+    ? { bookId: source.bookId, unit: Math.max(...source.units) } : context();
+  const unit = c.bookId && c.unit ? `Unit ${c.unit}` : "Unit 4";
   const book = c.bookId ? `Primary Path ${c.bookId.slice(-1)} ` : "";
   return [
-    [`A test for ${book}${unit}`, "test", "Test Maker"],
+    c.bookId && c.unit
+      ? [`Τεστ για ${book}${unit}, δύο εκδοχές`, "test", "Last unit · A/B"]
+      : ["Τεστ για PP2 ενότητα 4, δύο εκδοχές", "test", "Test Maker · A/B"],
     [`A read-aloud dictation for ${unit}, 8 sentences`, "dictation", "Dictation"],
-    ["A Present Simple vs Present Continuous test for E class", "test", "Grammar test"],
+    c.bookId && c.unit && c.unit < 9
+      ? [`Quick vocabulary quiz for ${book}Unit ${c.unit + 1}`, "quiz", "Next unit"]
+      : ["A Present Simple vs Present Continuous test for E class", "test", "Grammar test"],
     [`A quick vocabulary quiz on ${unit}`, "quiz", "Quick quiz"],
     ["Worksheets on There is / there are for A class", "worksheet", "Worksheets"],
     [`Listening and reading test, ${book}Units 3–4, two versions`, "test", "Skills test"],
@@ -59,7 +85,7 @@ const autoGrow = (el) => { el.style.height = "auto"; el.style.height = `${Math.m
 function build() {
   $("assistantView").innerHTML = `
   <div class="as-shell" id="asShell">
-    <div class="as-aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="as-aurora" aria-hidden="true"></div>
     <div class="as-layout">
       <div class="as-chat">
         <div class="as-messages" id="asMessages"></div>
@@ -67,10 +93,10 @@ function build() {
           <div class="as-suggest" id="asSuggest"></div>
           <form class="as-composer" id="asForm">
             <span class="as-composer-ico">${icon("sparkles")}</span>
-            <textarea id="asText" rows="1" aria-label="Message to Lingo" placeholder="Tell me what you need… e.g. “a test for Unit 4 with listening, a bit easier”"></textarea>
+            <textarea id="asText" rows="1" aria-label="Message to Lingo" placeholder="Try “Τεστ για PP2 ενότητα 4”"></textarea>
             <button type="submit" class="as-send" id="asSend" aria-label="Send">${icon("arrow-right")}</button>
           </form>
-          <p class="as-foot-note">English or <span lang="el">Ελληνικά</span> · <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line · you can change everything before it’s written</p>
+          <p class="as-foot-note">English or <span lang="el">Ελληνικά</span> · <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · nothing is written until you press Create</p>
         </div>
       </div>
       <aside class="as-plan" id="asPlan"></aside>
@@ -79,7 +105,18 @@ function build() {
   $("asForm").addEventListener("submit", (e) => { e.preventDefault(); send($("asText").value); });
   $("asText").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send($("asText").value); } });
   $("asText").addEventListener("input", (e) => { autoGrow(e.target); $("asForm").classList.toggle("ready", !!e.target.value.trim()); });
-  $("asMessages").addEventListener("click", (e) => { const b = e.target.closest("[data-suggest]"); if (b) send(b.dataset.suggest); });
+  $("asMessages").addEventListener("click", (e) => {
+    const repeat = e.target.closest("[data-repeat]");
+    if (repeat && !as.thinking) {
+      const plan = savedFormat(repeat.dataset.repeat, repeat.dataset.next === "true");
+      if (!plan) return;
+      as.plan = completePlan(plan);
+      as.messages.push({ role: "teacher", text: repeat.dataset.label || repeat.textContent.trim() });
+      respond();
+      refreshKeyWords();
+      return;
+    }
+    const b = e.target.closest("[data-suggest]"); if (b) send(b.dataset.suggest); });
   $("asSuggest").addEventListener("click", (e) => { const b = e.target.closest("[data-suggest]"); if (b) send(b.dataset.suggest); });
   $("asMessages").addEventListener("click", (e) => {
     const b = e.target.closest("[data-answer]");
@@ -115,22 +152,26 @@ async function send(text) {
   autoGrow($("asText"));
   $("asForm").classList.remove("ready");
   as.messages.push({ role: "teacher", text });
-  const partial = parseRequest(text, context());
+  const last = context();
+  const named = parseLevel(text);
+  const known = named && named !== last.level ? savedFormat(named)?.source : null;
+  const here = named && named !== last.level ? { level: named, bookId: known?.bookId || "", unit: known?.units[0] || 0 } : last;
+  const partial = parseRequest(text, here);
   // A new kind of thing (or a dictation of either kind) starts a new plan; anything else refines the current one.
   const base = partial.kind || partial.dictationChoice || !as.plan ? {} : as.plan;
   let plan = { ...base, ...partial, ...(partial.grammar && base.grammar ? { grammar: [...new Set([...base.grammar, ...partial.grammar])] } : {}) };
   if (needsAi(text, partial) && isAiReady()) {
-    as.thinking = true;
+    as.thinking = { understood: understoodBits(partial, here), provider: PROVIDERS[getProvider()]?.name || "the AI" };
     renderMessages();
     try {
-      const { system, user } = assistantPrompt(text, context(), plan);
+      const { system, user } = assistantPrompt(text, here, plan);
       const ai = await askAi(system, user);
       plan = mergeAiPlan(plan, ai);
       if (ai.reply) as.aiReply = String(ai.reply);
     } catch (e) { aiErrorToast(e); }
     as.thinking = false;
   }
-  as.plan = completePlan(plan, context());
+  as.plan = completePlan(plan, here);
   respond();
   refreshKeyWords();
 }
@@ -142,7 +183,7 @@ function respond() {
   if (as.questions.length) {
     as.messages.push({ role: "assistant", text: `${lead}${as.plan.kind ? `Here’s what I have so far: ${planSummary(as.plan)}` : "Happy to help!"}`, question: as.questions[0] });
   } else {
-    as.messages.push({ role: "assistant", text: `${lead}${esc(`Here’s my plan: ${planSummary(as.plan)}`)} Change anything you like on the right, then press <b>Create it now</b>.`, html: true });
+    as.messages.push({ role: "assistant", text: `${esc(lead)}${esc(`Here’s my plan: ${planSummary(as.plan)}`)} Change anything you like on the right, then press <b>Create it now</b>.`, html: true });
   }
   renderMessages();
   renderPlan();
@@ -153,7 +194,9 @@ function bubble(m) {
   const q = m.question && m === as.messages.findLast((x) => x.question) && as.questions[0]?.id === m.question.id
     ? `<div class="as-q"><b>${esc(m.question.text)}</b><div class="as-q-chips">${m.question.options.map((o, i) => `<button type="button" class="as-opt" data-q="${m.question.id}" data-answer="${i}" style="--i:${i}">${esc(o.label)}</button>`).join("")}</div></div>`
     : m.question ? `<div class="as-q done">${icon("check", "i-xs")}<b>${esc(m.question.text)}</b></div>` : "";
-  return `<div class="as-msg ${m.role}">${m.role === "assistant" ? `<span class="as-avatar">${owlHead()}</span>` : ""}<div class="as-bubble">${m.role === "assistant" ? `<span class="as-name">Lingo</span>` : ""}${body}${q}</div></div>`;
+  return m.role === "assistant"
+    ? `<div class="as-msg assistant"><span class="as-avatar">${owlHead()}</span><div class="as-bubble"><span class="as-name">Lingo</span><div class="as-text">${body}</div>${q}</div></div>`
+    : `<div class="as-msg teacher"><div class="as-bubble"><div class="as-text">${body}</div></div></div>`;
 }
 
 const KIND_ICON = { test: "clipboard", quiz: "zap", dictation: "mic", worksheet: "file" };
@@ -163,22 +206,71 @@ function greeting() {
   return h < 5 ? "Working late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
+/** What the local reading already understood, shown while the AI fills the rest (real state, not a timer). */
+function understoodBits(partial, here) {
+  const bits = [];
+  const lvl = partial.levelId || here.level;
+  if (partial.kind) bits.push(KINDS[partial.kind]?.label || partial.kind);
+  if (lvl && CLASS_PROFILES[lvl]) bits.push(CLASS_PROFILES[lvl].label);
+  const src = partial.source;
+  if (src?.kind === "unit" && src.bookId) bits.push(`Primary Path ${src.bookId.slice(-1)}${src.units?.length ? ` · Unit${src.units.length > 1 ? "s" : ""} ${src.units.join(", ")}` : ""}`);
+  if (src?.kind === "topic" && src.topic) bits.push(src.topic);
+  if (partial.grammar?.length) bits.push(partial.grammar.join(", "));
+  return bits;
+}
+
+function thinkingHtml() {
+  const t = as.thinking || {};
+  const known = (t.understood || []).length
+    ? `<li class="done">${icon("check", "i-xs")}<span>Understood: <b>${t.understood.map(esc).join(" · ")}</b></span></li>`
+    : `<li class="done">${icon("check", "i-xs")}<span>Read your request</span></li>`;
+  return `<div class="as-msg assistant as-thinking" role="status" aria-live="polite"><span class="as-avatar is-busy">${owlHead()}</span>
+    <div class="as-bubble"><span class="as-name">Lingo</span><ol class="as-steps">${known}
+      <li class="now"><span class="as-spin" aria-hidden="true"></span><span>Asking ${esc(t.provider || "the AI")} to fill in the rest of the plan…</span></li>
+      <li><span class="as-step-dot" aria-hidden="true"></span><span>Show you the plan to check</span></li></ol></div></div>`;
+}
+
+/** "Pick up where you left off": one card per class that has a saved format. */
+function repeatCards() {
+  return LEVEL_IDS.map((level) => {
+    const saved = savedFormat(level);
+    if (!saved) return "";
+    const next = savedFormat(level, true);
+    const kind = KINDS[saved.kind].label;
+    const book = `Primary Path ${saved.source.bookId.slice(-1)}`;
+    const units = saved.source.units.join(", ");
+    const label = `${kind} for ${CLASS_PROFILES[level].label} · Group ${groupFor(level)} · ${next ? `same format for Unit ${next.source.units[0]}` : `repeat the format for Unit ${units}`}`;
+    return `<button type="button" class="as-repeat as-lvl-scope" data-repeat="${level}" data-next="${!!next}" data-label="${esc(label)}" style="--lvl:${LEVEL_COLORS[level]}">
+      <span class="as-repeat-art">${classArt(level)}</span>
+      <span class="as-repeat-text"><small>${esc(CLASS_PROFILES[level].label)} · Group ${groupFor(level)}</small><b>${esc(kind)}</b><span>${esc(book)} · Unit ${esc(units)}${next ? ` <i aria-hidden="true">→</i> Unit ${next.source.units[0]}` : ""}</span></span>
+      <span class="as-repeat-go">${next ? `Same format, Unit ${next.source.units[0]}` : "Repeat format"}${icon("arrow-right", "i-xs")}</span>
+    </button>`;
+  }).join("");
+}
+
 function renderMessages() {
   const intro = !as.messages.length;
   $("asShell").classList.toggle("intro", intro);
+  const c = context();
+  const lastLine = c.level && CLASS_PROFILES[c.level]
+    ? `Last plan: <b>${esc(CLASS_PROFILES[c.level].label)}</b> · Group ${groupFor(c.level)}${c.bookId && c.unit ? ` · Primary Path ${c.bookId.slice(-1)}, Unit ${c.unit}` : ""}`
+    : "Ask for a test, dictation, quick quiz or worksheets — for any unit or grammar point.";
+  const repeats = intro ? repeatCards() : "";
   const hero = intro
     ? `<div class="as-hero">
-        <div class="as-hero-owl">${owl()}</div>
-        <span class="as-hero-kicker">${icon("wand", "i-xs")}Teacher assistant</span>
-        <h2>${greeting()}! <span class="as-grad">What shall we make today?</span></h2>
-        <p>Ask Lingo for a <b>test</b>, a <b>dictation</b>, a <b>quick quiz</b> or <b>worksheets</b> — for any Primary Path unit or grammar point. If something is missing it asks, then shows you a plan to change before anything is written.</p>
-        <div class="as-starters">${suggestions().map(([text, kind, title], i) => `<button type="button" class="as-starter" data-suggest="${esc(text)}" data-kind="${kind}" style="--i:${i}"><span class="as-starter-ico">${icon(KIND_ICON[kind], "i-sm")}</span><span class="as-starter-text"><small>${esc(title)}</small>${esc(text)}</span>${icon("arrow-right", "i-sm as-starter-go")}</button>`).join("")}</div>
-        <p class="as-hero-el" lang="el">Γράψτε μου στα αγγλικά ή στα ελληνικά.</p>
+        <div class="as-hero-id"><span class="as-mark">${owlHead()}</span><span><small>Lingo · Teacher assistant</small><b>${greeting()}.</b></span></div>
+        <h2>What shall we prepare today?</h2>
+        <p class="as-hero-ctx">${lastLine}</p>
+        ${repeats ? `<section class="as-block" aria-label="Pick up where you left off"><h3 class="as-block-h">${icon("undo", "i-xs")}Pick up where you left off</h3><div class="as-repeats">${repeats}</div></section>` : ""}
+        <section class="as-block" aria-label="Ideas"><h3 class="as-block-h">${icon("sparkles", "i-xs")}${repeats ? "Or start something new" : "Start with an idea"}</h3>
+        <div class="as-starters">${suggestions().map(([text, kind, title], i) => `<button type="button" class="as-starter" data-suggest="${esc(text)}" data-kind="${kind}" style="--i:${i}"><span class="as-starter-ico">${icon(KIND_ICON[kind], "i-sm")}</span><span class="as-starter-text"><small>${esc(title)}</small>${esc(text)}</span>${icon("arrow-right", "i-sm as-starter-go")}</button>`).join("")}</div></section>
       </div>`
     : "";
-  $("asMessages").innerHTML = hero + as.messages.map(bubble).join("") + (as.thinking ? `<div class="as-msg assistant"><span class="as-avatar">${owlHead()}</span><div class="as-bubble as-typing"><span class="as-name">Lingo is thinking</span><span class="as-dots"><i></i><i></i><i></i></span></div></div>` : "");
+  $("asMessages").innerHTML = hero + as.messages.map(bubble).join("") + (as.thinking ? thinkingHtml() : "");
   $("asMessages").scrollTop = $("asMessages").scrollHeight;
-  $("asSuggest").innerHTML = intro ? "" : suggestions().slice(0, 3).map(([s]) => `<button type="button" class="chip" data-suggest="${esc(s)}">${icon("sparkles", "i-xs")}${esc(s)}</button>`).join("");
+  $("asSuggest").innerHTML = intro || as.thinking ? "" : suggestions().slice(0, 3).map(([s, kind]) => `<button type="button" class="chip" data-suggest="${esc(s)}">${icon(KIND_ICON[kind], "i-xs")}${esc(s)}</button>`).join("");
+  $("asForm").classList.toggle("busy", !!as.thinking);
+  $("asSend").disabled = !!as.thinking;
 }
 
 /* ── Plan card ────────────────────────────────────────────────────── */
@@ -193,15 +285,16 @@ function renderPlan() {
   const extraGrammar = (p.grammar || []).filter((g) => !grammar.includes(g));
   const kindLabel = { worksheet: "Worksheets" };
   $("asPlan").innerHTML = `
-    <header class="as-plan-head" data-kind="${p.kind || ""}">
+    <header class="as-plan-head as-lvl-scope" data-kind="${p.kind || ""}" style="--lvl:${p.levelId ? LEVEL_COLORS[p.levelId] : "var(--brand)"}">
       <span class="as-plan-ico">${icon(KIND_ICON[p.kind] || "clipboard")}</span>
-      <div><small>Your plan</small><h3>${esc(kindLabel[p.kind] || KINDS[p.kind]?.label || "Something new")}</h3></div>
-      ${p.levelId ? `<span class="as-plan-lvl" style="--lvl:${LEVEL_COLORS[p.levelId]}">${esc(CLASS_PROFILES[p.levelId].label)}</span>` : ""}
+      <div><small>Plan · editable</small><h3>${esc(kindLabel[p.kind] || KINDS[p.kind]?.label || "Something new")}</h3></div>
+      ${p.levelId ? `<span class="as-plan-lvl">${classArt(p.levelId)}${esc(CLASS_PROFILES[p.levelId].label)} · G${groupFor(p.levelId)}</span>` : ""}
       <p>${esc(planSummary(p))}</p>
     </header>
     <div class="as-plan-body">
     <div class="st-row col"><span class="st-lbl">What shall I make?</span><div class="as-kinds">${Object.entries(KINDS).map(([k, v]) => `<button type="button" class="as-kind${p.kind === k ? " active" : ""}" data-kind="${k}">${icon(KIND_ICON[k], "i-sm")}<span>${esc(kindLabel[k] || v.label)}</span></button>`).join("")}</div></div>
-    <div class="st-row col"><span class="st-lbl">For which class?</span><div class="as-levels">${LEVEL_IDS.map((id) => `<button type="button" class="as-level${p.levelId === id ? " active" : ""}" data-level="${id}" style="--lvl:${LEVEL_COLORS[id]}" title="${esc(CLASS_PROFILES[id].label)} · ${esc(CLASS_PROFILES[id].cefr)}">${esc(CLASS_PROFILES[id].label[0])}</button>`).join("")}</div></div>
+    <div class="st-row col"><span class="st-lbl">For which class?</span><div class="as-levels" role="group" aria-label="Class">${LEVEL_IDS.map((id) => `<button type="button" aria-pressed="${p.levelId === id}" class="as-level as-lvl-scope${p.levelId === id ? " active" : ""}" data-level="${id}" style="--lvl:${LEVEL_COLORS[id]}" title="${esc(CLASS_PROFILES[id].label)} · ${esc(CLASS_PROFILES[id].cefr)}"><span class="as-level-art">${classArt(id)}</span><b>${esc(CLASS_PROFILES[id].label[0])}</b></button>`).join("")}</div>
+    ${p.levelId ? `<button type="button" class="as-profile as-lvl-scope" data-teach-edit style="--lvl:${LEVEL_COLORS[p.levelId]}" title="Change this class's defaults in Settings → My classes"><span class="as-profile-k">Class defaults · Group ${groupFor(p.levelId)}</span><span class="as-profile-v">${esc(OPTIONS.support[teachingFor(p.levelId).support])} · ${esc(OPTIONS.goal[teachingFor(p.levelId).goal])} · ${esc(OPTIONS.focus[teachingFor(p.levelId).focus])}</span><span class="as-profile-edit">${icon("sliders", "i-xs")}Edit</span></button>` : ""}</div>
     <div class="st-row col"><span class="st-lbl">Based on</span>
       <div class="kind-chips">
         <button type="button" class="chip${src.kind === "unit" ? " active" : ""}" data-src="unit">${icon("book", "i-xs")}A coursebook unit</button>
@@ -216,6 +309,7 @@ function renderPlan() {
     ${p.kind === "dictation" ? `<div class="st-row col"><span class="st-lbl">Dictation style</span><div class="kind-chips">${Object.entries(DICTATION_STYLES).map(([k, v]) => `<button type="button" class="chip${(p.style || "classic") === k ? " active" : ""}" data-style="${k}">${esc(v.label)}</button>`).join("")}</div></div>
       <div class="st-row"><span class="st-lbl">How many sentences</span>${stepperHtml("count", p.count || dictationDefaults(p.levelId || "B_SENIOR").count, 3, 15)}</div>` : ""}
     ${wordsBlock(p)}
+    ${p.kind && p.kind !== "worksheet" && src.kind === "unit" ? `<div class="st-switches">${switchHtml("review", "Review earlier words", "Mix in due words from this group's saved material", !!p.review)}</div>` : ""}
     ${isTest ? `<div class="st-row"><span class="st-lbl">Questions in each part</span>${stepperHtml("items", p.items || 0, 0, 12).replace(/<b>0<\/b>/, "<b>Auto</b>")}</div>` : ""}
     <div class="st-row col"><span class="st-lbl">Grammar <small>(optional)</small></span><div class="gram-chips">${[...extraGrammar, ...grammar].map((g) => `<button type="button" class="chip${p.grammar?.includes(g) ? " active" : ""}" data-grammar="${esc(g)}">${esc(g)}</button>`).join("")}</div></div>
     <div class="st-row"><span class="st-lbl">Difficulty</span>${segHtml("difficulty", Object.entries(DIFFICULTY).map(([k, v]) => [k, v.label.replace("Right for the class", "Just right")]), p.difficulty || "level")}</div>
@@ -346,8 +440,9 @@ function onPlanClick(e) {
   if (!p) return;
   const b = e.target.closest("button");
   if (!b) return;
+  if (b.hasAttribute("data-teach-edit")) { actions.openSettings({ tab: "teaching", levelId: p.levelId }); return; }
   if (b.dataset.kind) p.kind = b.dataset.kind;
-  if (b.dataset.level) { p.levelId = b.dataset.level; p.greek = ["A_SENIOR", "B_SENIOR", "C_SENIOR"].includes(p.levelId); }
+  if (b.dataset.level) { p.levelId = b.dataset.level; p.greek = greekDefault(p.levelId); }
   if (b.dataset.src) p.source = b.dataset.src === "unit" ? { kind: "unit", bookId: p.source?.bookId || context().bookId || "CPP1", units: p.source?.units?.length ? p.source.units : [context().unit || 1] } : { kind: "topic", topic: p.grammar?.join(", ") || "" };
   if (b.dataset.book) p.source = { ...p.source, bookId: b.dataset.book };
   if (b.dataset.unit) {
@@ -467,7 +562,8 @@ async function withReview(p, pk) {
   pk = pk || { keep: true, own: [] };
   const mem = classMemoryFor(p.levelId);
   const have = [...(pk.own || []), ...(pk.picked || []).map((english) => ({ english }))];
-  const add = reviewWords(mem, { exclude: have, n: p.kind === "dictation" ? 4 : 6 });
+  const current = p.source?.kind === "unit" ? { bookId: p.source.bookId, unit: Math.min(...p.source.units) } : null;
+  const add = reviewWords(mem, { current, exclude: have, n: p.kind === "dictation" ? 4 : 6 });
   if (!add.length) { toast(mem.items ? "No earlier words are due for review yet for this class." : "Nothing saved for this class yet, so there are no earlier words to review.", "info", { ms: 3200 }); return pk; }
   toast(`Review words added: ${add.map((w) => w.english).join(", ")}.`, "ok", { ms: 3200 });
   return { ...pk, own: [...(pk.own || []), ...add.map((w) => ({ english: w.english, greek: w.greek || "" }))] };
@@ -500,6 +596,8 @@ async function make(generate) {
 /** Worksheets: a coursebook unit loads its words into Steps 1–2; a topic becomes a freeform brief. */
 async function makeWorksheets(p, generate) {
   state.profileId = p.levelId;
+  state.ex.tune = { ...state.ex.tune, level: p.difficulty === "level" ? "class" : p.difficulty || "class" };
+  if (state.plan) state.plan = { ...state.plan, tune: { ...state.ex.tune } };
   if (p.source?.kind === "unit") {
     state.source = "cpp";
     state.inputMode = "structured";

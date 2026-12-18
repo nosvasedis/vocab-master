@@ -1,6 +1,7 @@
 /* Vocab Master — dictation maker (pure): settings, prompt, offline book sentences and the printable doc.
  * Styles: classic, gapped, running, dictogloss, picture (docs/research/exercise-design.md).
  * Defaults follow the class level (studio/levels.js); every target is a word from the teacher's list. */
+import { greekDefault, groupFor } from "./teaching.js";
 import { DICTATION_DEFAULTS, DIFFICULTY, sentenceRange } from "./levels.js";
 import { DICTATION_STYLES } from "./tasks.js";
 import { containsForm, wordFormPattern, allowedTerms } from "./word-scope.js";
@@ -10,6 +11,7 @@ import { SENTENCE_RULES } from "./gap-fit.js";
 const clean = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 export const countWords = (s) => clean(s).split(" ").filter((w) => /[A-Za-z0-9]/.test(w)).length;
 const hasGreek = (s) => /[Ͱ-Ͽἀ-῿]/.test(String(s || ""));
+const sentenceKey = (s) => clean(s).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 function shuffled(arr, rand = Math.random) {
   const a = [...arr];
@@ -34,7 +36,7 @@ export function dictationDefaults(levelId = "B_SENIOR") {
     grammar: [],
     topic: "",
     source: "ai",
-    greek: ["A_SENIOR", "B_SENIOR", "C_SENIOR"].includes(levelId),
+    greek: greekDefault(levelId),
     pictures: true,
     answerKey: true,
   };
@@ -89,12 +91,19 @@ export function splitStrips(text, target = 12) {
  */
 export function bookSentences(spec, words, rand = Math.random) {
   const [min, max] = sentenceRange(spec.levelId, spec.length, spec.difficulty);
-  const pool = shuffled(words.filter((w) => w.example && containsForm(w.example, w.english)), rand);
+  const pool = shuffled(words.filter((w) => w.example && !hasGreek(w.example) && containsForm(w.example, w.english)), rand);
   const fits = pool.filter((w) => { const n = countWords(w.example); return n >= min - 1 && n <= max + 2; });
   const rest = pool.filter((w) => !fits.includes(w)).sort((a, b) => Math.abs(countWords(a.example) - (min + max) / 2) - Math.abs(countWords(b.example) - (min + max) / 2));
   // The teacher's own words come first: they were added on purpose.
   const ordered = [...fits, ...rest];
-  return [...ordered.filter((w) => w.own), ...ordered.filter((w) => !w.own)].slice(0, spec.count).map((w) => ({ text: clean(w.example), targets: [w.english] }));
+  const unique = new Map();
+  for (const w of [...ordered.filter((w) => w.own), ...ordered.filter((w) => !w.own)]) {
+    const key = sentenceKey(w.example);
+    if (!unique.has(key)) unique.set(key, { text: clean(w.example), targets: [] });
+    const targets = unique.get(key).targets;
+    if (!targets.includes(w.english)) targets.push(w.english);
+  }
+  return [...unique.values()].slice(0, spec.count);
 }
 
 /** System and user prompts for one AI call (small: only the chosen words travel). */
@@ -136,6 +145,7 @@ export function checkSentences(spec, sentences, words) {
   const [min, max] = sentenceRange(spec.levelId, spec.length, spec.difficulty);
   const terms = allowedTerms(words);
   const problems = [];
+  if (!sentences.length) problems.push("No readable sentences. Return the complete dictation.");
   if (!["dictogloss", "running"].includes(spec.style) && sentences.length < spec.count) problems.push(`${sentences.length} of ${spec.count} sentences`);
   sentences.forEach((s, i) => {
     const n = countWords(s.text);
@@ -147,10 +157,23 @@ export function checkSentences(spec, sentences, words) {
   return problems;
 }
 
+/** Rank whole passages together so a retry never splices two different stories. */
+export function dictationScore(doc) {
+  const section = doc.sections[0];
+  if (!section.sentences.length) return -Infinity;
+  const usable = section.sentences.filter(s => s.targets.length && !hasGreek(s.text));
+  const coverage = new Set(usable.flatMap(s => s.targets.map(t => t.toLowerCase()))).size;
+  const connected = ["running", "dictogloss"].includes(section.style);
+  const sizeError = connected
+    ? Math.abs(section.textWords - doc.spec.textWords) / Math.max(1, doc.spec.textWords)
+    : Math.abs(usable.length - doc.spec.count) / Math.max(1, doc.spec.count);
+  return Math.min(coverage, 15) - section.problems.length * 3 - sizeError * 12;
+}
+
 /** Keep only targets that really appear in the sentence (AI lists can drift). */
 function realTargets(text, targets, words) {
   const fromList = words.map((w) => w.english).filter((w) => containsForm(text, w));
-  const named = (targets || []).map(clean).filter((t) => t && containsForm(text, t));
+  const named = (Array.isArray(targets) ? targets : []).map(clean).filter((t) => t && containsForm(text, t));
   return [...new Set([...named.filter((t) => fromList.some((w) => containsForm(t, w) || containsForm(w, t))), ...fromList])];
 }
 
@@ -167,9 +190,19 @@ export function buildDictationDoc(spec, raw, words, ctx = {}, rand = Math.random
     .map((s) => ({ text: clean(s?.text), targets: realTargets(clean(s?.text), s?.targets, words) }))
     .filter((s) => s.text);
   let text = clean(raw?.text);
-  if (connected && !text) text = sentences.map((s) => s.text).join(" ");
-  if (connected && !sentences.length && text) sentences = (text.match(/[^.!?]+[.!?]+/g) || [text]).map((t) => ({ text: clean(t), targets: realTargets(t, [], words) }));
-  if (!connected) sentences = sentences.slice(0, spec.count);
+  if (connected) {
+    // Audio, answer key and strips must all use the same passage.
+    if (!sentences.length && text) sentences = (text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text]).map((t) => ({ text: clean(t), targets: realTargets(t, [], words) }));
+    text = sentences.map((s) => s.text).join(" ");
+  } else {
+    const seen = new Set();
+    sentences = sentences.filter((s) => {
+      const key = sentenceKey(s.text);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, spec.count);
+  }
   const problems = checkSentences(spec, sentences, words);
 
   sentences = sentences.map((s, i) => {
@@ -206,6 +239,7 @@ export function buildDictationDoc(spec, raw, words, ctx = {}, rand = Math.random
       bookTitle: meta.bookTitle || "",
       unit: meta.unit || "",
       classProfile: spec.levelId,
+      teachingGroup: groupFor(spec.levelId),
       classLabel: meta.classLabel || "",
       label: meta.label || "",
       minutes: Math.max(10, Math.round(sentences.length * (spec.repeats || 2) * 0.6 + 5)),

@@ -50,12 +50,24 @@ export async function refreshChatGPT({ models = false } = {}) {
  */
 export const chatgptReady = (s = chatgptSession) => !!s.sharing && !!s.model && (!s.models?.length || s.models.some((m) => m.slug === s.model));
 export const isAiReady = () => getProvider() === "chatgpt" ? chatgptReady() : !!getApiKey();
-export const chatgptUsageLimited = (error) => getProvider() === "chatgpt" && /usage limit|sharing_usage/.test(error?.message || String(error || ""));
+export const CHATGPT_USAGE_URL = "https://chatgpt.com/settings/usage";
+export const chatgptUsageLimited = (error) => getProvider() === "chatgpt" && /usage[ _-]limit|sharing_usage/i.test([error?.code, error?.message || error].join(" "));
 export async function manageChatGPTUsage() {
   if (desktop()?.chatgpt) return chatgptAction("usage");
-  window.open("https://chatgpt.com/settings/usage", "_blank", "noopener");
+  window.open(CHATGPT_USAGE_URL, "_blank", "noopener");
 }
-configureAi({ chatgpt: async (payload) => (await chatgptAction("generate", payload)).value });
+configureAi({ chatgpt: async (payload) => {
+  const account = chatgptSession.accountId;
+  try {
+    return (await chatgptAction("generate", payload)).value;
+  } catch (error) {
+    // Refresh metadata only. Never replay a generation or select another paid model.
+    if (account && account === chatgptSession.accountId && /model_not_found|model_not_available/.test(error.code || "")) {
+      void chatgptAction("models").catch(() => {});
+    }
+    throw error;
+  }
+} });
 
 const ipcResponse = (res) => ({
   ok: res.status >= 200 && res.status < 300,

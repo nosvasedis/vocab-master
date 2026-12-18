@@ -1,6 +1,7 @@
 /* Read-aloud dictation — a step-by-step maker (like the Test Maker, in its own green): the words, the style, the
  * class and the sentences, then who writes them and how they are read; the last step is the paper with the
  * read-aloud player, print / PDF / Word for the student sheet, the teacher copy and the wall strips. */
+import { groupFor } from "../../studio/teaching.js";
 import { CLASS_PROFILES, lookupCoursebookWord, downloadBlob } from "../../app.js";
 import { state, prefs, LEVEL_COLORS, on } from "../state.js";
 import { readJSON, writeJSON } from "../bridge.js";
@@ -11,7 +12,7 @@ import {
   wizardNav, createWizard, classMemoryBrief,
 } from "./studio-common.js";
 import { segmented, withBusy, setNavProgress } from "../ui.js";
-import { dictationDefaults, dictationPrompt, bookSentences, buildDictationDoc, readAloudLines } from "../../studio/dictation.js";
+import { dictationDefaults, dictationPrompt, bookSentences, buildDictationDoc, readAloudLines, dictationScore } from "../../studio/dictation.js";
 import { DICTATION_STYLES } from "../../studio/tasks.js";
 import { containsForm } from "../../studio/word-scope.js";
 import { GRAMMAR_MENU, LEVEL_IDS, sentenceRange, DIFFICULTY, grammarLabel } from "../../studio/levels.js";
@@ -445,7 +446,7 @@ function renderFoot() {
   const sel = picker.value();
   const [min, max] = sentenceRange(s.levelId, s.length, s.difficulty);
   const prob = planProblem();
-  $("dcSummary").textContent = `${sel?.label || "Choose the words"} · ${levelLabel(s.levelId)} · ${DICTATION_STYLES[s.style]?.label || ""}`;
+  $("dcSummary").textContent = `${sel?.label || "Choose the words"} · ${levelLabel(s.levelId)} · Group ${groupFor(s.levelId)} · ${DICTATION_STYLES[s.style]?.label || ""}`;
   const reads = { 1: "once", 2: "twice", 3: "3×" }[s.repeats] || `${s.repeats}×`;
   $("dcMeter").innerHTML = `${connectedStyle() ? `<b>≈${s.textWords}</b><span>words</span>` : `<b>${s.count}</b><span>${s.count === 1 ? "sentence" : "sentences"}</span>`}<i></i><b>${min}–${max}</b><span>each</span><i></i><b>${reads}</b><span>read</span>`;
   $("dcPlanNote").innerHTML = prob ? `<div class="callout warning">${icon("alert")}<span>${esc(prob)}</span></div>` : "";
@@ -499,7 +500,8 @@ async function generate(btn) {
   const spec = { ...s, grammar: [...s.grammar, ...(s.grammarOwn?.trim() ? [grammarLabel(s.grammarOwn)] : [])] };
   const ctx = { meta: { ...sel.meta, label: sel.label, classLabel: levelLabel(s.levelId) }, picFor };
   // "Make it again" replaces the open dictation in the Library; "Make my dictation" adds a new one.
-  const againId = btn?.dataset?.again !== undefined ? dc.doc?.id : null;
+  const sameClass = dc.doc?.meta?.classProfile === s.levelId && (dc.doc.meta.teachingGroup || 1) === groupFor(s.levelId);
+  const againId = sameClass && btn?.dataset?.again !== undefined ? dc.doc.id : null;
   const epoch = dc.epoch;
   stopReading();
   dc.writing = true;
@@ -514,21 +516,21 @@ async function generate(btn) {
         if (!raw.sentences.length) { toast("These words have no book sentences — try AI-written sentences.", "warn"); return; }
         if (s.style === "dictogloss" || s.style === "running") raw.text = raw.sentences.map((x) => x.text).join(" ");
       } else {
-        const { system, user } = dictationPrompt(spec, words, { profileBlock: [profileBlock(s.levelId), classMemoryBrief(s.levelId, words)].filter(Boolean).join("\n"), pictureWords, avoid: btn?.dataset?.again !== undefined ? (dc.doc?.sections?.[0]?.sentences || []).map((x) => x.text).filter(Boolean).slice(0, 15) : [] });
+        const { system, user } = dictationPrompt(spec, words, { profileBlock: [profileBlock(s.levelId, "dictation"), classMemoryBrief(s.levelId, words)].filter(Boolean).join("\n"), pictureWords, avoid: btn?.dataset?.again !== undefined ? (dc.doc?.sections?.[0]?.sentences || []).map((x) => x.text).filter(Boolean).slice(0, 15) : [] });
         raw = await askAi(system, user);
         const first = buildDictationDoc(spec, raw, words, ctx);
         const bad = first.sections[0].problems;
         const short = !connectedStyle() && first.sections[0].sentences.length < spec.count;
         // One retry when sentences are missing or many miss the brief; the better of the two is kept.
-        if (short || bad.length >= Math.max(2, Math.ceil(first.sections[0].sentences.length / 3))) {
+        if (short || !first.sections[0].sentences.length || bad.length >= Math.max(2, Math.ceil(first.sections[0].sentences.length / 3))) {
           const hint = [short ? `Write EXACTLY ${spec.count} sentences — last time there were only ${first.sections[0].sentences.length}.` : "", bad.length ? `Fix these problems:\n${bad.join("\n")}` : ""].filter(Boolean).join("\n");
           const again = await askAi(system, user, { retryHint: hint });
           const second = buildDictationDoc(spec, again, words, ctx);
-          const score = (d) => d.sections[0].sentences.length * 10 - d.sections[0].problems.length;
-          if (score(second) >= score(first)) raw = again;
+          if (dictationScore(second) > dictationScore(first)) raw = again;
         }
       }
       const made = buildDictationDoc(spec, raw, words, ctx);
+      if (!made.sections[0].sentences.length) throw new Error("No usable sentences. Your last dictation is unchanged. Try different words or use coursebook examples.");
       if (againId) {
         if (epoch !== dc.epoch) return; // the dictation was closed or deleted meanwhile
         made.id = againId;
@@ -538,7 +540,9 @@ async function generate(btn) {
       saveDoc(dc.doc);
       dc.sheet = dc.doc.sections[0].style === "running" ? "strips" : "student";
       renderAll();
-      toast(`Dictation ready: ${plural(dc.doc.sections[0].sentences.length, "sentence")}.`, "ok");
+      const section = dc.doc.sections[0];
+      const review = section.problems.length;
+      toast(`Dictation ready: ${plural(section.sentences.length, "sentence")}.` + (review ? ` Check ${plural(review, "suggestion")} before printing.` : ""), review ? "warn" : "ok");
     } catch (e) {
       aiErrorToast(e);
     } finally {

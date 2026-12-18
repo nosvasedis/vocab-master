@@ -1,4 +1,5 @@
 /* Settings and Help dialogs. */
+import { teachingHtml, mountTeaching } from "./teaching-settings.js";
 import { $, esc, icon, openDialog, toast } from "./ui.js";
 import { desktop, getApiKey, setApiKey, checkApiKey, getProvider, setProvider, getChatGPT, chatgptReady, isAiReady, PROVIDERS } from "./bridge.js";
 import { chatgptSettingsHtml, mountChatGPTSettings } from "./chatgpt-settings.js";
@@ -77,7 +78,7 @@ const PROVIDER_CARDS = {
   chatgpt: { tag: "Your plan", tagTone: "", blurb: "Connect ChatGPT and choose a model. Uses your plan's allowance." },
 };
 
-export function openSettings({ focusKey = true, tab = "ai" } = {}) {
+export function openSettings({ focusKey = true, tab = "ai", levelId = "" } = {}) {
   let provider = getProvider();
   let activeTab = tab || "ai";
   // Keys being edited, per provider, until Save. Only keys the teacher actually edited are written on Save:
@@ -88,6 +89,7 @@ export function openSettings({ focusKey = true, tab = "ai" } = {}) {
   let offKeys = () => {};
   const navTabs = [
     ["ai", "sparkles", "AI & Models", "Provider & keys"],
+    ["teaching", "users", "My classes", "Learning goals & support"],
     ["account", "users", "Account & Sync", "Profile & backup"],
     ["worksheets", "file", "Worksheets", "School header & art"],
     ["appearance", "palette", "Appearance", "Theme & sidebar"],
@@ -140,6 +142,7 @@ export function openSettings({ focusKey = true, tab = "ai" } = {}) {
             </section>
           </div>
 
+          <div class="set-pane${activeTab === "teaching" ? " active" : " hidden"}" data-set-pane="teaching">${teachingHtml()}</div>
           <div class="set-pane${activeTab === "account" ? " active" : " hidden"}" data-set-pane="account">
             ${accountSectionHtml()}
           </div>
@@ -238,6 +241,7 @@ export function openSettings({ focusKey = true, tab = "ai" } = {}) {
       <button type="button" class="btn btn-primary" id="setSave">Save changes</button>`,
     onMount(root, close) {
       const q = (s) => root.querySelector(s);
+      const saveTeaching = mountTeaching(root, levelId);
       wireUpdatesSection(root);
       const input = q("#setKey");
       const status = q("#setKeyStatus");
@@ -381,6 +385,7 @@ export function openSettings({ focusKey = true, tab = "ai" } = {}) {
         toast(`${PROVIDERS[provider].name} key removed.`, "info");
       });
       const save = () => {
+        try { saveTeaching(); } catch { toast("Class settings could not be saved. Check storage space.", "error"); return; }
         for (const id of edited) setApiKey(drafts[id], id);
         setProvider(provider);
         prefs.schoolName = q("#setSchool").value.trim();
@@ -389,6 +394,7 @@ export function openSettings({ focusKey = true, tab = "ai" } = {}) {
         actions.setAiState();
         actions.settingsSaved?.();
         close();
+        if (activeTab === "teaching") { toast("Class preferences saved for future material.", "ok"); return; }
         toast(provider === "chatgpt" ? (chatgptReady() ? "Settings saved — using your ChatGPT plan." : "Settings saved — connect ChatGPT and choose a model to use AI.") : drafts[provider] ? `Settings saved — using ${PROVIDERS[provider].name}.` : `Settings saved — add a ${PROVIDERS[provider].name} key to use AI.`, "ok", { ms: 3000 });
       };
       q("#setSave").addEventListener("click", save);

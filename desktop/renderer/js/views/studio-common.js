@@ -1,12 +1,13 @@
 /* Shared pieces of the Dictation, Test Maker and Assistant screens: the word source picker, the A4 paper
  * preview, print / PDF / Word export, the AI call wrapper and the list of recent documents. */
+import { groupFor } from "../../studio/teaching.js";
 import {
   CPP_BOOKS, CLASS_PROFILES, getProfilePromptBlock, callAi, autofillVocabulary, WORKSHEET_PRINT_CSS, downloadBlob, getAllSavedSessions,
 } from "../../app.js";
 import { buildClassMemory, reviewWords, reviewPlan, memorySummary, memoryBrief } from "../../studio/class-memory.js";
 import { $, esc, icon, plural, toast, confirmDialog } from "../ui.js";
 import { prefs, BOOK_COLORS } from "../state.js";
-import { getApiKey, isAiReady, desktop, chatgptUsageLimited, manageChatGPTUsage } from "../bridge.js";
+import { getApiKey, isAiReady, desktop, chatgptUsageLimited, manageChatGPTUsage, getProvider, PROVIDERS } from "../bridge.js";
 import { actions } from "../actions.js";
 import { picForWord } from "../pics.js";
 import { worksheetFontCss, ensurePaperThemeFonts, themeInHtml } from "../fonts.js";
@@ -40,22 +41,36 @@ export function busyOverlay(stage, { title, steps = [], note = "" }) {
   box.className = "studio-busy";
   box.setAttribute("role", "status");
   box.setAttribute("aria-live", "polite");
+  const provider = PROVIDERS[getProvider()]?.name || "the AI";
+  // The last step's start time is the usual length; past twice that, say so calmly.
+  const usual = Math.max(20, (steps.at(-1)?.[0] || 15) * 2);
   box.innerHTML = `<div class="busy-card">
       <div class="busy-owl">${owl("busy-owl-art")}</div>
       <h3>${esc(title)}</h3>
+      <p class="busy-meta"><span class="busy-prov">${icon("sparkles", "i-xs")}${esc(provider)}</span><span class="busy-time" aria-label="Elapsed time">0:00</span></p>
       <ol class="busy-steps">${steps.map(([, text], i) => `<li data-i="${i}"><span class="busy-dot" aria-hidden="true">${icon("check", "i-xs")}</span><span>${esc(text)}</span></li>`).join("")}</ol>
-      <div class="busy-bar" aria-hidden="true"><i></i></div>
+      <div class="busy-bar is-indeterminate" aria-hidden="true"><i></i></div>
+      <p class="busy-flag" hidden></p>
       ${note ? `<small>${esc(note)}</small>` : ""}
     </div>`;
   stage.appendChild(box);
   const items = [...box.querySelectorAll(".busy-steps li")];
+  const flag = box.querySelector(".busy-flag");
+  const clock = box.querySelector(".busy-time");
   const started = Date.now();
   const tick = () => {
     const sec = (Date.now() - started) / 1000;
     let cur = 0;
     steps.forEach(([t], i) => { if (sec >= t) cur = i; });
     items.forEach((li, i) => { li.classList.toggle("done", i < cur); li.classList.toggle("now", i === cur); });
-    box.querySelector(".busy-bar i").style.width = `${Math.round(95 * (1 - Math.exp(-sec / 25)))}%`;
+    clock.textContent = `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+    const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+    const slow = sec > usual;
+    flag.hidden = !offline && !slow;
+    flag.dataset.tone = offline ? "warn" : "info";
+    flag.textContent = offline
+      ? "This computer seems to be offline. Lingo will stop with a message if the connection doesn’t come back."
+      : slow ? `Taking longer than usual — ${provider} is still working. Nothing is lost if you wait.` : "";
   };
   tick();
   const timer = setInterval(tick, 400);
@@ -96,7 +111,7 @@ export function aiErrorToast(e) {
   if (e?.quiet) return;
   toast(e?.message || String(e), "error", { actions: chatgptUsageLimited(e) ? [{ label: "Manage usage", run: () => manageChatGPTUsage().catch(() => actions.openSettings()) }] : [] });
 }
-export const profileBlock = (levelId) => getProfilePromptBlock(levelId);
+export const profileBlock = (levelId, kind = "test") => getProfilePromptBlock(levelId, undefined, kind);
 export const levelLabel = (levelId) => CLASS_PROFILES[levelId]?.label || "";
 
 /* ── Recent documents: kept by js/made.js, which also opens, closes and deletes everything made ── */
@@ -119,7 +134,7 @@ export async function askClassMemory() {
   if (ok) setClassMemory(true);
   return ok;
 }
-export const classMemoryFor = (levelId) => buildClassMemory({ units: getAllSavedSessions() || [], docs: recentDocs(), levelId });
+export const classMemoryFor = (levelId) => buildClassMemory({ units: getAllSavedSessions() || [], docs: recentDocs(), levelId, group: groupFor(levelId) });
 /** Other classes with saved worksheet units of this book this school year: [{ label, n }] (memories are kept per class). */
 function otherClassesOnBook(levelId, bookId) {
   if (!bookId) return [];

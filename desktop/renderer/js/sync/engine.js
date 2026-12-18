@@ -247,7 +247,11 @@ export function createEngine({ storage, now = Date.now, onChange = () => {}, onS
         if (!(id in remote) || m.t > remote[id]) markDirty(key, id);
       }
     }
-    if (need.length) applyRecords(await backend.getItems(need));
+    if (need.length) {
+      const source = backend;
+      const records = await source.getItems(need);
+      if (source === backend) applyRecords(records);
+    }
     else { save(); setStatus({}); }
   }
 
@@ -255,12 +259,17 @@ export function createEngine({ storage, now = Date.now, onChange = () => {}, onS
   async function pull({ retryRefused = false } = {}) {
     if (!backend) return;
     if (pulling) return pulling;
+    const source = backend;
     pulling = (async () => {
       try {
         captureAll();
         setStatus({ phase: "syncing" });
-        await reconcile(await backend.getIndex());
+        const index = await source.getIndex();
+        if (source !== backend) return;
+        await reconcile(index);
+        if (source !== backend) return;
         await pullVault();
+        if (source !== backend) return;
         await push({ retryRefused });
       } catch (err) {
         setStatus({ phase: "error", error: friendlySyncError(err) });
@@ -274,8 +283,10 @@ export function createEngine({ storage, now = Date.now, onChange = () => {}, onS
 
   async function onRemoteIndex(index) {
     if (!backend) return;
+    const source = backend;
     try {
       await reconcile(index);
+      if (source !== backend) return;
       if (pendingCount()) await push();
       else { st.lastSync = time(); save(); setStatus({ phase: "synced", error: "" }); }
     } catch (err) {
@@ -302,6 +313,7 @@ export function createEngine({ storage, now = Date.now, onChange = () => {}, onS
   async function push({ retryRefused = false } = {}) {
     if (!backend) return;
     if (pushing) return pushing;
+    const destination = backend;
     if (retryRefused) refused.clear();
     pushing = (async () => {
       try {
@@ -324,6 +336,7 @@ export function createEngine({ storage, now = Date.now, onChange = () => {}, onS
           }
         }
         const sentOk = (sent) => {
+          if (destination !== backend) return;
           for (const { key, id, rec } of sent) if (st.items[key]?.[id]?.t === rec.t) clearDirty(key, id);
           save();
           setStatus({});
@@ -331,7 +344,7 @@ export function createEngine({ storage, now = Date.now, onChange = () => {}, onS
         let chunk = [];
         let bytes = 0;
         const flush = async () => {
-          if (!chunk.length) return;
+          if (!chunk.length || destination !== backend) return;
           const sent = chunk;
           chunk = [];
           bytes = 0;
@@ -343,6 +356,7 @@ export function createEngine({ storage, now = Date.now, onChange = () => {}, onS
             if (sent.length === 1) { refused.set(refusedKey(sent[0].key, sent[0].id), sent[0].rec.t); return; }
             let accepted = 0;
             for (const entry of sent) {
+              if (destination !== backend) return;
               try { await backend.putItems([entry]); sentOk([entry]); accepted++; } catch (e) {
                 if (!isDenied(e)) throw e;
                 refused.set(refusedKey(entry.key, entry.id), entry.rec.t);
@@ -359,7 +373,9 @@ export function createEngine({ storage, now = Date.now, onChange = () => {}, onS
           bytes += size;
         }
         await flush();
+        if (destination !== backend) return;
         await pushVault();
+        if (destination !== backend) return;
         st.lastSync = time();
         save();
         if (refused.size) setStatus({ phase: "error", error: refusedMessage() });
@@ -409,7 +425,9 @@ export function createEngine({ storage, now = Date.now, onChange = () => {}, onS
 
   async function pullVaultNow() {
     if (!st.vault.on || !backend) return;
+    const source = backend;
     const remote = await backend.getVault();
+    if (source !== backend) return;
     remoteVault = !!remote;
     if (!remote) {
       // The vault was there and is gone: key sync was turned off on another computer. Follow it (the keys stay here)
@@ -434,7 +452,9 @@ export function createEngine({ storage, now = Date.now, onChange = () => {}, onS
       setStatus({});
       return;
     }
-    const ahead = mergeVault(await open(vaultHandle, remote, uid));
+    const keys = await open(vaultHandle, remote, uid);
+    if (source !== backend) return;
+    const ahead = mergeVault(keys);
     st.vault = { ...st.vault, seen: remote.t, salt: remote.salt, waiting: false, refetch: false, dirty: st.vault.dirty || ahead };
     save();
     setStatus({});
@@ -442,14 +462,17 @@ export function createEngine({ storage, now = Date.now, onChange = () => {}, onS
 
   async function pushVaultNow() {
     if (!st.vault.on || !st.vault.dirty || !vaultHandle || !backend) return;
+    const destination = backend;
     captureSecrets();
     const now = secretsNow();
     const payload = {};
     for (const name of NAMES) payload[name] = { v: now[name], ...(st.vault.keys?.[name] ? { t: st.vault.keys[name].t, by: st.vault.keys[name].by } : { t: 0, by: "" }) };
-    const sealed = await seal(vaultHandle, payload, uid);
-    const t = stamp(time(), st.vault.seen ? { t: st.vault.seen } : null);
     const marks = JSON.stringify(st.vault.keys);
+    const sealed = await seal(vaultHandle, payload, uid);
+    if (destination !== backend) return;
+    const t = stamp(time(), st.vault.seen ? { t: st.vault.seen } : null);
     await backend.putVault({ ...sealed, t, by: st.device });
+    if (destination !== backend) return;
     remoteVault = true;
     st.vault = { ...st.vault, seen: t, salt: sealed.salt, dirty: JSON.stringify(st.vault.keys) !== marks };
     save();
