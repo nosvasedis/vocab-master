@@ -89,7 +89,7 @@ export default {
           <div class="ts-card" id="tsCard">${cardInner()}</div>
           <div class="ts-buttons">
             <button type="button" class="arc-btn know xl" data-got>${svg("check")}Got it! <kbd>→</kbd></button>
-            <button type="button" class="arc-btn learn" data-skip>${svg("skip", "i-sm")}Skip <kbd>←</kbd></button>
+            <button type="button" class="arc-btn ghost" data-skip>${svg("skip", "i-sm")}Skip <kbd>←</kbd></button>
           </div>
         </div>`;
       updateClock();
@@ -141,6 +141,7 @@ export default {
 
     function endRound() {
       clearInterval(tick);
+      teams.done(); // whoever sat in the hot seat has had their turn (the next game starts with someone else)
       sfx.buzzer();
       const got = round.got.length;
       fx.announce({ kicker: teams.solo ? "The class got" : `${teams.active().name} got`, title: "Time's up!", sub: `<span><b>${got}</b> ${got === 1 ? "word" : "words"}</span>`, icon: `<span class="sx-ann-emoji">⏰</span>`, color: "#ff5e7a", ms: 1500 });

@@ -5,9 +5,11 @@
      • teams    — 2–4 teams of named members; teams take turns, and inside a team the members take turns answering
                   (team score + each member's own points)
    Turns are fair: everyone present answers once before anyone answers again; absent children are skipped.
+   Fair across games and days too: `history` ({ playerId: when they last had a turn }, kept per class by
+   js/roster.js) makes each turn go to whoever has waited longest, so a new game (or tomorrow's lesson) starts with
+   the children who didn't speak last time instead of the top of the class list. `onTurn` hears every turn taken.
    The spinner picks at random among those who haven't had a turn yet.
-   Each game starts with the next team (and the next child) after the last game's, so the same team never always
-   goes first. Avatars and team crests come from arcade/avatars.js (saved with the class when a teacher picks them). */
+   Each game starts with the next team after the last game's, so the same team never always goes first. Avatars and team crests come from arcade/avatars.js (saved with the class when a teacher picks them). */
 import { playerLook, teamCrest, DEFAULT_AVATARS, COLORS } from "./avatars.js";
 
 export const TEAM_PRESETS = [
@@ -86,7 +88,7 @@ export function fillTeams(cls, ids, n) {
  *   startTeam?: number, after?: string|null }} cfg  startTeam: the team that goes first (wraps round); after: start
  *   with the child after this one (players mode: whoever was up when the last game ended).
  */
-export function createPlay({ mode = "class", cls = null, absent = new Set(), teamCount = 2, teamNames = [], startTeam = 0, after = null } = {}) {
+export function createPlay({ mode = "class", cls = null, absent = new Set(), teamCount = 2, teamNames = [], startTeam = 0, after = null, history = {}, onTurn = null } = {}) {
   const roster = (cls?.players || []).filter((p) => !absent.has(p.id));
   const usePlayers = mode !== "class" && roster.length >= (mode === "teams" ? 2 : 1);
   const m = usePlayers ? mode : "class";
@@ -106,7 +108,11 @@ export function createPlay({ mode = "class", cls = null, absent = new Set(), tea
     teams = teams.filter((t, i) => { if (used[i]) map.set(i, map.size); return used[i]; });
     for (const p of players) p.team = map.get(p.team);
   }
-  const play = { mode: m, players, teams, classSide: { ...CLASS_SIDE, score: 0 }, team: 0, player: null, had: new Set(), lastOf: {} };
+  const play = {
+    mode: m, players, teams, classSide: { ...CLASS_SIDE, score: 0 }, team: 0, player: null, had: new Set(), lastOf: {},
+    // When each child last had a turn (this game and earlier ones); marked: the child whose current turn is counted.
+    history: { ...(history || {}) }, marked: null, onTurn: typeof onTurn === "function" ? onTurn : null,
+  };
   if (m === "teams") play.team = ((Math.trunc(startTeam) % teams.length) + teams.length) % teams.length;
   // Players: carry on from whoever was up last game (startTurn picks the one after them).
   if (m === "players" && players.some((p) => p.id === after)) play.player = after;
@@ -121,17 +127,42 @@ function pool(play) {
   return [];
 }
 
-/** Choose the active team's (or the class's) next player: the next in list order who hasn't answered this round. */
+/** When a player last had a turn (-1: never). */
+const lastTurn = (play, id) => (Number.isFinite(play.history[id]) ? play.history[id] : -1);
+
+/**
+ * Choose the active team's (or the class's) next player: among those who haven't answered this round, whoever has
+ * waited longest (no turn yet, or the oldest turn, in this game or an earlier one); ties go to the next in list order.
+ */
 function startTurn(play) {
+  play.marked = null;
   const list = pool(play);
   if (!list.length) { play.player = null; return; }
   let fresh = list.filter((p) => !play.had.has(p.id));
   if (!fresh.length) { list.forEach((p) => play.had.delete(p.id)); fresh = list; } // everyone has answered: new round
-  // Carry on from whoever answered last for this team (or in the class list).
+  const oldest = Math.min(...fresh.map((p) => lastTurn(play, p.id)));
+  const waiting = fresh.filter((p) => lastTurn(play, p.id) === oldest);
+  // Ties (e.g. a new class): carry on from whoever answered last for this team (or in the class list).
   const last = play.mode === "teams" ? play.lastOf[play.team] : play.player;
   const cur = list.findIndex((p) => p.id === last);
-  const after = [...list.slice(cur + 1), ...list.slice(0, cur + 1)].find((p) => fresh.includes(p)) || fresh[0];
+  const after = [...list.slice(cur + 1), ...list.slice(0, cur + 1)].find((p) => waiting.includes(p)) || waiting[0];
   play.player = after.id;
+}
+
+/**
+ * The player who is up has had their turn: counted once (calling it again, or nextTurn after it, doesn't count it
+ * twice). Games call it (ctx.teams.done()) when the last turn of a game is over and nobody else is up next.
+ */
+export function markTurn(play) {
+  const p = play.players.find((x) => x.id === play.player);
+  if (!p || play.marked === p.id) return;
+  p.turns += 1;
+  play.had.add(p.id);
+  if (play.mode === "teams") play.lastOf[play.team] = p.id;
+  const now = Math.max(Date.now(), ...Object.values(play.history).filter(Number.isFinite).map((t) => t + 1));
+  play.history[p.id] = now;
+  play.marked = p.id;
+  play.onTurn?.(p.id, now);
 }
 
 /** Whose turn is it? → { side, player } (player null in class mode). */
@@ -167,8 +198,7 @@ export function award(play, points) {
 /** The turn is over: mark who answered, move to the next team (teams mode) and the next fair player. */
 export function nextTurn(play) {
   if (play.mode === "class") return current(play);
-  const p = play.players.find((x) => x.id === play.player);
-  if (p) { p.turns += 1; play.had.add(p.id); play.lastOf[play.team] = p.id; }
+  markTurn(play);
   if (play.mode === "teams" && play.teams.length) play.team = (play.team + 1) % play.teams.length;
   startTurn(play);
   return current(play);
@@ -177,8 +207,7 @@ export function nextTurn(play) {
 /** The same team answers again, with its next member (Top Answers: team members take turns guessing). */
 export function nextMember(play) {
   if (play.mode !== "teams") return nextTurn(play);
-  const p = play.players.find((x) => x.id === play.player);
-  if (p) { p.turns += 1; play.had.add(p.id); play.lastOf[play.team] = p.id; }
+  markTurn(play);
   startTurn(play);
   return current(play);
 }
@@ -188,7 +217,7 @@ export function choose(play, { player = null, team = null } = {}) {
   if (team != null && play.mode === "teams" && play.teams[team]) { play.team = team; startTurn(play); }
   if (player != null) {
     const p = play.players.find((x) => x.id === player);
-    if (p) { play.player = p.id; if (play.mode === "teams") play.team = p.team; }
+    if (p && p.id !== play.player) { play.player = p.id; play.marked = null; if (play.mode === "teams") play.team = p.team; }
   }
   return current(play);
 }
@@ -200,6 +229,7 @@ export function spin(play, rnd = Math.random) {
   let fresh = list.filter((p) => !play.had.has(p.id));
   if (!fresh.length) fresh = list;
   const pick = fresh[Math.floor(rnd() * fresh.length)];
+  if (pick.id !== play.player) play.marked = null;
   play.player = pick.id;
   return { pick, pool: list };
 }
@@ -233,6 +263,8 @@ export function turnApi(play) {
     awardTo(index, points) { const g = this.groups[index]; if (g) g.score += points; return g || null; },
     nextTurn: () => nextTurn(play),
     nextMember: () => nextMember(play),
+    /** The player who is up has had their turn, and nobody else is up next (a game's last turn). */
+    done: () => markTurn(play),
     /** Teams: hand the turn to team `index` (its next fair member). Players/class: nothing changes. */
     passTo: (index) => (play.mode === "teams" ? choose(play, { team: index }) : current(play)),
   };

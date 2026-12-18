@@ -127,6 +127,7 @@ export default {
           updateBar();
           if (found === tiles.length / 2) {
             clearInterval(clock);
+            teams.done(); // the last pair's finder had their turn
             setTimeout(() => ctx.finish({
               title: "All pairs found!",
               stats: [{ value: moves, label: "moves" }, { value: `${Math.round((Date.now() - started) / 1000)}s`, label: "time" }],

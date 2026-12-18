@@ -34,6 +34,7 @@ export default {
   title: "Lingo Live",
   emoji: "🎯",
   featured: true,
+  modes: ["class", "teams"], // single players answer together as the class (or on their own phones)
   description: "A quiz show for the big screen: shapes, countdowns, speed points, a live leaderboard and a podium finale. Teams hold up answer cards — or everyone plays on their phones with a PIN.",
   tags: ["Teams", "Whole class", "Speed", "Show"],
   minWords: 4,

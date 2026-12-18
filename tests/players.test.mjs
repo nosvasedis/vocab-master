@@ -1,7 +1,7 @@
 /* Lingo Arcade players & turns: modes, fair rotation, teams with members, spinner, scores. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseNames, newClass, addPlayers, balanceTeams, createPlay, current, nextTurn, nextMember, award, sides, spin, choose, rankPlayers } from "../desktop/renderer/arcade/players.js";
+import { parseNames, newClass, addPlayers, balanceTeams, createPlay, current, nextTurn, nextMember, markTurn, award, sides, spin, choose, rankPlayers } from "../desktop/renderer/arcade/players.js";
 
 const seq = (...xs) => { let i = 0; return () => xs[i++ % xs.length]; };
 const names = (play, n) => Array.from({ length: n }, () => { const c = current(play).player?.name; nextTurn(play); return c; });
@@ -102,4 +102,53 @@ test("nextMember: the same team answers again with its next member", () => {
 test("too few players falls back to the whole class", () => {
   assert.equal(createPlay({ mode: "players", cls: newClass("A", []) }).mode, "class");
   assert.equal(createPlay({ mode: "teams", cls: newClass("A", ["Ana"]) }).mode, "class");
+});
+
+/* Fair turns across games (2026-12-18: "always the same students speak in Hot Seat"). Each game makes a new line-up;
+   before, it always began at the top of each team's list, so with 6 children a team and 2 Hot Seat rounds a team the
+   same 2 children sat in the seat every game. */
+const hotSeatGame = (cls, history, rounds) => {
+  const play = createPlay({ mode: "teams", cls, teamCount: 2, history, onTurn: (id, at) => { history[id] = at; } });
+  const seated = [];
+  for (let r = 0; r < rounds; r++) {
+    seated.push(current(play).player.name);
+    if (r === rounds - 1) markTurn(play); // the last round ends the game: nobody else is up
+    else nextTurn(play);
+  }
+  return seated;
+};
+
+test("fair across games: the next game starts with the children who haven't had a turn yet", () => {
+  const cls = newClass("B", ["Ana", "Ben", "Cleo", "Dan", "Eve", "Fay", "Gus", "Hal", "Ivy", "Jon", "Kim", "Leo"]);
+  cls.players.forEach((p, i) => { cls.assign[p.id] = i % 2; });
+  const history = {};
+  const games = Array.from({ length: 3 }, () => hotSeatGame(cls, history, 4));
+  assert.deepEqual(games[0], ["Ana", "Ben", "Cleo", "Dan"]);
+  assert.deepEqual(games[1], ["Eve", "Fay", "Gus", "Hal"]);
+  assert.deepEqual(games[2], ["Ivy", "Jon", "Kim", "Leo"]);
+  // Everyone has sat once; the fourth game goes back to the first ones.
+  assert.deepEqual(hotSeatGame(cls, history, 2), ["Ana", "Ben"]);
+});
+
+test("fair across games: players mode, a child away last time goes first when back; new names too", () => {
+  const cls = newClass("B", ["Ana", "Ben", "Cleo", "Dan"]);
+  const [a, b, c] = cls.players.map((p) => p.id);
+  const history = {};
+  const onTurn = (id, at) => { history[id] = at; };
+  let play = createPlay({ mode: "players", cls, absent: new Set([c]), history, onTurn });
+  assert.deepEqual(names(play, 3), ["Ana", "Ben", "Dan"]);
+  addPlayers(cls, ["Eli"]);
+  play = createPlay({ mode: "players", cls, history, onTurn });
+  assert.deepEqual(names(play, 3).sort(), ["Cleo", "Eli", "Ana"].sort());
+  assert.ok(history[a] && history[b] && history[c]);
+});
+
+test("markTurn: a turn is counted once, however often the game reports it", () => {
+  const cls = newClass("B", ["Ana", "Ben"]);
+  const seen = [];
+  const play = createPlay({ mode: "players", cls, onTurn: (id) => seen.push(id) });
+  markTurn(play); markTurn(play); nextTurn(play);
+  assert.equal(play.players[0].turns, 1);
+  assert.equal(seen.length, 1);
+  assert.equal(current(play).player.name, "Ben");
 });
