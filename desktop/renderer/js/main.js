@@ -37,6 +37,8 @@ import { wireImageFallback } from "./img-fallback.js";
 import { initLessons, renderLessons, lessonsToast } from "./views/lessons.js";
 import { openLesson, isLessonOpen, loadLesson, lessonWords, lessonDeck, lessonLiveChecks, bookLabel } from "../lesson/lesson.js";
 import { STUDIO_VIEWS, initStudio } from "./views/studio-views.js";
+import { startPractice, playPracticeSet } from "./practice/view.js";
+import { isPlayerOpen } from "./practice/play.js";
 import { initHome, renderHome } from "./views/home.js";
 import { initUpdates } from "./updates.js";
 import { initAgentInbox } from "./agent-inbox.js";
@@ -51,7 +53,7 @@ const VIEW_META = {
   words: { title: "Worksheets", sub: "Step 2: the words — check them, and let Lingo add the Greek, phrases and word families." },
   exercises: { title: "Worksheets", sub: "Step 3: the exercises — a smart mix or your own choice, then Lingo writes the sheets." },
   preview: { title: "Worksheets", sub: "Step 4: your sheets — click any line to edit it, then print, export or take it to class." },
-  library: { title: "Library", sub: "Every worksheet, test and dictation you make — open, search or back up." },
+  library: { title: "Library", sub: "Every worksheet, test and practice set you make — open, search or back up." },
   lessons: { title: "Lessons", sub: "Curated, animated and voiced lessons for every unit. Teach them on the projector." },
   ...Object.fromEntries(Object.entries(STUDIO_VIEWS).map(([k, v]) => [k, { title: v.title, sub: v.sub }])),
 };
@@ -80,13 +82,13 @@ function go(view, { force = false, silent = false } = {}) {
     const order = ["home", "sheets", ...FLOW, ...Object.keys(STUDIO_VIEWS), "lessons", "library"];
     play(order.indexOf(view) < order.indexOf(from) ? "navBack" : "nav");
   }
-  const navOrder = ["home", "assistant", "sheets", ...FLOW, "tests", "dictation", "lessons", "library"];
+  const navOrder = ["home", "assistant", "sheets", ...FLOW, "tests", "practice", "lessons", "library"];
   const flowFrom = FLOW.indexOf(from), flowTo = FLOW.indexOf(view);
   const dir = flowFrom >= 0 && flowTo >= 0
     ? (flowTo >= flowFrom ? "forward" : "backward")
     : (navOrder.indexOf(view) < navOrder.indexOf(from) ? "nav-up" : "nav-down");
-  // The Test Maker and the dictation maker open on their start screen when the teacher comes from elsewhere.
-  for (const kind of ["test", "dictation"]) if (MAKER_VIEWS[kind].includes(view)) enterMaker(kind, !MAKER_VIEWS[kind].includes(from));
+  // The Test Maker and Practice open on their start screen when the teacher comes from elsewhere.
+  for (const kind of ["test", "practice"]) if (MAKER_VIEWS[kind].includes(view)) enterMaker(kind, !MAKER_VIEWS[kind].includes(from));
   state.view = view;
   if (from !== view) { leaveView(from, view); closeWordFinder(); }
   if (FLOW.includes(view)) lastFlow = view;
@@ -162,7 +164,7 @@ function initSidebar() {
 }
 
 /* ── Chrome: sidebar, top bar, flow bar ──────────────────────────── */
-const VIEW_ICON = { home: "home", sheets: "file", setup: "file", words: "file", exercises: "file", preview: "file", tests: "clipboard", dictation: "mic", assistant: "sparkles", library: "library", lessons: "graduation" };
+const VIEW_ICON = { home: "home", sheets: "file", setup: "file", words: "file", exercises: "file", preview: "file", tests: "clipboard", practice: "target", assistant: "sparkles", library: "library", lessons: "graduation" };
 /** The Worksheets maker's steps (its header pills, like the Test Maker's). */
 const WS_STEPS = [
   { view: "setup", label: "Class & unit", sub: "Level, book, words" },
@@ -289,12 +291,12 @@ function renderChrome() {
 
   const inFlow = FLOW.includes(view);
   $("app").dataset.view = view;
-  $("app").dataset.mode = (inFlow || view === "sheets" || view === "tests" || view === "dictation") ? "maker" : "studio";
+  $("app").dataset.mode = (inFlow || view === "sheets" || view === "tests" || view === "practice") ? "maker" : "studio";
   $$(".sb-item[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === view || ((inFlow || view === "sheets") && b.dataset.nav === "worksheets")));
   if (inFlow) renderWorksheetsTop(view);
   renderWsNavProgress(view);
   const p = CLASS_PROFILES[state.profileId];
-  // The projector shows any worksheet unit, test or dictation (open or in the Library).
+  // The projector shows any worksheet unit or test (open or in the Library), and old read-aloud dictations.
   document.querySelector('.sb-item[data-action="open-projector"]').disabled = !projectorHasContent();
 
 
@@ -522,6 +524,13 @@ function worksheetGames() {
   openDeck(ctx.deck, ctx.title);
 }
 
+/** Worksheets → Step 3's "Practise them": a practice set with the unit's words for its class. */
+function practiseWorksheet() {
+  const ctx = deckContext();
+  if (!ctx) { toast("This worksheet unit needs at least 4 words first.", "info", { actions: [{ label: "Add words", run: () => go("words") }] }); return; }
+  startPractice({ levelId: state.profileId, words: ctx.deck.map((w) => ({ english: w.english, greek: w.greek || "" })), title: `${ctx.title} · Practice` });
+}
+
 function openDeck(deck, title, { standalone = false, checks = null, start = "" } = {}) {
   // "Choose your words" in the arcade picks coursebook rows; they get the same trusted pictures as a worksheet's words.
   const buildDeck = (rows) => buildArcadeDeck(rows.map((row) => ({ ...row, emojis: engine.trustedBankEmoji(row) })));
@@ -595,7 +604,7 @@ function wire() {
   $("flowBack").addEventListener("click", flowBack);
 
   function printCurrent() {
-    const id = { tests: "tsPrint", dictation: "dcPrint" }[state.view];
+    const id = { tests: "tsPrint" }[state.view];
     if (!id) return printSheet();
     if (!$(id) || $(id).disabled) return toast("Open or create a paper first.", "warn");
     $(id).click();
@@ -604,7 +613,7 @@ function wire() {
     if (e.defaultPrevented) return;
     // Settings opened over the arcade (Students & teams) closes with Esc too.
     if (e.key === "Escape" && hasOpenDialog() && isArcadeOpen()) { e.preventDefault(); closeTopDialog(); return; }
-    if (isArcadeOpen() || isProjectorOpen() || isLessonOpen()) return;
+    if (isArcadeOpen() || isProjectorOpen() || isLessonOpen() || isPlayerOpen()) return;
     const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
     if (e.key === "Escape" && isCommandPaletteOpen()) { e.preventDefault(); closeCommandPalette(); return; }
     if (e.key === "Escape" && hasOpenDialog()) { e.preventDefault(); closeTopDialog(); return; }
@@ -681,7 +690,9 @@ async function boot() {
     wireSheetsStart();
     on("library", () => { if (state.view === "sheets") renderSheetsStart(); });
 
-    Object.assign(actions, { go, openSettings, openArcade: openGames, openProjector, setAiState, settingsSaved: async () => { await ensurePictureStyle(prefs.pictureStyle); if (state.view === "preview") renderPreview(); } });
+    Object.assign(actions, { go, openSettings, openArcade: openGames, openProjector, setAiState, picture, openMade,
+      startPractice, playPractice: (id) => playPracticeSet(id), practiseWorksheet,
+      settingsSaved: async () => { await ensurePictureStyle(prefs.pictureStyle); if (state.view === "preview") renderPreview(); } });
     initSetup();
     initWsRelations();
     initWords();

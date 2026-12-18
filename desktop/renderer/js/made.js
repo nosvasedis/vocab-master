@@ -1,5 +1,6 @@
-/* What the teacher made — worksheet units, tests and read-aloud dictations — and the one way to open, close
- * and delete them. Each maker (Worksheets, Test Maker, Dictation) tells this module what it has open; the
+/* What the teacher made — worksheet units, tests and practice sets (and read-aloud dictations kept from before
+ * Practice replaced them) — and the one way to open, close and delete them. Each maker (Worksheets, Test Maker,
+ * Practice) tells this module what it has open; the
  * Library, Home, the makers' own lists and account sync all go through here. So a deleted item is closed
  * in its maker at once, is never saved back by a late edit, and can be brought back with Undo. */
 import { getAllSavedSessions, deleteSavedSession } from "../app.js";
@@ -13,10 +14,10 @@ export const DOCS_KEY = "vm_studio_docs_v1";
 const OPEN_KEY = "vm_open_docs_v1";
 const MAX_DOCS = 300;
 
-export const KIND_NAME = { unit: "worksheet unit", test: "test", dictation: "dictation" };
+export const KIND_NAME = { unit: "worksheet unit", test: "test", practice: "practice set", dictation: "dictation" };
 /** The screen each kind opens on, and the screens that belong to its maker. */
-const HOME_VIEW = { unit: "preview", test: "tests", dictation: "dictation" };
-export const MAKER_VIEWS = { unit: ["setup", "words", "exercises", "preview"], test: ["tests"], dictation: ["dictation"] };
+const HOME_VIEW = { unit: "preview", test: "tests", practice: "practice" };
+export const MAKER_VIEWS = { unit: ["setup", "words", "exercises", "preview"], test: ["tests"], practice: ["practice"] };
 
 /**
  * kind → { openId(): string|null, open(id): boolean, close(reason): void, reveal?(), busy?(): boolean, unsaved?(): boolean,
@@ -38,7 +39,7 @@ export const isOpen = (kind, id) => !!id && openId(kind) === id;
 /** The item a maker has open as it is now (its own copy when it says, else the saved one), or null. */
 export const openItem = (kind) => makers[kind]?.current?.() || findMade(kind, openId(kind));
 
-/* ── Tests and dictations (synced item by item, js/sync/registry.js) ── */
+/* ── Tests and practice sets (synced item by item, js/sync/registry.js) ── */
 export function recentDocs(kind) {
   return (readJSON(DOCS_KEY, []) || []).filter((d) => d && (!kind || d.kind === kind));
 }
@@ -81,7 +82,7 @@ export const rememberedOpen = (kind) => (readJSON(OPEN_KEY, {}) || {})[kind] || 
 export function madeTitle(kind, item) {
   if (!item) return KIND_NAME[kind];
   if (kind === "unit") return item.label || "Worksheet unit";
-  return item.meta?.title || (kind === "test" ? "Test" : "Read-aloud dictation");
+  return item.meta?.title || (kind === "test" ? "Test" : kind === "practice" ? "Practice set" : "Read-aloud dictation");
 }
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);

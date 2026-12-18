@@ -1,4 +1,5 @@
 import { openMade } from "../made.js";
+import { actions } from "../actions.js";
 import { CPP_BOOKS, getAllSavedSessions } from "../../app.js";
 import { groupFor, teachingFor, BANDS } from "../../studio/teaching.js";
 import { unitWords } from "../../studio/unit-context.js";
@@ -19,6 +20,7 @@ const buttons = [
   ["parallel","Parallel test · A/B","feature-test","Two equal versions for neighbours","Full test"],
   ["homework","Prepare homework","feature-sentence","Five vocabulary and grammar items","Take-home"],
   ["difficult","Review difficult words","feature-quality","You choose which words come back","You pick"],
+  ["practice","Practice game","feature-vocabulary","This unit’s words and the due ones, played in the app","Free · plays now"],
 ];
 
 export function openDaily(context, accept, resume) {
@@ -102,6 +104,14 @@ export function openDaily(context, accept, resume) {
               catch{toast("Select the lesson text to copy it on this device.","info");}
             };}
           });return;
+        }
+        if(action==="practice"){
+          // Free and local: the unit's key words, plus the words this group is due to review (class memory, when on).
+          const review=classMemoryOn()?priorityWords(classMemoryFor(level),{current,limit:6}).map(w=>({english:w.english,greek:w.greek||""})):[];
+          close();
+          actions.startPractice?.({levelId:level,source:{kind:"unit",bookId,units:[unit],focusMode:"key"},words:review,title:"PP"+bookId.slice(-1)+" Unit "+unit+(review.length?" + review":"")});
+          if(review.length) toast(review.length+" words due for review were added: "+review.map(w=>w.english).join(", ")+".","ok",{ms:4200});
+          return;
         }
         if(action==="difficult"){
           if(!await askClassMemory()) return;

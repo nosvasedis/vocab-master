@@ -1,4 +1,4 @@
-/* Global Command Palette (Ctrl+K) — jump to any studio screen, saved unit/test/dictation, or quick action. */
+/* Global Command Palette (Ctrl+K) — jump to any studio screen, saved unit, test or practice set, or quick action. */
 import { CLASS_PROFILES, getAllSavedSessions } from "../app.js";
 import { $, esc, icon, el } from "./ui.js";
 import { state, prefs, savePrefs, LEVEL_COLORS } from "./state.js";
@@ -29,12 +29,12 @@ function buildEntries({ newUnit }) {
     { group: "Studio & Makers", id: "home", title: "Home", sub: "Studio dashboard & Ask Lingo", ico: "home", tone: "teal", run: () => actions.go("home") },
     { group: "Studio & Makers", id: "worksheets", title: "Worksheets", sub: "Lingo Launcher + Dictation sheets", ico: "file", tone: "terra", run: () => actions.go("worksheets") },
     { group: "Studio & Makers", id: "tests", title: "Test Maker", sub: "4 skills · Version B · answer key", ico: "clipboard", tone: "cobalt", run: () => actions.go("tests") },
-    { group: "Studio & Makers", id: "dictation", title: "Read-aloud dictation", sub: "5 styles · natural & studio voices", ico: "mic", tone: "emerald", run: () => actions.go("dictation") },
+    { group: "Studio & Makers", id: "practice", title: "Practice", sub: "Games & exercises · students, records & trophies", ico: "target", tone: "emerald", run: () => actions.go("practice") },
     { group: "Studio & Makers", id: "assistant", title: "Teacher assistant", sub: "Describe what you need in English or Greek", ico: "wand", tone: "ai", run: () => actions.go("assistant") },
     { group: "Studio & Makers", id: "lessons", title: "Lessons", sub: "Curated animated & voiced units", ico: "graduation", tone: "plum", run: () => actions.go("lessons") },
     { group: "Studio & Makers", id: "arcade", title: "Lingo Arcade", sub: "Smartboard classroom games", ico: "gamepad", tone: "rose", run: () => actions.openArcade() },
     ...(projectorHasContent() ? [{ group: "Studio & Makers", id: "projector", title: "Projector mode", sub: "Show sheets on the board & reveal answers", ico: "monitor", tone: "lime", run: () => actions.openProjector() }] : []),
-    { group: "Studio & Makers", id: "library", title: "Library", sub: "All saved units, tests & dictations", ico: "library", tone: "amber", run: () => actions.go("library") },
+    { group: "Studio & Makers", id: "library", title: "Library", sub: "All saved units, tests & practice sets", ico: "library", tone: "amber", run: () => actions.go("library") },
   ];
 
   const units = (getAllSavedSessions() || []).slice(0, 8).map((s) => ({
@@ -50,11 +50,11 @@ function buildEntries({ newUnit }) {
   const docs = recentDocs().slice(0, 8).map((d) => ({
     group: "Recent Library",
     id: `${d.kind}:${d.id}`,
-    title: d.meta?.title || (d.kind === "test" ? "Test" : "Read-aloud dictation"),
-    sub: `${d.kind === "test" ? "Test" : "Dictation"}${d.meta?.classProfile ? ` · ${CLASS_PROFILES[d.meta.classProfile]?.label || ""}` : ""}`,
-    ico: d.kind === "test" ? "clipboard" : "mic",
+    title: d.meta?.title || ({ test: "Test", practice: "Practice set" }[d.kind] || "Read-aloud dictation"),
+    sub: `${{ test: "Test", practice: "Practice · press Enter to play" }[d.kind] || "Old dictation"}${d.meta?.classProfile ? ` · ${CLASS_PROFILES[d.meta.classProfile]?.label || ""}` : ""}`,
+    ico: { test: "clipboard", practice: "target" }[d.kind] || "mic",
     lvl: d.meta?.classProfile,
-    run: () => openMade(d.kind, d.id),
+    run: () => (d.kind === "practice" ? actions.playPractice?.(d.id) : d.kind === "dictation" ? actions.openProjector?.({ kind: "dictation", id: d.id, item: d }) : openMade(d.kind, d.id)),
   }));
 
   const acts = [

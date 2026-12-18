@@ -266,9 +266,15 @@ test("the assistant understands clear requests without AI", () => {
   const c = parseRequest("PP3 units 2-3 listening and reading test, two versions", ctx);
   assert.deepEqual([c.source.bookId, c.source.units, c.skills, c.versions], ["CPP3", [2, 3], ["listening", "reading"], 2]);
   const d = parseRequest("Dictation for this unit, 8 sentences, past simple", ctx);
-  assert.deepEqual([d.kind, d.count, d.grammar], ["dictation", 8, ["Past Simple"]]);
+  // The read-aloud dictation is retired: sentences with a grammar point become a Practice round of sentences.
+  assert.deepEqual([d.kind, d.count, d.grammar, d.preset], ["practice", 8, ["Past Simple"], "sentences"]);
   assert.deepEqual(parseRequest("τεστ για την ενότητα 5", ctx).source.units, [5]);
-  assert.equal(parseRequest("running dictation for B senior", ctx).style, "running");
+  assert.deepEqual([parseRequest("running dictation for B senior", ctx).kind, parseRequest("running dictation for B senior", ctx).preset], ["practice", "spelling"]);
+  const g = completePlan(parseRequest("a spelling game for unit 4 in teams", ctx), ctx);
+  assert.deepEqual([g.kind, g.preset, g.mode, g.source.units], ["practice", "spelling", "teams", [4]]);
+  assert.match(planSummary(g), /^Practice game for B Senior on Primary Path 2, Unit 4 — spelling bee; in teams/);
+  assert.equal(parseRequest("practice test for unit 4", ctx).kind, "test");
+  assert.equal(parseRequest("exercises for unit 4", ctx).kind, "worksheet");
   assert.equal(needsAi("test for Unit 4", parseRequest("test for Unit 4", ctx)), false);
   assert.equal(needsAi("I want something nice for my D class tomorrow", parseRequest("I want something nice for my D class tomorrow", ctx)), true);
   assert.match(planSummary(a), /^Test for B Senior on Primary Path 2, Unit 4/);
@@ -279,7 +285,7 @@ test("the assistant asks at most two questions, answered by chips", () => {
   let plan = completePlan({}, { ...ctx, bookId: "", unit: 0 });
   const qs = clarifyingQuestions(plan, {});
   assert.ok(qs.length <= 2 && qs[0].id === "kind");
-  plan = completePlan(answerQuestion(plan, "kind", "dictation"), ctx);
+  plan = completePlan(answerQuestion(plan, "kind", "practice"), ctx);
   const q2 = clarifyingQuestions(plan, ctx);
   assert.equal(q2[0].id, "source");
   assert.ok(q2[0].options[0].label.includes("Unit 4"));
@@ -289,13 +295,15 @@ test("the assistant asks at most two questions, answered by chips", () => {
 });
 
 test("AI plan readings are validated before use", () => {
-  const p = mergeAiPlan({}, { kind: "test", levelId: "Z_SENIOR", source: { kind: "unit", bookId: "CPP9", units: [3] }, skills: ["listening", "dancing"], versions: 2, count: 99, style: "classic" });
+  const p = mergeAiPlan({}, { kind: "test", levelId: "Z_SENIOR", source: { kind: "unit", bookId: "CPP9", units: [3] }, skills: ["listening", "dancing"], versions: 2, count: 99, preset: "dance", mode: "teams" });
   assert.equal(p.kind, "test");
   assert.equal(p.levelId, undefined);
   assert.equal(p.source, undefined);
   assert.deepEqual(p.skills, ["listening"]);
   assert.equal(p.versions, 2);
-  assert.equal(p.count, 15);
+  assert.equal(p.count, 40);
+  assert.equal(p.preset, undefined);
+  assert.equal(p.mode, "teams");
 });
 
 test("grammar names are written the ELT way: Present Simple, Second Conditional", async () => {

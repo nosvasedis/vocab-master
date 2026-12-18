@@ -1,6 +1,7 @@
 /* Vocab Master — class memory (pure): what a class has already met, from the Library.
  *
- * Every saved worksheet unit (Lingo Launcher), read-aloud dictation and test is an "encounter" with its words.
+ * Every saved worksheet unit (Lingo Launcher), test, played practice set (and old read-aloud dictation) is an
+ * "encounter" with its words.
  * From those, per class: when each word was first and last met, how often, and when it was last tested. The
  * review suggestion is spaced repetition in the Leitner style: after each encounter the gap before the next review
  * doubles (1 week, 2, 4, 8…), so a word met once three weeks ago is "due" and one met four times last week is not.
@@ -68,7 +69,10 @@ export function buildClassMemory({ units = [], docs = [], levelId = "", group = 
   }
   byUnit.forEach(push);
   for (const d of docs) {
-    if (!d || (d.kind !== "test" && d.kind !== "dictation")) continue;
+    if (!d || (d.kind !== "test" && d.kind !== "dictation" && d.kind !== "practice")) continue;
+    // A practice set counts once it has been played: the class answered questions on its words then.
+    const lastPlay = d.kind === "practice" ? Math.max(0, ...(d.plays || []).map((p) => when(p.at))) : 0;
+    if (d.kind === "practice" && !lastPlay) continue;
     if (levelId && d.meta?.classProfile !== levelId) continue;
     if ((d.meta?.teachingGroup || 1) !== group) continue;
     const bookTitle = d.meta?.bookTitle || "";
@@ -78,7 +82,7 @@ export function buildClassMemory({ units = [], docs = [], levelId = "", group = 
       ? d.words.filter(w => targets.has(key(w.english)))
       : d.focusWords || [];
     push({
-      type: d.kind, title: d.meta?.title || (d.kind === "test" ? "Test" : "Dictation"), at: when(d.savedAt || d.createdAt),
+      type: d.kind, title: d.meta?.title || ({ test: "Test", practice: "Practice" }[d.kind] || "Dictation"), at: lastPlay || when(d.savedAt || d.createdAt),
       bookId: resolveCoursebookId(bookTitle) || key(bookTitle), unit: firstUnit(d.meta?.unit), units: unitList(d.meta?.unit), words,
     });
   }
@@ -97,7 +101,7 @@ export function buildClassMemory({ units = [], docs = [], levelId = "", group = 
       e.met += 1;
       e.firstAt = Math.min(e.firstAt || enc.at, enc.at);
       e.lastAt = Math.max(e.lastAt, enc.at);
-      if (enc.type === "test") e.testedAt = Math.max(e.testedAt, enc.at);
+      if (enc.type === "test" || enc.type === "practice") e.testedAt = Math.max(e.testedAt, enc.at);
       if (e.sources.length < 6) e.sources.push({ type: enc.type, title: enc.title, at: enc.at });
       e.hits.push({ at: enc.at, type: enc.type, bookId: enc.bookId, unit: enc.unit });
       words.set(k, e);
@@ -118,7 +122,7 @@ function earlierView(e, current) {
   const hits = e.hits.filter((h) => !ahead(h, current));
   if (!hits.length) return null;
   if (hits.length === e.hits.length) return e;
-  const tests = hits.filter((h) => h.type === "test").map((h) => h.at);
+  const tests = hits.filter((h) => h.type === "test" || h.type === "practice").map((h) => h.at);
   return { ...e, met: hits.length, lastAt: Math.max(...hits.map((h) => h.at)), testedAt: tests.length ? Math.max(...tests) : 0 };
 }
 
@@ -181,6 +185,8 @@ export function memorySummary(memory) {
   const dict = enc.filter((e) => e.type === "dictation").length;
   if (tests) parts.push(`${tests} test${tests === 1 ? "" : "s"}`);
   if (dict) parts.push(`${dict} dictation${dict === 1 ? "" : "s"}`);
+  const prac = enc.filter((e) => e.type === "practice").length;
+  if (prac) parts.push(`${prac} practice set${prac === 1 ? "" : "s"} played`);
   return parts.join(" · ");
 }
 

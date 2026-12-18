@@ -119,7 +119,7 @@ export function openSettings({ focusKey = true, tab = "ai", levelId = "" } = {})
             <section class="settings-section">
               <div class="set-pane-head">
                 <h4>AI service</h4>
-                <p class="hint">Pick the AI model that writes your worksheets, tests, dictations and Teacher Assistant replies.</p>
+                <p class="hint">Pick the AI model that writes your worksheets, tests, practice sentences and Teacher Assistant replies.</p>
               </div>
               <div class="provider-pick">
                 ${["gemini", "deepseek", "chatgpt"].map((id) => `<button type="button" class="provider-opt" data-provider="${id}" aria-pressed="false">
@@ -197,7 +197,7 @@ export function openSettings({ focusKey = true, tab = "ai", levelId = "" } = {})
             <section class="settings-section">
               <div class="set-pane-head">
                 <h4>Sound &amp; Listening Voices</h4>
-                <p class="hint">Adjust studio audio feedback, smartboard game effects, and offline dictation voices.</p>
+                <p class="hint">Adjust studio audio feedback, smartboard game effects, and offline listening voices.</p>
               </div>
               <div class="field">
                 <label class="label" for="setVolume">Volume <span class="opt" id="setVolumeVal">${prefs.volume ?? 80}%</span></label>
@@ -218,7 +218,7 @@ export function openSettings({ focusKey = true, tab = "ai", levelId = "" } = {})
                 </select>
               </div>
               <div class="field">
-                <label class="label" for="setVoices">Listening voices <span class="opt">tests and read-aloud dictations</span></label>
+                <label class="label" for="setVoices">Listening voices <span class="opt">tests, worksheets and Practice</span></label>
                 <select class="select" id="setVoices">${Object.entries(ENGINES).map(([id, e]) => `<option value="${id}" ${chosenEngine() === id ? "selected" : ""}>${esc(e.label)} — ${esc(e.note)}</option>`).join("")}</select>
                 <p class="hint" id="setVoicesHint"></p>
                 <div class="voices-actions">

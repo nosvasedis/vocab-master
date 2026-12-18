@@ -39,7 +39,7 @@ function currentUnit() {
 function ideas() {
   return [
     { ico: "clipboard", label: "B Senior test · Unit 4", full: "A test for B Senior, Primary Path 2 Unit 4" },
-    { ico: "mic", label: "A Senior dictation · Unit 3", full: "Read-aloud dictation · A Senior · Unit 3" },
+    { ico: "target", label: "A Senior spelling game · Unit 3", full: "A spelling game for A Senior, Unit 3, in teams" },
     { ico: "zap", label: "Present Simple vs Continuous quiz", full: "Present Simple vs Present Continuous quiz · D Senior" },
   ];
 }
@@ -73,7 +73,9 @@ function build() {
     if (act === "settings") actions.openSettings({ tab: arg || "ai" });
     if (act === "cmd") actions.openCommandPalette?.();
     if (act === "theme") actions.toggleTheme?.();
-    if (act === "test" || act === "dictation" || act === "unit") openMade(act, arg);
+    if (act === "test" || act === "unit" || act === "practice") openMade(act, arg);
+    // Read-aloud dictations are retired: an old one can still be shown on the projector.
+    if (act === "dictation") { const item = recentDocs("dictation").find((d) => d.id === arg); if (item) actions.openProjector({ kind: "dictation", id: arg, item }); }
   });
   built = true;
 }
@@ -132,7 +134,7 @@ function worksheetsBentoCard() {
 
 function recentShelf() {
   const docs = recentDocs().map((d) => ({
-    at: d.savedAt, kind: d.kind, title: d.meta?.title || (d.kind === "test" ? "Test" : "Dictation"),
+    at: d.savedAt, kind: d.kind, title: d.meta?.title || ({ test: "Test", practice: "Practice set" }[d.kind] || "Dictation"),
     sub: [d.meta?.subtitle, CLASS_PROFILES[d.meta?.classProfile]?.label].filter(Boolean).join(" · "),
     lvl: d.meta?.classProfile, act: `${d.kind}:${d.id}`, id: d.id,
   }));
@@ -147,12 +149,12 @@ function recentShelf() {
       <div class="hm-shelf-empty-art"><img src="./assets/studio/empty-library.png" alt="" loading="lazy" /></div>
       <div>
         <b>Your studio shelf is waiting</b>
-        <p>Every worksheet unit, test and read-aloud dictation you generate is automatically kept here for instant printing or projection.</p>
+        <p>Every worksheet unit, test and practice set you make is kept here automatically, ready to print, project or play.</p>
       </div>
     </div>`;
   }
-  const kindIco = { test: "clipboard", dictation: "mic", unit: "file" };
-  const kindName = { test: "Test", dictation: "Dictation", unit: "Worksheets" };
+  const kindIco = { test: "clipboard", dictation: "mic", unit: "file", practice: "target" };
+  const kindName = { test: "Test", dictation: "Old dictation", unit: "Worksheets", practice: "Practice" };
   return `<div class="hm-shelf-grid">${items.map((it, idx) => `<button type="button" class="hm-doc" data-hm="${esc(it.act)}" data-kind="${it.kind}" style="--i:${idx};--lvl:${it.lvl && LEVEL_COLORS[it.lvl] ? LEVEL_COLORS[it.lvl] : "var(--brand)"}">
       <div class="hm-doc-top">
         <span class="hm-doc-ico">${icon(kindIco[it.kind], "i-sm")}</span>
@@ -169,7 +171,7 @@ export function renderHome() {
   const hello = greeting();
   const today = new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
   const tests = recentDocs("test").length;
-  const dicts = recentDocs("dictation").length;
+  const sets = recentDocs("practice").length;
   const units = (getAllSavedSessions() || []).length;
   const libTotal = units + recentDocs().length;
   const aiReady = isAiReady();
@@ -191,7 +193,7 @@ export function renderHome() {
       </div>
       <div class="hm-bar-right">
         <button type="button" class="hm-stats-pill" data-hm="go:library" data-tip="Open saved Library" data-tip-pos="bottom-end">
-          <b>${units}</b> units <i>·</i> <b>${tests}</b> tests <i>·</i> <b>${dicts}</b> dictations
+          <b>${units}</b> units <i>·</i> <b>${tests}</b> tests <i>·</i> <b>${sets}</b> practice sets
         </button>
         <button type="button" class="hm-cmd-pill" data-hm="cmd" aria-label="Quick jump (Ctrl+K)">
           ${icon("search", "i-xs")}<span>Jump to…</span><kbd>Ctrl K</kbd>
@@ -202,7 +204,7 @@ export function renderHome() {
     <div class="hm-hero-core">
       <span class="hm-kicker">${icon("sparkles", "i-xs")}Teacher Studio · A–E Senior</span>
       <h1 class="hm-greeting">${esc(hello)}. <em class="hm-hero-em">What shall we craft today?</em></h1>
-      <p class="hm-lead">Printable worksheets, 4-skill tests and voiced dictations — crafted in minutes.</p>
+      <p class="hm-lead">Printable worksheets, 4-skill tests and practice games for every word — crafted in minutes.</p>
 
       <div class="hm-ask-shell">
         <form class="hm-ask" id="hmAsk">
@@ -232,15 +234,15 @@ export function renderHome() {
       </div>
     </button>
 
-    <button type="button" class="hm-bento-card hm-bento-dict" data-hm="go:dictation" data-tone="dict" style="--i:2">
+    <button type="button" class="hm-bento-card hm-bento-dict" data-hm="go:practice" data-tone="dict" style="--i:2">
       <div class="hm-card-media">
-        <img src="./assets/studio/maker-dictation.png" alt="" loading="lazy" />
-        <span class="hm-pill-tag">5 styles · Audio</span>
+        <img src="./assets/studio/maker-practice.svg" alt="" loading="lazy" />
+        <span class="hm-pill-tag">22 kinds · Trophies</span>
       </div>
       <div class="hm-card-body">
-        <div class="hm-card-kicker"><span class="hm-card-ico">${icon("mic", "i-sm")}</span><h3>Read-aloud dictation</h3></div>
-        <p>Classic, gapped, running, dictogloss or picture — read aloud by you or natural voices.</p>
-        <span class="hm-card-go">Create dictation ${icon("arrow-right", "i-sm")}</span>
+        <div class="hm-card-kicker"><span class="hm-card-ico">${icon("target", "i-sm")}</span><h3>Practice</h3></div>
+        <p>Spelling, meaning, listening and arcade rounds — on their own, in turns, in teams or as a whole class.</p>
+        <span class="hm-card-go">Start practising ${icon("arrow-right", "i-sm")}</span>
       </div>
     </button>
 

@@ -1,5 +1,5 @@
 /* Teacher assistant — the teacher says what they need; the assistant asks at most two questions (as chips),
- * shows an editable plan card, then builds it with the Test Maker, Dictation or worksheet makers. */
+ * shows an editable plan card, then builds it with the Test Maker, Practice or the worksheet makers. */
 import { CPP_BOOKS, CLASS_PROFILES, lookupCoursebookWord } from "../../app.js";
 import { state, emit, LEVEL_COLORS, targetText, makeWord, coursebookEntryToWord, SMART_PICK } from "../state.js";
 import { isAiReady, readJSON, writeJSON, getProvider, PROVIDERS } from "../bridge.js";
@@ -20,11 +20,11 @@ import {
   KINDS, reusableFormat, parseRequest, completePlan, clarifyingQuestions, answerQuestion, planSummary, assistantPrompt, mergeAiPlan, needsAi,
 } from "../../studio/assistant.js";
 import { parseLevel, GRAMMAR_MENU, LEVEL_IDS, DIFFICULTY } from "../../studio/levels.js";
-import { SKILLS, DICTATION_STYLES, defaultTask } from "../../studio/tasks.js";
+import { SKILLS, defaultTask } from "../../studio/tasks.js";
 import { testDefaults, makePart, presetParts, LENGTHS } from "../../studio/test-builder.js";
-import { dictationDefaults } from "../../studio/dictation.js";
+import { PRESETS } from "../../studio/practice/catalog.js";
 import { applyTestPreset, generateTestNow } from "./tests.js";
-import { applyPreset as applyDictationPreset, generateNow as generateDictationNow, renderDictationView } from "./dictation.js";
+import { startPractice } from "../practice/view.js";
 import { loadPoolWords } from "./setup.js";
 import { runGenerate } from "./exercises.js";
 
@@ -73,7 +73,7 @@ function suggestions() {
     c.bookId && c.unit
       ? [`Τεστ για ${book}${unit}, δύο εκδοχές`, "test", "Last unit · A/B"]
       : ["Τεστ για PP2 ενότητα 4, δύο εκδοχές", "test", "Test Maker · A/B"],
-    [`A read-aloud dictation for ${unit}, 8 sentences`, "dictation", "Dictation"],
+    [`A spelling game for ${unit}, in teams`, "practice", "Practice"],
     c.bookId && c.unit && c.unit < 9
       ? [`Quick vocabulary quiz for ${book}Unit ${c.unit + 1}`, "quiz", "Next unit"]
       : ["A Present Simple vs Present Continuous test for E class", "test", "Grammar test"],
@@ -207,8 +207,9 @@ function bubble(m) {
     : `<div class="as-msg teacher"><div class="as-bubble"><div class="as-text">${body}</div></div></div>`;
 }
 
-const KIND_ICON = { test: "clipboard", quiz: "zap", dictation: "mic", worksheet: "file" };
-const STARTER_ART = { test: "feature-test", quiz: "feature-vocabulary", dictation: "feature-dictation", worksheet: "feature-worksheet" };
+const KIND_ICON = { test: "clipboard", quiz: "zap", practice: "target", worksheet: "file" };
+const STARTER_ART = { test: "feature-test", quiz: "feature-vocabulary", practice: "feature-dictation", worksheet: "feature-worksheet" };
+const PRACTICE_MODES = [["solo", "🧒 On their own"], ["players", "🔁 In turns"], ["teams", "🏆 Teams"], ["class", "👩‍🏫 Whole class"]];
 
 function greeting() {
   const h = new Date().getHours();
@@ -263,14 +264,14 @@ function renderMessages() {
   const c = context();
   const lastLine = c.level && CLASS_PROFILES[c.level]
     ? `Last plan: <b>${esc(CLASS_PROFILES[c.level].label)}</b> · Group ${groupFor(c.level)}${c.bookId && c.unit ? ` · Primary Path ${c.bookId.slice(-1)}, Unit ${c.unit}` : ""}`
-    : "Ask for a test, dictation, quick quiz or worksheets — for any unit or grammar point.";
+    : "Ask for a test, a quick quiz, a practice game or worksheets — for any unit or grammar point.";
   const repeats = intro ? repeatCards() : "";
   const hero = intro
     ? `<div class="as-hero">
         <div class="as-hero-id"><span class="as-mark">${art("lingo-welcome", { size: 64 })}</span><span><small>Lingo · Teacher assistant</small><b>${greeting()}.</b></span></div>
         <h2>What shall we prepare today?</h2>
         <p class="as-hero-ctx">${lastLine}</p>
-        <button type="button" class="as-daily" data-open-daily>${art("feature-revision", { size: 44 })}<span><small>Today’s teaching</small><b>Seven ready shortcuts</b><span>Lesson plan, 10-minute revision, continue, easier, A/B test, homework, difficult words</span></span>${icon("arrow-right", "i-sm")}</button>
+        <button type="button" class="as-daily" data-open-daily>${art("feature-revision", { size: 44 })}<span><small>Today’s teaching</small><b>Eight ready shortcuts</b><span>Lesson plan, 10-minute revision, continue, easier, A/B test, homework, difficult words, a practice game</span></span>${icon("arrow-right", "i-sm")}</button>
         ${repeats ? `<section class="as-block" aria-label="Pick up where you left off"><h3 class="as-block-h">${icon("undo", "i-xs")}Pick up where you left off</h3><div class="as-repeats">${repeats}</div></section>` : ""}
         <section class="as-block" aria-label="Ideas"><h3 class="as-block-h">${icon("sparkles", "i-xs")}${repeats ? "Or start something new" : "Start with an idea"}</h3>
         <div class="as-starters">${suggestions().slice(0, repeats ? 4 : 6).map(([text, kind, title], i) => `<button type="button" class="as-starter" data-suggest="${esc(text)}" data-kind="${kind}" style="--i:${i}"><span class="as-starter-ico">${art(title === "Skills test" ? "feature-listening" : STARTER_ART[kind], { size: 30 })}</span><span class="as-starter-text"><small>${esc(title)}</small>${esc(text)}</span>${icon("arrow-right", "i-sm as-starter-go")}</button>`).join("")}</div></section>
@@ -308,7 +309,7 @@ function renderPlan() {
     <div class="st-row col"><span class="st-lbl">Based on</span>
       <div class="kind-chips">
         <button type="button" class="chip${src.kind === "unit" ? " active" : ""}" data-src="unit">${icon("book", "i-xs")}A coursebook unit</button>
-        ${p.kind !== "dictation" ? `<button type="button" class="chip${src.kind === "topic" ? " active" : ""}" data-src="topic">${icon("bulb", "i-xs")}A grammar point or topic</button>` : ""}
+        ${p.kind !== "practice" ? `<button type="button" class="chip${src.kind === "topic" ? " active" : ""}" data-src="topic">${icon("bulb", "i-xs")}A grammar point or topic</button>` : ""}
       </div>
       ${src.kind === "unit" ? `<div class="kind-chips">${Object.keys(CPP_BOOKS).map((b) => `<button type="button" class="chip${src.bookId === b ? " active" : ""}" data-book="${b}">Primary Path ${b.slice(-1)}</button>`).join("")}</div>
         <div class="kind-chips units">${Array.from({ length: 9 }, (_, i) => i + 1).map((u) => `<button type="button" class="chip${src.units?.includes(u) ? " active" : ""}" data-unit="${u}" title="${esc(CPP_BOOKS[src.bookId]?.units?.[u]?.title || "")}">${u}</button>`).join("")}</div>
@@ -316,24 +317,25 @@ function renderPlan() {
       ${src.kind === "topic" ? `<input class="input sm" data-topic placeholder="e.g. Present Simple vs Present Continuous" value="${esc(src.topic || "")}" />` : ""}
     </div>
     ${isTest ? `<div class="st-row col"><span class="st-lbl">Which skills?</span><div class="kind-chips">${Object.entries(SKILLS).filter(([k]) => k !== "dictation").map(([k, v]) => `<button type="button" class="chip${(p.skills || defaultSkills(p)).includes(k) ? " active" : ""}" data-skill="${k}">${v.icon} ${esc(v.label)}</button>`).join("")}</div></div>` : ""}
-    ${p.kind === "dictation" ? `<div class="st-row col"><span class="st-lbl">Dictation style</span><div class="kind-chips">${Object.entries(DICTATION_STYLES).map(([k, v]) => `<button type="button" class="chip${(p.style || "classic") === k ? " active" : ""}" data-style="${k}">${esc(v.label)}</button>`).join("")}</div></div>
-      <div class="st-row"><span class="st-lbl">How many sentences</span>${stepperHtml("count", p.count || dictationDefaults(p.levelId || "B_SENIOR").count, 3, 15)}</div>` : ""}
+    ${p.kind === "practice" ? `<div class="st-row col"><span class="st-lbl">Which exercises</span><div class="kind-chips">${PRESETS.map((x) => `<button type="button" class="chip${(p.preset || "smart") === x.id ? " active" : ""}" data-preset="${x.id}" title="${esc(x.blurb)}">${x.icon} ${esc(x.label)}</button>`).join("")}</div></div>
+      <div class="st-row col"><span class="st-lbl">Who plays</span><div class="kind-chips">${PRACTICE_MODES.map(([k, l]) => `<button type="button" class="chip${(p.mode || "solo") === k ? " active" : ""}" data-pmode="${k}">${esc(l)}</button>`).join("")}</div></div>
+      <div class="st-row"><span class="st-lbl">Questions</span>${stepperHtml("count", p.count || 15, 6, 40)}</div>` : ""}
     ${wordsBlock(p)}
     ${p.kind && p.kind !== "worksheet" && src.kind === "unit" ? `<div class="st-switches">${switchHtml("review", "Review earlier words", "Mix in due words from this group's saved material", !!p.review)}</div>` : ""}
     ${isTest ? `<div class="st-row"><span class="st-lbl">Questions in each part</span>${stepperHtml("items", p.items || 0, 0, 12).replace(/<b>0<\/b>/, "<b>Auto</b>")}</div>` : ""}
     <div class="st-row col"><span class="st-lbl">Grammar <small>(optional)</small></span><div class="gram-chips">${[...extraGrammar, ...grammar].map((g) => `<button type="button" class="chip${p.grammar?.includes(g) ? " active" : ""}" data-grammar="${esc(g)}">${esc(g)}</button>`).join("")}</div></div>
     <div class="st-row"><span class="st-lbl">Difficulty</span>${segHtml("difficulty", Object.entries(DIFFICULTY).map(([k, v]) => [k, v.label.replace("Right for the class", "Just right")]), p.difficulty || "level")}</div>
     ${isTest ? `<div class="st-row"><span class="st-lbl">Versions</span>${segHtml("versions", [[1, "One version"], [2, "A + B"]], p.versions || 1)}</div>` : ""}
-    ${p.kind === "dictation" ? `<div class="st-row col"><span class="st-lbl">Who writes the sentences?</span>${segHtml("writer", [["ai", `${icon("sparkles", "i-xs")}The AI`], ["book", `${icon("book", "i-xs")}The coursebook`]], p.writer || "ai")}</div>` : ""}
+    ${p.kind === "practice" ? `<div class="st-row col"><span class="st-lbl">Sentences for the exercises</span>${segHtml("writer", [["book", `${icon("book", "i-xs")}The coursebook’s (free)`], ["ai", `${icon("sparkles", "i-xs")}Fresh ones by Lingo`]], p.writer || "book")}<small class="st-hint">${p.writer === "ai" ? "Lingo writes them in Practice only when you press its button there, with the cost shown first (about 1 Lingo request)." : "Everything plays at once, free. You can still ask Lingo for fresh sentences in Practice."}</small></div>` : ""}
     ${p.kind !== "worksheet" ? `<div class="st-row col"><span class="st-lbl">Title <small>(optional)</small></span><input class="input sm" data-title placeholder="Lingo gives it a title" value="${esc(p.title || "")}" /></div>` : ""}
     <div class="st-switches">${switchHtml("greek", "Instructions also in Greek", "", p.greek !== false)}${p.kind !== "worksheet" ? switchHtml("pictures", "Pictures", "The app’s illustrations in picture tasks", p.pictures !== false) : ""}</div>
     ${p.note ? `<p class="st-hint">${icon("info", "i-xs")} ${esc(p.note)}</p>` : ""}
     </div>
     <div class="as-plan-actions">
-      <button type="button" class="btn btn-magic btn-lg btn-block" data-make>${icon("sparkles")}Create it now</button>
+      <button type="button" class="btn btn-magic btn-lg btn-block" data-make>${p.kind === "practice" ? (p.writer === "ai" ? `${icon("target")}Open it in Practice` : `${icon("play")}Play it now`) : `${icon("sparkles")}Create it now`}</button>
       <button type="button" class="btn btn-ghost btn-sm btn-block" data-open>${icon("sliders", "i-sm")}Let me fine-tune it first</button>
     </div>`;
-  $("asPlan").querySelectorAll("[data-segmented]").forEach((root) => segmented(root, { value: String(p[root.dataset.seg] ?? ({ versions: 1, writer: "ai" }[root.dataset.seg] || "level")), onChange: (v) => { p[root.dataset.seg] = /^\d+$/.test(v) ? Number(v) : v; refreshSummary(); } }));
+  $("asPlan").querySelectorAll("[data-segmented]").forEach((root) => segmented(root, { value: String(p[root.dataset.seg] ?? ({ versions: 1, writer: p.kind === "practice" ? "book" : "ai" }[root.dataset.seg] || "level")), onChange: (v) => { p[root.dataset.seg] = /^\d+$/.test(v) ? Number(v) : v; if (root.dataset.seg === "writer" && p.kind === "practice") renderPlan(); else refreshSummary(); } }));
 }
 
 /** The plan's one-line summary, kept in step without redrawing the card. */
@@ -471,12 +473,13 @@ function onPlanClick(e) {
     p.skills = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
     if (!p.skills.length) p.skills = [k];
   }
-  if (b.dataset.style) p.style = b.dataset.style;
+  if (b.dataset.preset) p.preset = b.dataset.preset;
+  if (b.dataset.pmode) p.mode = b.dataset.pmode;
   if (b.dataset.grammar) { const g = b.dataset.grammar; p.grammar = p.grammar?.includes(g) ? p.grammar.filter((x) => x !== g) : [...(p.grammar || []), g]; }
   if (b.dataset.step) {
     const name = b.closest("[data-stepper]")?.dataset.stepper;
     const d = Number(b.dataset.step);
-    if (name === "count") p.count = Math.max(3, Math.min(15, (p.count || dictationDefaults(p.levelId || "B_SENIOR").count) + d));
+    if (name === "count") p.count = Math.max(6, Math.min(40, (p.count || 15) + d * (p.count >= 20 ? 5 : 1)));
     // Auto ↔ 3 … 12 questions in each part.
     if (name === "items") delete p.minutes;
     if (name === "items") p.items = !p.items ? (d > 0 ? 3 : undefined) : p.items + d < 3 ? undefined : Math.min(12, p.items + d);
@@ -586,7 +589,7 @@ async function withReview(p, pk) {
   const mem = classMemoryFor(p.levelId);
   const have = [...(pk.own || []), ...(pk.picked || []).map((english) => ({ english }))];
   const current = p.source?.kind === "unit" ? { bookId: p.source.bookId, unit: Math.min(...p.source.units) } : null;
-  const add = reviewWords(mem, { current, exclude: have, n: p.kind === "dictation" ? 4 : 6 });
+  const add = reviewWords(mem, { current, exclude: have, n: p.kind === "practice" ? 8 : 6 });
   if (!add.length) { toast(mem.items ? "No earlier words are due for review yet for this group — the plan uses this unit only." : "Nothing saved for this group yet, so there are no earlier words to review. Save a few pieces of work first.", "info", { ms: 4200 }); return pk; }
   toast(`${add.length} earlier ${add.length === 1 ? "word" : "words"} added for review — met before by this group and due again: ${add.map((w) => w.english).join(", ")}. Remove any in the next step.`, "ok", { ms: 5200 });
   return { ...pk, own: [...(pk.own || []), ...add.map((w) => ({ english: w.english, greek: w.greek || "" }))] };
@@ -594,7 +597,7 @@ async function withReview(p, pk) {
 
 async function make(generate) {
   const p = as.plan;
-  if (!p?.kind) { toast("Tell me what to make first — a test, a quiz, a read-aloud dictation or worksheets (Lingo Launcher + Dictation).", "warn"); return; }
+  if (!p?.kind) { toast("Tell me what to make first — a test, a quiz, a practice game or worksheets (Lingo Launcher + Dictation).", "warn"); return; }
   if (!p.levelId) { toast("Which class is it for? Choose it in the plan.", "warn"); return; }
   if (p.source?.kind === "unit" && (!p.source.bookId || !p.source.units?.length)) { toast("Choose the book and the unit in the plan.", "warn"); return; }
   if (p.source?.kind === "topic" && !String(p.source.topic || "").trim()) { toast("Type the topic or grammar point.", "warn"); return; }
@@ -604,12 +607,14 @@ async function make(generate) {
       applyTestPreset({ spec: planToTestSpec(p), picker: await withReview(p, pickerState(p)) });
       actions.go("tests");
       if (generate) await generateTestNow();
-    } else if (p.kind === "dictation") {
-      const d = dictationDefaults(p.levelId);
-      renderDictationView();
-      applyDictationPreset({ levelId: p.levelId, spec: { ...d, style: p.style || d.style, count: p.count || d.count, grammar: p.grammar || [], difficulty: p.difficulty || "level", greek: p.greek !== false, topic: p.note || "", source: p.writer || d.source, pictures: p.pictures !== false }, picker: await withReview(p, pickerState(p)) });
-      actions.go("dictation");
-      if (generate) await generateDictationNow();
+    } else if (p.kind === "practice") {
+      const pk = await withReview(p, pickerState(p));
+      // "Play it now" plays straight away with the coursebook's sentences (free); fresh sentences by Lingo
+      // are only written on Practice's own button, with the cost shown first.
+      const playNow = generate && p.writer !== "ai";
+      const opts = { levelId: p.levelId, mode: p.mode || null, title: p.title || "", preset: p.preset || null, count: p.count || null, useAi: p.writer === "ai" ? true : p.writer === "book" ? false : null, play: playNow };
+      if (pk && !pk.keep) startPractice({ ...opts, source: pk });
+      else startPractice({ ...opts, words: pk?.own || [] });
     } else {
       await makeWorksheets(p, generate);
     }

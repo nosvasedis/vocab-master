@@ -12,10 +12,10 @@ test("start screen: one button per class, the last class marked and first in the
 });
 
 test("start screen: a draft can be continued or closed, on the step it was left", () => {
-  const html = startHtml("dictation", { levelId: "A_SENIOR", draft: { title: "Primary Path 1 · Unit 4", sub: "A Senior", step: 2, levelId: "A_SENIOR" } });
+  const html = startHtml("test", { levelId: "A_SENIOR", draft: { title: "Primary Path 1 · Unit 4", sub: "A Senior", step: 2, levelId: "A_SENIOR" } });
   assert.match(html, /data-start="continue"/);
   assert.match(html, /data-start="discard"/);
-  assert.match(html, new RegExp(`Step 3 of ${START_COPY.dictation.steps.length} · Sentences`));
+  assert.match(html, new RegExp(`Step 3 of ${START_COPY.test.steps.length} · ${START_COPY.test.steps[2]}`));
   assert.match(html, /Or start a new one/);
   const saved = startHtml("test", { draft: { saved: true, title: "Unit 4 test", step: 3 } });
   assert.match(saved, /Open it/);

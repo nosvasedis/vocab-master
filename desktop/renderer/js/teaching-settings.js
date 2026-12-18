@@ -54,7 +54,7 @@ const fieldHead = (field) => `<div class="tc-field-head"><span class="tc-label" 
 export function teachingHtml() {
   return `<section class="settings-section tc" id="teachingStudio">
     <div class="set-pane-head tc-pane-head">${art("feature-preferences", { size: 36 })}<div><h4>My classes</h4>
-      <p class="hint">Set each class once. Lingo uses these defaults for every new test, worksheet and dictation; anything you ask for in a single task wins.</p></div></div>
+      <p class="hint">Set each class once. Lingo uses these defaults for every new test, worksheet and practice round; anything you ask for in a single task wins.</p></div></div>
 
     <div class="tc-classes" role="radiogroup" aria-label="Class">${LEVELS.map((id) => `
       <button type="button" role="radio" class="tc-class" data-teach="${id}" aria-checked="false" tabindex="-1" style="--lvl:var(--lvl-${id[0].toLowerCase()})">
@@ -196,7 +196,7 @@ export function mountTeaching(root, initial) {
     $p("teachSupportNote").textContent = SUPPORT_NOTE[p.support];
     $p("teachHelpNote").textContent = p.help === "auto"
       ? (greekOn(id, "auto") ? "Automatic: Greek help is on for A–C Senior." : "Automatic: English only from D Senior.")
-      : p.help === "greek" ? "New tests and dictations start with Greek help on." : "New tests and dictations start in English only.";
+      : p.help === "greek" ? "New tests and practice rounds start with Greek help on." : "New tests and practice rounds start in English only.";
     $p("teachFormat").textContent = FORMAT[p.goal](id);
     $p("teachExample").innerHTML = exampleHtml(id, p);
     $p("teachReset").disabled = !diff.length;

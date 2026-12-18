@@ -1,4 +1,5 @@
-/* Library — everything the teacher has made: worksheet units, unit tests and read-aloud dictations, with tabs,
+/* Library — everything the teacher has made: worksheet units, unit tests and practice sets (and read-aloud
+ * dictations made before Practice replaced them: they can still be shown on the projector or deleted), with tabs,
  * search, a class filter, open / delete, and backup & restore of all of it. Opening and deleting go through
  * js/made.js, so the maker that has an item open is told at once. */
 import { CLASS_PROFILES, getAllSavedSessions } from "../../app.js";
@@ -15,8 +16,10 @@ const KINDS = [
   ["all", "Everything", "library"],
   ["unit", "Worksheets", "file"],
   ["test", "Tests", "clipboard"],
-  ["dictation", "Dictations", "mic"],
+  ["practice", "Practice", "target"],
 ];
+// Read-aloud dictation was retired (Practice took its place); its tab shows only while old ones are kept.
+const OLD = ["dictation", "Old dictations", "mic"];
 let kind = "all";
 let layout = "grid";
 
@@ -63,6 +66,11 @@ export function initLibrary() {
     if (!card || !btn) return;
     const { id, type } = card.dataset;
     if (btn.dataset.act === "open") openMade(type, id);
+    if (btn.dataset.act === "play") actions.playPractice?.(id);
+    if (btn.dataset.act === "practise") {
+      const it = allItems().find((x) => x.type === type && x.id === id);
+      if (it) actions.startPractice?.({ levelId: it.level, words: practiceWordsOf(it), title: `${it.title} · Practice` });
+    }
     if (btn.dataset.act === "words") openMade("unit", id, { view: "words" });
     if (btn.dataset.act === "delete") deleteMade(type, id);
     if (btn.dataset.act === "project") {
@@ -87,12 +95,18 @@ function allItems() {
     words: (s.data?.lingoLauncher?.vocabulary || []).map((v) => v.english).filter(Boolean),
   }));
   const docs = recentDocs().map((d) => ({
-    type: d.kind === "dictation" ? "dictation" : "test", id: d.id, savedAt: d.savedAt || d.createdAt, level: d.meta?.classProfile, raw: d,
-    title: d.kind === "dictation" ? `${DICTATION_STYLES[d.sections?.[0]?.style]?.label || "Read-aloud"} dictation` : d.meta?.title || "Test",
+    type: ["dictation", "practice"].includes(d.kind) ? d.kind : "test", id: d.id, savedAt: d.savedAt || d.createdAt, level: d.meta?.classProfile, raw: d,
+    title: d.kind === "dictation" ? `${DICTATION_STYLES[d.sections?.[0]?.style]?.label || "Read-aloud"} dictation` : d.meta?.title || (d.kind === "practice" ? "Practice set" : "Test"),
     sub: `${CLASS_PROFILES[d.meta?.classProfile]?.label || ""} · Group ${d.meta?.teachingGroup || 1}${d.meta?.label || d.meta?.subtitle ? ` · ${d.meta.label || d.meta.subtitle}` : ""}`,
     words: (d.focusWords || []).map((w) => w.english).filter(Boolean),
   }));
   return [...units, ...docs].sort((a, b) => new Date(b.savedAt || 0) - new Date(a.savedAt || 0));
+}
+
+/** The words of a unit or a test, with their Greek, for a practice set. */
+function practiceWordsOf(it) {
+  if (it.type === "unit") return (it.raw.data?.lingoLauncher?.vocabulary || []).filter((v) => v.english).map((v) => ({ english: v.english, greek: v.greek || "" }));
+  return (it.raw.focusWords || []).filter((w) => w.english).map((w) => ({ english: w.english, greek: w.greek || "" }));
 }
 
 export function updateLibraryCount() {
@@ -104,7 +118,7 @@ export function updateLibraryCount() {
 function cardHtml(it, i) {
   const p = CLASS_PROFILES[it.level];
   const base = `class="lib-card" data-id="${esc(it.id)}" data-type="${it.type}" style="--lvl:${LEVEL_COLORS[it.level] || "var(--brand)"};animation-delay:${Math.min(i, 12) * 35}ms"`;
-  const kindChip = { unit: [icon("file", "i-xs"), "Worksheet unit"], test: [icon("clipboard", "i-xs"), "Test"], dictation: [icon("mic", "i-xs"), "Dictation"] }[it.type];
+  const kindChip = { unit: [icon("file", "i-xs"), "Worksheet unit"], test: [icon("clipboard", "i-xs"), "Test"], dictation: [icon("mic", "i-xs"), "Read-aloud dictation"], practice: [icon("target", "i-xs"), "Practice"] }[it.type];
   const top = `<div class="lib-top">
       <span class="lc-letter" title="${esc(p?.label || "")}">${esc((p?.label || "?").charAt(0))}</span>
       <div class="lib-title">
@@ -121,16 +135,22 @@ function cardHtml(it, i) {
     const secs = it.raw.sections || [];
     const skills = [...new Set(secs.map((s) => SKILLS[s.skill]?.icon).filter(Boolean))].join(" ");
     meta = `<span>${plural(secs.length, "part")} · ${esc(it.raw.meta?.points || "")} pts</span>${skills ? `<span>${skills}</span>` : ""}${it.raw.versionB ? `<span class="badge">A + B</span>` : ""}`;
+  } else if (it.type === "practice") {
+    const plays = it.raw.plays?.length || 0;
+    meta = `<span>${plural(it.raw.types?.length || 0, "exercise kind")}</span><span>${plays ? `played ${plural(plays, "time")} · best ${it.raw.best || 0}` : "not played yet"}</span>${it.raw.ai ? `<span class="badge">Lingo</span>` : ""}`;
   } else {
     const sec = it.raw.sections?.[0] || {};
-    meta = `<span>${plural(sec.sentences?.length || 0, "sentence")}</span>`;
+    meta = `<span>${plural(sec.sentences?.length || 0, "sentence")}</span><span class="badge" data-tip="Read-aloud dictation was replaced by Practice: show it on the projector, or delete it">Retired</span>`;
   }
+  const practise = it.words.length >= 4 ? `<button type="button" class="icon-btn" data-act="practise" data-tip="Practise these words (games and exercises)" aria-label="Practise these words">${icon("target", "i-sm")}</button>` : "";
   const actionsHtml = it.type === "unit"
     ? `<button type="button" class="btn btn-primary btn-sm" data-act="open">${icon("eye", "i-sm")}Open</button><button type="button" class="btn btn-ghost btn-sm" data-act="words" data-tip="Edit the word list">${icon("list", "i-sm")}Words</button>`
-    : `<button type="button" class="btn btn-primary btn-sm" data-act="open">${icon("eye", "i-sm")}Open</button>`;
+    : it.type === "practice" ? `<button type="button" class="btn btn-primary btn-sm" data-act="play">${icon("play", "i-sm")}Play</button><button type="button" class="btn btn-ghost btn-sm" data-act="open" data-tip="Change the words, exercises or players">${icon("sliders", "i-sm")}Change</button>`
+      : it.type === "dictation" ? "" : `<button type="button" class="btn btn-primary btn-sm" data-act="open">${icon("eye", "i-sm")}Open</button>`;
+  const project = it.type === "practice" ? "" : `<button type="button" class="icon-btn" data-act="project" data-tip="Show it on the projector" aria-label="Show on the projector">${icon("monitor", "i-sm")}</button>`;
   return `<article ${base}>${top}${words}
       <div class="lib-meta">${meta}<span class="lib-when">${icon("clock", "i-xs")}${esc(timeAgo(it.savedAt))}</span></div>
-      <div class="lib-actions">${actionsHtml}<span class="spacer"></span><button type="button" class="icon-btn" data-act="project" data-tip="Show it on the projector" aria-label="Show on the projector">${icon("monitor", "i-sm")}</button><button type="button" class="icon-btn danger" data-act="delete" data-tip="Delete" aria-label="Delete">${icon("trash", "i-sm")}</button></div>
+      <div class="lib-actions">${actionsHtml}<span class="spacer"></span>${it.type === "practice" ? "" : practise}${project}<button type="button" class="icon-btn danger" data-act="delete" data-tip="Delete" aria-label="Delete">${icon("trash", "i-sm")}</button></div>
     </article>`;
 }
 
@@ -143,18 +163,20 @@ export function renderLibrary() {
   const summary = $("libSummary");
   if (summary) {
     if (!all.length) {
-      summary.textContent = "Every worksheet unit, test and read-aloud dictation you make is saved here automatically.";
+      summary.textContent = "Every worksheet unit, test and practice set you make is saved here automatically.";
     } else {
       const parts = [
         count("unit") && plural(count("unit"), "worksheet unit"),
         count("test") && plural(count("test"), "test"),
-        count("dictation") && plural(count("dictation"), "read-aloud dictation"),
+        count("practice") && plural(count("practice"), "practice set"),
+        count("dictation") && plural(count("dictation"), "old dictation"),
       ].filter(Boolean);
       const last = all[0]?.savedAt ? ` · last saved ${timeAgo(all[0].savedAt)}` : "";
       summary.textContent = `${parts.join(", ")} on this computer${last}.`;
     }
   }
-  $("libTabs").innerHTML = KINDS.map(([k, label, ico]) => `<button type="button" class="lib-tab${kind === k ? " active" : ""}" data-lib-kind="${k}" aria-pressed="${kind === k}">${icon(ico, "i-sm")}${label}<small>${count(k)}</small></button>`).join("");
+  if (kind === "dictation" && !count("dictation")) kind = "all";
+  $("libTabs").innerHTML = [...KINDS, ...(count("dictation") ? [OLD] : [])].map(([k, label, ico]) => `<button type="button" class="lib-tab${kind === k ? " active" : ""}" data-lib-kind="${k}" aria-pressed="${kind === k}">${icon(ico, "i-sm")}${label}<small>${count(k)}</small></button>`).join("");
   $("libraryGrid").classList.toggle("is-list", layout === "list");
   const list = all.filter((it) => {
     if (kind !== "all" && it.type !== kind) return false;
@@ -169,7 +191,7 @@ export function renderLibrary() {
     grid.innerHTML = `<div class="empty" style="grid-column:1/-1">
       <div class="lib-empty-art"><img src="./assets/studio/empty-library.png" alt="" loading="lazy" /></div>
       <h3>Your library is empty</h3>
-      <p>Every worksheet unit, test and read-aloud dictation you make is saved here automatically.</p>
+      <p>Every worksheet unit, test and practice set you make is saved here automatically.</p>
       <button type="button" class="btn btn-primary" data-lib-new>${icon("plus", "i-sm")}Create your first unit</button>
     </div>`;
     grid.querySelector("[data-lib-new]").addEventListener("click", () => actions.go("setup"));
@@ -193,7 +215,7 @@ function exportBackup() {
   document.body.appendChild(a);
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-  toast(`Backing up ${[sessions.length && plural(sessions.length, "unit"), docs.length && plural(docs.length, "test and dictation", "tests and dictations")].filter(Boolean).join(" and ")}…`, "ok");
+  toast(`Backing up ${[sessions.length && plural(sessions.length, "unit"), docs.length && plural(docs.length, "test or practice set", "tests and practice sets")].filter(Boolean).join(" and ")}…`, "ok");
 }
 
 function importBackup(file) {
@@ -202,7 +224,7 @@ function importBackup(file) {
     try {
       const parsed = JSON.parse(String(reader.result || "{}"));
       const incoming = (Array.isArray(parsed) ? parsed : parsed.sessions || []).filter((s) => s && s.id && s.data && s.form);
-      const docs = (Array.isArray(parsed.docs) ? parsed.docs : []).filter((d) => d && d.id && (d.kind === "test" || d.kind === "dictation"));
+      const docs = (Array.isArray(parsed.docs) ? parsed.docs : []).filter((d) => d && d.id && ["test", "dictation", "practice"].includes(d.kind));
       if (!incoming.length && !docs.length) { toast("Nothing to restore in that file.", "error"); return; }
       if (incoming.length) {
         const byId = new Map((getAllSavedSessions() || []).map((s) => [s.id, s]));
@@ -217,7 +239,7 @@ function importBackup(file) {
       }
       reconcile();
       emit("library");
-      toast(`Restored ${[incoming.length && plural(incoming.length, "unit"), docs.length && plural(docs.length, "test and dictation", "tests and dictations")].filter(Boolean).join(" and ")}.`, "ok");
+      toast(`Restored ${[incoming.length && plural(incoming.length, "unit"), docs.length && plural(docs.length, "test or practice set", "tests and practice sets")].filter(Boolean).join(" and ")}.`, "ok");
     } catch (err) {
       toast(`That file couldn't be read: ${err.message}`, "error");
     }

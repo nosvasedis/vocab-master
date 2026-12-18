@@ -72,13 +72,14 @@ export function teachingBrief(level, kind = "worksheet", store = readTeaching())
     worksheet: "Vary sentence frames. Move from recognition to recall to use where the planned tasks allow. Give each closed gap one defensible answer from the allowed set.",
     test: "Keep parallel forms comparable. Check each key against the passage or script. Plausible distractors must be ruled out by evidence, not by reading difficulty. Open tasks need a clear audience and purpose.",
     dictation: "Write for the ear. Use distinct natural utterances and unambiguous references. Recycle a target in a new context only after covering other requested words.",
+    practice: "Write for quick, playful self-checking: one clear idea per sentence, the taught sense, everyday situations a child knows. Never a trick question; a false statement is clearly false to a child who knows the word.",
     vocabulary: "Confirm the intended sense, part of speech and idiomatic example agree. Prefer common, child-friendly chunks to literal Greek calques.",
   };
   return [
     "TEACHING GUIDE (" + band + "). Use only where compatible with explicit teacher choices, task rules, supplied sources, language restrictions and output schema.",
     sentenceGuidance(level),
     goal, SUPPORT[p.support], FOCUS[p.focus], specific[kind] || specific.worksheet,
-    kind === "vocabulary" ? "" : examGoal(level, p.goal),
+    kind === "vocabulary" || kind === "practice" ? "" : examGoal(level, p.goal),
     p.theme === "varied" ? "" : "For otherwise unspecified contexts prefer " + OPTIONS.theme[p.theme] + ".",
     "Use original material. Never label it an official exam. Check silently, without adding fields or commentary.",
   ].filter(Boolean).join("\n");

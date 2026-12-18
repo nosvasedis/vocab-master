@@ -13,7 +13,7 @@ const mode = values => {
 };
 export function latestMaterial(docs, units, level, group) {
   const match=meta=>meta?.classProfile===level && (meta.teachingGroup||1)===group;
-  const items=docs.filter(d=>["test","dictation"].includes(d?.kind) && match(d.meta)).map(d=>({kind:d.kind,id:d.id,at:Date.parse(d.savedAt)}));
+  const items=docs.filter(d=>["test","practice"].includes(d?.kind) && match(d.meta)).map(d=>({kind:d.kind,id:d.id,at:Date.parse(d.savedAt)}));
   for (const s of units) {
     if(match({...s.data?.meta,classProfile:s.profileId})) items.push({kind:"unit",id:s.id,at:Date.parse(s.savedAt)});
   }
