@@ -240,6 +240,7 @@ export function openSettings({ focusKey = true, tab = "ai", levelId = "" } = {})
         </div>
       </div>`,
     foot: `<button type="button" class="btn btn-danger-ghost btn-sm" id="setKeyRemove">Remove key</button>
+      <span class="set-autosave hidden" id="setAutosave">${icon("check-circle", "i-sm")}Students &amp; teams are saved as you go</span>
       <span class="spacer"></span>
       <button type="button" class="btn btn-secondary" data-close>Close</button>
       <button type="button" class="btn btn-primary" id="setSave">Save changes</button>`,
@@ -257,6 +258,7 @@ export function openSettings({ focusKey = true, tab = "ai", levelId = "" } = {})
       const where = desktop() ? "encrypted on this computer" : "in this browser";
       const syncRemoveVisibility = () => {
         q("#setKeyRemove").classList.toggle("hidden", activeTab !== "ai" || provider === "chatgpt");
+        q("#setAutosave")?.classList.toggle("hidden", activeTab !== "students");
       };
       const switchTab = (next) => {
         activeTab = next;

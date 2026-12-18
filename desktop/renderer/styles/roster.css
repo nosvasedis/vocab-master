@@ -1,78 +1,178 @@
-/* Settings → Students & teams (js/roster-ui.js). Uses the app's tokens, so it follows the light and dark themes. */
-.rs-body { min-height: 0; }
-.rs-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (max-width: 820px) { .rs-layout { grid-template-columns: 1fr; } }
-
-.rs-classes { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 0; }
-@media (max-width: 820px) { .rs-classes { flex-direction: row; flex-wrap: wrap; position: static; } }
-.rs-class {
-  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; text-align: left;
-  border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface);
-  color: var(--text); transition: border-color 150ms, background 150ms, box-shadow 150ms;
-}
-@media (max-width: 820px) { .rs-class { width: auto; } }
-.rs-class:hover { border-color: var(--border-strong); background: var(--surface-2); }
-.rs-class.on { border-color: var(--brand); background: var(--brand-soft); box-shadow: inset 3px 0 0 var(--brand); }
-.rs-class-dot {
-  flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center;
-  font: 800 14px var(--font-ui); color: #fff; background: var(--lvl, var(--brand));
-}
-.rs-class-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
-.rs-class-t b { font-weight: 700; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rs-class-t small { font-size: 12px; color: var(--text-3); }
-.rs-new { border-style: dashed; color: var(--brand-ink); background: transparent; }
-.rs-new > .i { flex: none; width: 32px; height: 18px; }
-.rs-new.on { border-style: solid; }
-
+/* Settings → Students & teams (js/roster-ui.js). Uses the app's tokens, so it follows the light and dark themes.
+   Class colours come from the level (--lvl-a…e in base.css); team colours from each team's crest. */
+.rs-body { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
 .rs-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.rs-card { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--surface); }
-.rs-card h5 { margin: 0; font-size: 14px; font-weight: 750; }
-.rs-card h5 em { font-style: normal; font-weight: 650; color: var(--text-3); margin-left: 4px; }
-.rs-card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.rs-card-head h5 { margin-right: auto; }
-.rs-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
-.rs-row .field { margin: 0; }
-.rs-grow { flex: 1; min-width: 200px; }
-.rs-level { min-width: 150px; }
-.rs-del { margin-left: auto; }
-.rs-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.rs-names { resize: vertical; min-height: 40px; line-height: 1.45; padding-top: 9px; font-family: var(--font-ui); }
-.rs-add { display: flex; gap: 8px; align-items: flex-start; }
-.rs-add .rs-names { flex: 1; }
-.rs-add .btn { height: 40px; }
-.rs-empty { color: var(--text-3); font-size: 13px; margin: 2px 0; }
+.rs-cap { font: 650 12px var(--font-ui); color: var(--text-3); }
 
-.rs-students { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px; }
-.rs-student {
-  display: grid; grid-template-columns: 22px auto minmax(0, 1fr) 118px auto; align-items: center; gap: 6px;
-  padding: 4px 4px 4px 8px; border-radius: var(--radius); background: var(--surface-2);
-  border: 1px solid color-mix(in srgb, var(--av) 22%, var(--border));
+/* ---- class tabs ---- */
+.rs-classbar { display: flex; flex-wrap: wrap; gap: 8px; }
+.rs-ctab {
+  display: inline-flex; align-items: center; gap: 9px; max-width: 240px; padding: 6px 14px 6px 6px; text-align: left;
+  border-radius: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  transition: border-color 150ms, background 150ms, box-shadow 150ms, transform 150ms;
 }
-.rs-num { font: 700 11px var(--font-ui); color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
-.rs-av { border-radius: 50%; line-height: 0; transition: transform 160ms; }
-.rs-av:hover { transform: scale(1.1); }
-.rs-av:focus-visible, .rs-crest:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.rs-student .input, .rs-student .select { height: 34px; min-height: 34px; font-size: 13.5px; }
-.rs-pname { font-weight: 650; }
-.rs-team { line-height: 32px; padding-left: 10px; border-left: 4px solid var(--team) !important; }
-.rs-x { color: var(--text-3); }
-.rs-x:hover { color: var(--danger-ink); background: var(--danger-soft); }
+.rs-ctab:hover { border-color: var(--border-strong); background: var(--surface-2); }
+.rs-ctab:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.rs-ctab.on { border-color: color-mix(in srgb, var(--lvl) 55%, var(--border)); background: color-mix(in srgb, var(--lvl) 10%, var(--surface)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--lvl) 55%, transparent), var(--shadow-sm); }
+.rs-ctab-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.rs-ctab-t b { font-weight: 700; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-ctab-t small { font-size: 11.5px; color: var(--text-3); }
+.rs-cbadge {
+  flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center;
+  font: 800 14px var(--font-display, var(--font-ui)); color: #fff; background: var(--lvl, var(--brand));
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.14);
+}
+.rs-cbadge.lg { width: 52px; height: 52px; border-radius: 15px; font-size: 22px; }
+.rs-cnew { padding: 6px 14px; border-style: dashed; color: var(--brand-ink); background: transparent; font: 700 13px var(--font-ui); min-height: 46px; }
+.rs-cnew .i { width: 16px; height: 16px; }
+.rs-cnew.on { border-style: solid; background: var(--brand-soft); border-color: var(--brand); }
+
+/* ---- cards ---- */
+.rs-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--surface); }
+.rs-card h5 { margin: 0; font-size: 15px; font-weight: 750; }
+.rs-card .field { margin: 0; }
+.rs-ico { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--brand-ink); background: var(--brand-soft); }
+.rs-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.rs-create-head { display: flex; gap: 12px; align-items: center; }
+.rs-create-head .hint { margin: 2px 0 0; }
+.rs-create .rs-names { height: auto; min-height: 128px; }
+.rs-names { resize: vertical; min-height: 40px; line-height: 1.45; padding-top: 9px; font-family: var(--font-ui); }
+
+/* ---- class header: name + level ---- */
+.rs-head { flex-direction: row; align-items: center; gap: 14px; padding: 12px 16px; background: linear-gradient(100deg, color-mix(in srgb, var(--lvl) 9%, var(--surface)), var(--surface) 70%); border-color: color-mix(in srgb, var(--lvl) 25%, var(--border)); }
+.rs-head-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
+.rs-name-wrap { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; max-width: 100%; border-radius: 10px; padding: 0 8px; margin-left: -8px; border: 1px solid transparent; cursor: text; transition: border-color 150ms, background 150ms; }
+.rs-name-wrap:hover { border-color: var(--border); background: var(--surface); }
+.rs-name-wrap:focus-within { border-color: var(--brand); background: var(--surface); box-shadow: 0 0 0 3px var(--brand-soft); }
+.rs-name-wrap > .i { color: var(--text-3); opacity: 0.7; flex: none; }
+.rs-name-wrap:focus-within > .i { opacity: 0; }
+.rs-cname { field-sizing: content; min-width: 6ch; max-width: 100%; height: 38px; border: 0; background: transparent; color: var(--text); font: 800 20px/1 var(--font-display, var(--font-ui)); outline: none; padding: 0; }
+.rs-head-level { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.rs-levels { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.rs-lvl {
+  height: 30px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface);
+  font: 700 12.5px var(--font-ui); color: var(--text-2); transition: background 150ms, color 150ms, border-color 150ms;
+}
+.rs-lvl small { font: inherit; font-weight: 600; opacity: 0.75; }
+.rs-lvl:hover { border-color: color-mix(in srgb, var(--lvl) 50%, var(--border)); color: var(--text); }
+.rs-lvl:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.rs-lvl.on { background: var(--lvl); border-color: var(--lvl); color: #fff; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.14); }
+.rs-lvl.none.on { background: var(--surface-3); border-color: var(--border-strong); color: var(--text); box-shadow: none; }
+
+/* ---- Students | Teams ---- */
+.rs-view { gap: 14px; }
+.rs-viewbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rs-views { display: inline-flex; padding: 3px; gap: 2px; border-radius: 12px; background: var(--surface-3); border: 1px solid var(--border); margin-right: auto; }
+.rs-views button { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 9px; font: 700 13px var(--font-ui); color: var(--text-2); }
+.rs-views button em { font-style: normal; font-weight: 700; font-size: 11.5px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center; background: var(--surface); color: var(--text-3); }
+.rs-views button:hover { color: var(--text); }
+.rs-views button.on { color: var(--text); background: var(--surface); box-shadow: var(--shadow-xs); }
+.rs-views button.on em { background: var(--brand-soft); color: var(--brand-ink); }
+.rs-views button:focus-visible, .rs-seg button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.rs-tools { display: flex; align-items: center; gap: 8px; }
 
 .rs-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 11px; background: var(--surface-3); border: 1px solid var(--border); }
-.rs-seg button { height: 30px; padding: 0 12px; border-radius: 8px; font: 650 12.5px var(--font-ui); color: var(--text-2); }
+.rs-seg button { min-width: 34px; height: 28px; padding: 0 10px; border-radius: 8px; font: 700 13px var(--font-ui); color: var(--text-2); }
 .rs-seg button:hover { color: var(--text); }
 .rs-seg button.on { color: var(--text); background: var(--surface); box-shadow: var(--shadow-xs); }
-.rs-teams { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 8px; }
-@media (max-width: 900px) { .rs-teams { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.rs-teamcard {
-  display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: var(--radius);
-  background: color-mix(in srgb, var(--team) 9%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--team) 35%, var(--border));
+.rs-seg + .rs-cap { margin: 0 4px 0 -2px; }
+
+/* ---- Students ---- */
+.rs-add {
+  display: flex; gap: 8px; align-items: flex-start; padding: 5px 5px 5px 12px; border-radius: 14px;
+  border: 1.5px dashed color-mix(in srgb, var(--brand) 45%, var(--border)); background: color-mix(in srgb, var(--brand) 4%, var(--surface));
+  transition: border-color 150ms, box-shadow 150ms;
 }
+.rs-add:focus-within { border-style: solid; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.rs-add-ico { flex: none; display: grid; place-items: center; height: 34px; color: var(--brand-ink); }
+.rs-add-in { flex: 1; min-width: 0; height: 34px; border: 0; background: transparent; color: var(--text); font-size: 14px; outline: none; resize: none; padding: 7px 0 0; overflow-y: auto; overflow-x: hidden; white-space: pre; }
+.rs-add-in::placeholder { color: var(--text-3); }
+.rs-add .btn { height: 34px; flex: none; }
+
+.rs-students { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.rs-student {
+  position: relative; display: flex; align-items: center; gap: 8px; min-width: 0;
+  padding: 6px 6px 6px 6px; border-radius: 14px; background: var(--surface-2);
+  border: 1px solid color-mix(in srgb, var(--av) 20%, var(--border)); transition: border-color 150ms, box-shadow 150ms;
+}
+.rs-student:hover { border-color: color-mix(in srgb, var(--av) 40%, var(--border)); }
+.rs-student:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.rs-av { position: relative; flex: none; border-radius: 50%; line-height: 0; transition: transform 160ms; }
+.rs-av .av.sm { --s: 36px; }
+.rs-av:hover { transform: scale(1.08); }
+.rs-av-edit { position: absolute; right: -3px; bottom: -3px; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--text-2); box-shadow: var(--shadow-xs); opacity: 0; transition: opacity 150ms; }
+.rs-av-edit .i { width: 10px; height: 10px; }
+.rs-av:hover .rs-av-edit, .rs-av:focus-visible .rs-av-edit { opacity: 1; }
+.rs-av:focus-visible, .rs-crest:focus-visible, .rs-tpill:focus-visible, .rs-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.rs-pname { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text); font: 650 14px var(--font-ui); outline: none; text-overflow: ellipsis; }
+.rs-pname:hover { border-color: var(--border); background: var(--surface); }
+.rs-pname:focus { border-color: var(--border-strong); background: var(--surface); }
+.rs-tpill {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 112px; height: 28px; padding: 0 9px 0 3px; border-radius: 14px;
+  font: 700 12px var(--font-ui); color: color-mix(in srgb, var(--team) 72%, var(--text));
+  background: color-mix(in srgb, var(--team) 13%, var(--surface)); border: 1px solid color-mix(in srgb, var(--team) 32%, transparent);
+  transition: background 150ms, transform 150ms;
+}
+.rs-tpill > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-tpill:hover { background: color-mix(in srgb, var(--team) 22%, var(--surface)); }
+.rs-tpill:active { transform: scale(0.95); }
+.rs-tpill .crest.xs { --s: 22px; }
+.rs-x { flex: none; color: var(--text-3); opacity: 0.55; transition: opacity 150ms; }
+.rs-student:hover .rs-x, .rs-x:focus-visible { opacity: 1; }
+.rs-x:hover { color: var(--danger-ink); background: var(--danger-soft); }
+
+.rs-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 26px 16px 22px; border-radius: 14px; background: var(--surface-2); }
+.rs-empty b { font-size: 14.5px; margin-top: 4px; }
+.rs-empty p { margin: 0; max-width: 420px; font-size: 13px; color: var(--text-3); line-height: 1.45; }
+
+/* ---- Teams board ---- */
+.rs-hint { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 12.5px; color: var(--text-3); }
+.rs-hint .i { flex: none; }
+.rs-hint b { color: var(--text); }
+.rs-hint.warn { color: var(--warning-ink); }
+.rs-board { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+@media (max-width: 900px) { .rs-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.rs-team {
+  display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 170px; padding: 10px; border-radius: 16px;
+  background: color-mix(in srgb, var(--team) 7%, var(--surface-2)); border: 1.5px solid color-mix(in srgb, var(--team) 28%, var(--border));
+  transition: border-color 150ms, background 150ms, box-shadow 150ms;
+}
+.rs-board.dragging .rs-team, .rs-board.picking .rs-team:not(.here) { border-style: dashed; }
+.rs-board.picking .rs-team:not(.here) { cursor: pointer; }
+.rs-board.picking .rs-team:not(.here):hover,
+.rs-team.over { border-style: solid; border-color: var(--team); background: color-mix(in srgb, var(--team) 15%, var(--surface-2)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--team) 20%, transparent); }
+.rs-team-head { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid color-mix(in srgb, var(--team) 20%, var(--border)); }
 .rs-crest { flex: none; border-radius: 12px; line-height: 0; transition: transform 160ms; }
+.rs-crest .crest.md { --s: 46px; }
 .rs-crest:hover { transform: scale(1.06) rotate(-3deg); }
-.rs-team-t { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
-.rs-team-t .input { height: 34px; min-height: 34px; font-weight: 700; }
-.rs-team-t small { font-size: 11.5px; color: var(--text-3); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rs-team-t { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.rs-tname { width: 100%; height: 30px; padding: 0 6px; margin-left: -6px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text); font: 800 15px var(--font-display, var(--font-ui)); outline: none; }
+.rs-tname:hover { border-color: color-mix(in srgb, var(--team) 30%, var(--border)); background: var(--surface); }
+.rs-tname:focus { border-color: var(--team); background: var(--surface); }
+.rs-team-t small { font-size: 11.5px; font-weight: 650; color: color-mix(in srgb, var(--team) 60%, var(--text-3)); }
+.rs-members { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; }
+.rs-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 32px; padding: 0 11px 0 4px; border-radius: 16px;
+  background: var(--surface); border: 1px solid var(--border); font: 650 13px var(--font-ui); color: var(--text);
+  cursor: grab; transition: transform 150ms, box-shadow 150ms, border-color 150ms, opacity 150ms;
+}
+.rs-chip > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-chip .av.xs { --s: 24px; }
+.rs-chip:hover { border-color: var(--border-strong); box-shadow: var(--shadow-xs); transform: translateY(-1px); }
+.rs-chip:active { cursor: grabbing; }
+.rs-chip.dragging { opacity: 0.35; }
+.rs-chip.picked { border-color: var(--team); background: color-mix(in srgb, var(--team) 16%, var(--surface)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--team) 25%, transparent); transform: translateY(-2px); }
+.rs-team-empty { margin: auto 0; text-align: center; font-size: 12.5px; color: var(--text-3); padding: 12px 0; border-radius: 10px; border: 1px dashed var(--border); }
+.rs-drop-here {
+  margin-top: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; border-radius: 10px;
+  font: 700 12.5px var(--font-ui); color: color-mix(in srgb, var(--team) 75%, var(--text));
+  border: 1.5px dashed color-mix(in srgb, var(--team) 50%, var(--border)); background: var(--surface);
+}
+.rs-drop-here:hover { background: color-mix(in srgb, var(--team) 12%, var(--surface)); border-style: solid; }
+
+/* ---- delete ---- */
+.rs-danger { display: flex; align-items: center; gap: 10px; padding: 0 2px; }
 
 /* The arcade's avatar and crest pickers, opened from Settings: they bring the arcade's dark stage with them. */
 .rs-avp-host { position: fixed; inset: 0; z-index: 420; }
@@ -80,3 +180,12 @@
 
 /* Settings opened from inside Lingo Arcade sits above it. */
 body:has(> #overlayRoot > .arcade) .dialog-backdrop { z-index: 360; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rs-chip, .rs-av, .rs-crest, .rs-tpill, .rs-ctab { transition: none; }
+  .rs-chip:hover, .rs-chip.picked, .rs-av:hover, .rs-crest:hover { transform: none; }
+}
+
+/* The Settings footer says that this tab needs no Save. */
+.set-autosave { display: inline-flex; align-items: center; gap: 6px; font: 650 12.5px var(--font-ui); color: var(--success-ink, var(--text-3)); }
+.set-autosave.hidden { display: none; }
