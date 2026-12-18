@@ -1,7 +1,7 @@
 /* Practice — turns a set's words (and Lingo's content, when it wrote some) into questions (pure; tested in Node).
  * Each play builds a fresh round, so a saved set can be played again and again without repeating itself.
  * Item: { id, type, kind, words: [english…] (what it practises), …what its screen needs }. */
-import { TYPES, key, hasPic, hasGreek, findWord, gapSentence, orderSentence, levelIdx, supportRules } from "./catalog.js";
+import { TYPES, key, hasPic, clearPic, hasGreek, findWord, gapSentence, orderSentence, levelIdx, supportRules } from "./catalog.js";
 
 /** A small seeded random (tests and "play the same round again"). */
 export function seeded(seed = 1) {
@@ -109,7 +109,7 @@ const MAKE = {
     const opts = distractors(w, ctx.pool, ctx.rules.options - 1, ctx.rnd).map((d) => inflect(d, w.english, g.answer));
     const options = uniq([g.answer, ...opts]);
     if (options.length < 3) return null;
-    return { ask: "Choose the word for the gap.", text: g.text, gap: true, answer: g.answer, options: shuffled(options, ctx.rnd), ...clueOf(w, { ...ctx, pictures: false }) };
+    return { ask: "Choose the word for the gap.", text: g.text, gap: true, answer: g.answer, options: shuffled(options, ctx.rnd), ...clueOf(w, { ...ctx, pictures: false, greek: ctx.greek && ctx.support === "guided" }) };
   },
   typegap(w, ctx) {
     const g = aiGap(w, ctx) || gapSentence(w);
@@ -128,9 +128,9 @@ const MAKE = {
   truefalse(w, ctx) {
     const ai = ctx.ai?.[key(w)]?.truth;
     if (ai && ctx.rnd() < 0.75) return { ask: "True or false?", text: ai.statement, tf: true, answer: ai.true ? "True" : "False", options: ["True", "False"], explain: ai.true ? "" : ai.fix || "" };
-    const other = shuffled(ctx.pool.filter((o) => key(o) !== key(w) && (hasPic(w) ? true : hasGreek(o))), ctx.rnd)[0];
+    const other = shuffled(ctx.pool.filter((o) => key(o) !== key(w) && (clearPic(w) ? true : hasGreek(o))), ctx.rnd)[0];
     const truth = !other || ctx.rnd() < 0.5;
-    if (hasPic(w)) {
+    if (clearPic(w)) {
       return { ask: "Is this right?", pic: firstPic(w), text: truth ? w.english : other.english, tf: true, answer: truth ? "True" : "False", options: ["True", "False"], explain: truth ? "" : `It is “${w.english}”.` };
     }
     if (!ctx.greek || !hasGreek(w)) return null;
@@ -192,7 +192,7 @@ const MAKE = {
 const MAKE_MANY = {
   match(ws, ctx) {
     const useGreek = ctx.greek && ws.every((w) => hasGreek(w));
-    const usePic = !useGreek && ws.every((w) => hasPic(w));
+    const usePic = !useGreek && ws.every((w) => clearPic(w));
     if (!useGreek && !usePic) return null;
     const right = shuffled(ws.map((w) => ({ word: w.english, text: useGreek ? greekOf(w) : "", pic: usePic ? firstPic(w) : "" })), ctx.rnd);
     if (new Set(right.map((r) => (r.text || r.pic).toLowerCase())).size < ws.length) return null;
@@ -200,7 +200,7 @@ const MAKE_MANY = {
   },
   memory(ws, ctx) {
     const useGreek = ctx.greek && ws.every((w) => hasGreek(w));
-    const usePic = ws.every((w) => hasPic(w));
+    const usePic = ws.every((w) => clearPic(w));
     if (!useGreek && !usePic) return null;
     const cards = shuffled(ws.flatMap((w) => [{ word: w.english, face: "word", text: w.english }, { word: w.english, face: usePic ? "pic" : "greek", text: usePic ? "" : greekOf(w), pic: usePic ? firstPic(w) : "" }]), ctx.rnd);
     return { ask: "Find the pairs!", cards };
@@ -216,8 +216,8 @@ const MAKE_MANY = {
   speed(ws, ctx) {
     const rounds = shuffled(ws, ctx.rnd).map((w, i) => {
       const truth = i % 2 === 0 ? ctx.rnd() < 0.7 : ctx.rnd() < 0.4;
-      const other = shuffled(ctx.pool.filter((o) => key(o) !== key(w) && (hasPic(w) || hasGreek(o))), ctx.rnd)[0];
-      const pic = hasPic(w) && (!ctx.greek || !hasGreek(w) || ctx.rnd() < 0.5);
+      const other = shuffled(ctx.pool.filter((o) => key(o) !== key(w) && (clearPic(w) || hasGreek(o))), ctx.rnd)[0];
+      const pic = clearPic(w) && (!ctx.greek || !hasGreek(w) || ctx.rnd() < 0.5);
       if (!pic && !(ctx.greek && hasGreek(w))) return null;
       const show = truth || !other ? w.english : other.english;
       return { word: w.english, pic: pic ? firstPic(w) : "", text: pic ? "" : greekOf(w), show, truth: show === w.english };
@@ -297,7 +297,7 @@ export function buildRound(words, o = {}) {
   rules.options = Math.max(3, rules.options + supportRules(o.support).options);
   if (o.support === "guided") rules.hide = Math.max(0.25, rules.hide - 0.1);
   if (o.support === "stretch") rules.hide = Math.min(0.7, rules.hide + 0.1);
-  const ctx = { pool, rnd, rules, greek: o.greek !== false, pictures: o.pictures !== false, ai: o.ai || null, aiSets: o.aiSets || null, usedSets: new Set() };
+  const ctx = { pool, rnd, rules, greek: o.greek !== false, pictures: o.pictures !== false, ai: o.ai || null, aiSets: o.aiSets || null, usedSets: new Set(), support: o.support || "balanced" };
   const count = Math.max(1, Math.min(60, Math.round(o.count || 10)));
   const focus = new Set((o.focus || []).map(key));
   // Words come round fairly: the least asked first (focus words count as asked less), never the same twice in a row.

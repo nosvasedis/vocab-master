@@ -205,15 +205,20 @@ function tiles(host, item, c, { words = false } = {}) {
   const draw = () => {
     line.innerHTML = target.map((_, k) => {
       const p = placed[k];
-      return p ? `<button type="button" class="pq-tile in${p.hint ? " hinted" : ""}" data-back="${k}">${esc(p.t)}</button>` : `<span class="pq-slot${k === placed.length ? " on" : ""}"></span>`;
+      return p ? `<button type="button" class="pq-tile in${p.hint ? " hinted" : ""}${k === placed.length - 1 && fresh ? " new" : ""}" data-back="${k}">${esc(p.t)}</button>` : `<span class="pq-slot${k === placed.length ? " on" : ""}"></span>`;
     }).join("");
-    poolEl.innerHTML = pool.map((p, k) => `<button type="button" class="pq-tile${p.used ? " used" : ""}" data-tile="${k}" ${p.used ? "disabled" : ""} style="--i:${k}">${esc(p.t)}</button>`).join("");
+    // The pool is drawn once; later only each tile's "used" state changes (no flicker on every tap).
+    if (!poolEl.childElementCount) poolEl.innerHTML = pool.map((p, k) => `<button type="button" class="pq-tile" data-tile="${k}" style="--i:${k}">${esc(p.t)}</button>`).join("");
+    poolEl.querySelectorAll("[data-tile]").forEach((b, k) => { b.classList.toggle("used", pool[k].used); b.disabled = pool[k].used || over; });
+    fresh = false;
   };
+  let fresh = false;
   const take = (k, hint = false) => {
     const p = pool[k];
     if (over || !p || p.used) return;
     p.used = true;
     placed.push({ ...p, hint });
+    fresh = true;
     c.sfx.tap?.({ gain: 0.6 });
     draw();
     if (placed.length === target.length) judge();
@@ -496,7 +501,7 @@ function rain(host, item, c) {
       d.className = "pq-drop";
       d.textContent = w;
       const dur = (6.5 + Math.random() * 2.5) * slow * (reduced() ? 1.4 : 1);
-      d.style.cssText = `left:${8 + lanes[k] * (84 / Math.max(1, rd.options.length - 1))}%;animation-duration:${dur}s;animation-delay:${k * 0.35}s`;
+      d.style.cssText = `left:${14 + lanes[k] * (72 / Math.max(1, rd.options.length - 1))}%;animation-duration:${dur}s;animation-delay:${k * 0.35}s`;
       d.addEventListener("click", () => decide(w === rd.word, d));
       if (w === rd.word) d.addEventListener("animationend", () => decide(false, null, true));
       sky.append(d);

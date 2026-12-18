@@ -263,7 +263,7 @@ function recordsHtml() {
     <span class="pr-muted">${plural(list.length, "round")} · kept on this computer</span></div>`;
   const leaders = (cls ? cls.players.map((p) => ({ p, cls })) : classes.flatMap((c) => c.players.map((p) => ({ p, cls: c }))))
     .map(({ p, cls: c }) => ({ p, c, r: progressOf(p.id) })).filter((x) => x.r.xp > 0).sort((a, b) => b.r.xp - a.r.xp).slice(0, 10);
-  const board = `<section class="pr-panel"><h3>${icon("trophy", "i-sm")}Leaderboard</h3>${leaders.length ? `<ol class="pr-board">${leaders.map(({ p, c, r }, i) => { const look = playerLook(c, p); const lv = levelOf(r.xp); return `<li><span class="pr-rank r${i + 1}">${i + 1}</span>${avatarDisc(look.emoji, look.color)}<span class="pr-board-t"><b>${esc(p.name)}</b><small>${cls ? "" : `${esc(c.name)} · `}Level ${lv.level} · ${Object.keys(r.trophies).length} trophies</small></span><b class="pr-board-xp">${r.xp} XP</b></li>`; }).join("")}</ol>` : `<p class="pr-muted">Play a round on your own, in turns or in teams and the children appear here.</p>`}</section>`;
+  const board = `<section class="pr-panel"><h3>${icon("trophy", "i-sm")}Leaderboard</h3>${leaders.length ? `<ol class="pr-board">${leaders.map(({ p, c, r }, i) => { const look = playerLook(c, p); const lv = levelOf(r.xp); return `<li><span class="pr-rank r${i + 1}">${i + 1}</span>${avatarDisc(look.emoji, look.color)}<span class="pr-board-t"><b>${esc(p.name)}</b><small>${cls ? "" : `${esc(c.name)} · `}Level ${lv.level} · ${plural(Object.keys(r.trophies).length, "trophy", "trophies")}</small></span><b class="pr-board-xp">${r.xp} XP</b></li>`; }).join("")}</ol>` : `<p class="pr-muted">Play a round on your own, in turns or in teams and the children appear here.</p>`}</section>`;
   const rounds = `<section class="pr-panel wide"><h3>${icon("clock", "i-sm")}Rounds played</h3>${list.length ? `<div class="pr-rounds">${list.slice(0, 40).map((h) => `<button type="button" class="pr-round" data-round="${esc(h.id)}">
       <span class="pr-round-stars" aria-label="${h.stars} stars">${[0, 1, 2].map((k) => `<i class="${k < h.stars ? "on" : ""}">★</i>`).join("")}</span>
       <span class="pr-round-t"><b>${esc(h.title)}</b><small>${esc([h.className, { solo: "On my own", players: "Turns", teams: "Teams", class: "Whole class" }[h.mode], timeAgo(h.at)].filter(Boolean).join(" · "))}</small></span>
@@ -287,16 +287,16 @@ function renderSetup() {
       <div class="mk-acts">${makerActsHtml("practice", { open: !!set })}</div></header>
     <div class="pr-setup">
       <div class="pr-main">
-        <section class="pr-card" aria-labelledby="prWords"><header class="pr-card-h"><span class="pr-n">1</span><div><h2 id="prWords">The words</h2><p>A unit or several, some of their parts, pages, or single words — and any of your own.</p></div></header>
+        <section class="pr-step" aria-labelledby="prWords"><header class="pr-step-h"><span class="pr-n">1</span><div><h2 id="prWords">The words</h2><p>A unit or several, some of their parts, pages, or single words — and any of your own.</p></div></header>
           <div class="pr-quick" data-quick></div>
           <div class="pr-pages"><label class="field"><span class="label">Or by page</span><span class="pr-pages-row"><input class="input" data-pages placeholder="e.g. 24–27, 31" value="${esc(ps.pages)}" aria-label="Pages" /><select class="select" data-pages-src aria-label="Which book">${[["sb", "Student’s Book"], ["wb", "Workbook"], ["both", "Both"]].map(([v, l]) => `<option value="${v}" ${ps.pagesSrc === v ? "selected" : ""}>${l}</option>`).join("")}</select><button type="button" class="btn btn-secondary" data-act="pages">Use these pages</button></span></label></div>
           <div class="pr-picker" data-picker></div>
         </section>
-        <section class="pr-card" aria-labelledby="prTypes"><header class="pr-card-h"><span class="pr-n">2</span><div><h2 id="prTypes">The exercises</h2><p>A ready mix, or choose the kinds yourself. Each round mixes them and never asks the same word twice in a row.</p></div></header>
+        <section class="pr-step" aria-labelledby="prTypes"><header class="pr-step-h"><span class="pr-n">2</span><div><h2 id="prTypes">The exercises</h2><p>A ready mix, or choose the kinds yourself. Each round mixes them and never asks the same word twice in a row.</p></div></header>
           <div data-types></div></section>
-        <section class="pr-card" aria-labelledby="prWho"><header class="pr-card-h"><span class="pr-n">3</span><div><h2 id="prWho">Who plays</h2><p>Your classes and their animals are the same as in the Lingo Arcade.</p></div></header>
+        <section class="pr-step" aria-labelledby="prWho"><header class="pr-step-h"><span class="pr-n">3</span><div><h2 id="prWho">Who plays</h2><p>Your classes and their animals are the same as in the Lingo Arcade.</p></div></header>
           <div data-who></div></section>
-        <section class="pr-card" aria-labelledby="prOpts"><header class="pr-card-h"><span class="pr-n">4</span><div><h2 id="prOpts">Options</h2><p>Set from the class’s settings in Settings → My classes; change them for this round.</p></div></header>
+        <section class="pr-step" aria-labelledby="prOpts"><header class="pr-step-h"><span class="pr-n">4</span><div><h2 id="prOpts">Options</h2><p>Set from the class’s settings in Settings → My classes; change them for this round.</p></div></header>
           <div data-opts></div></section>
       </div>
       <aside class="pr-side" data-side></aside>
@@ -427,9 +427,12 @@ function renderSide() {
   if (words.length < 4) warn.push("Choose at least 4 words.");
   if (!types.length) warn.push("Choose at least one kind of exercise.");
   const na = unplayable(words, types, { greek: greekOn(), ai: ps.ai?.byWord || null });
-  if (na.length && words.length >= 4) warn.push(`${na.map((u) => TYPES[u.type].name).join(", ")}: ${na.length === 1 ? "can’t be played with these words" : "can’t be played with these words"}${na.some((u) => TYPES[u.type].ai === "required") ? " (riddles need Lingo’s sentences)" : ""}.`);
+  // A ready mix just leaves out what these words can't make; the teacher's own choice is told why.
+  const naText = na.length && words.length >= 4 ? `${na.map((u) => TYPES[u.type].name).join(", ")}: not for these words${na.some((u) => TYPES[u.type].ai === "required") ? " (riddles need Lingo’s sentences)" : ""}, so ${na.length === 1 ? "it is" : "they are"} left out.` : "";
+  if (naText && ps.preset === "custom") warn.push(naText);
+  if (words.length >= 4 && types.length && na.length === types.length) warn.push("None of the chosen exercises can be made with these words — choose another kind.");
   if ((ps.who.mode === "players" || ps.who.mode === "teams") && !(cls?.players?.length)) warn.push("Add children to a class, or choose “Whole class”.");
-  const blocked = words.length < 4 || !types.length || ((ps.who.mode === "players" || ps.who.mode === "teams") && !(cls?.players?.length));
+  const blocked = words.length < 4 || !types.length || na.length === types.length || ((ps.who.mode === "players" || ps.who.mode === "teams") && !(cls?.players?.length));
   const playable = types.filter((t) => !na.some((u) => u.type === t));
   const sum = root.querySelector("[data-pr-sum]");
   if (sum) sum.textContent = [CLASS_PROFILES[ps.levelId]?.label, plural(words.length, "word"), plural(types.length, "exercise type")].join(" · ");

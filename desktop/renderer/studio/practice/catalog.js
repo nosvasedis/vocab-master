@@ -10,6 +10,8 @@ const singleWord = (w) => /^[a-z][a-z'-]*$/i.test(String(w?.english || "").trim(
 const shortPhrase = (w) => /^[a-z][a-z' -]*$/i.test(String(w?.english || "").trim()) && String(w.english).trim().split(/\s+/).length <= 3;
 /** A word with a real picture (an illustrated "@w-…" token or an emoji), not text. */
 export const hasPic = (w) => /@(?:w|c|ui)-|\p{Extended_Pictographic}/u.test(String(w?.emojis || ""));
+/** A picture that can stand alone as the whole clue: a drawn picture, or the emoji of a thing (a noun), not of an idea. */
+export const clearPic = (w) => /@(?:w|c|ui)-/.test(String(w?.emojis || "")) || (hasPic(w) && /^n\b|noun/i.test(String(w?.type || "").trim()) && String(w.english || "").split(/\s+/).length <= 2);
 export const hasGreek = (w) => has(w?.greek);
 export const hasExample = (w) => has(w?.example) && String(w.example).split(/\s+/).length >= 3;
 export const hasFamily = (w) => has(w?.synonyms) || has(w?.antonyms);
@@ -33,11 +35,11 @@ export const TYPES = {
   english: { name: "Say it in English", icon: "🇬🇧", group: "meaning", kind: "choice", words: 1, seconds: 15, ai: false, levels: [0, 4],
     blurb: "See the Greek, pick the English word.", needs: (w, c) => c.greek && hasGreek(w) },
   picture: { name: "What’s in the picture?", icon: "🖼️", group: "meaning", kind: "choice", words: 1, seconds: 12, ai: false, levels: [0, 2],
-    blurb: "A picture, four words: find the one it shows.", needs: (w) => hasPic(w) },
+    blurb: "A picture, four words: find the one it shows.", needs: (w) => clearPic(w) },
   match: { name: "Match them up", icon: "🔗", group: "meaning", kind: "match", words: 5, seconds: 45, ai: false, levels: [0, 4],
-    blurb: "Join each English word to its Greek meaning or picture.", needs: (w, c) => (c.greek && hasGreek(w)) || hasPic(w) },
+    blurb: "Join each English word to its Greek meaning or picture.", needs: (w, c) => (c.greek && hasGreek(w)) || clearPic(w) },
   truefalse: { name: "True or false?", icon: "⚖️", group: "meaning", kind: "choice", words: 1, seconds: 12, ai: "better", levels: [0, 4],
-    blurb: "Is it right? With Lingo: true-or-false sentences about the meaning.", needs: (w, c) => !!c.ai?.[key(w)]?.truth || hasPic(w) || (c.greek && hasGreek(w)) },
+    blurb: "Is it right? With Lingo: true-or-false sentences about the meaning.", needs: (w, c) => !!c.ai?.[key(w)]?.truth || clearPic(w) || (c.greek && hasGreek(w)) },
   family: { name: "Same or opposite", icon: "↔️", group: "meaning", kind: "choice", words: 1, seconds: 15, ai: false, levels: [1, 4],
     blurb: "Which word means the same — or the opposite?", needs: (w) => hasFamily(w) },
   odd: { name: "Odd one out", icon: "🕵️", group: "meaning", kind: "choice", words: 4, seconds: 20, ai: "better", levels: [1, 4],
@@ -71,11 +73,11 @@ export const TYPES = {
     blurb: "Hear the word and type it — a quick word dictation.", needs: (w) => shortPhrase(w) },
 
   rain: { name: "Word rain", icon: "🌧️", group: "games", kind: "rain", words: 3, seconds: 0, ai: false, levels: [0, 4],
-    blurb: "Words fall from the sky: catch the right one before it lands.", needs: (w, c) => (c.greek && hasGreek(w)) || hasPic(w) },
+    blurb: "Words fall from the sky: catch the right one before it lands.", needs: (w, c) => (c.greek && hasGreek(w)) || clearPic(w) },
   memory: { name: "Memory pairs", icon: "🃏", group: "games", kind: "memory", words: 4, seconds: 0, ai: false, levels: [0, 4],
-    blurb: "Turn the cards over and find each word’s pair.", needs: (w, c) => (c.greek && hasGreek(w)) || hasPic(w) },
+    blurb: "Turn the cards over and find each word’s pair.", needs: (w, c) => (c.greek && hasGreek(w)) || clearPic(w) },
   speed: { name: "Lightning round", icon: "⚡", group: "games", kind: "speed", words: 6, seconds: 30, ai: false, levels: [0, 4],
-    blurb: "30 seconds: right or wrong, as many as you can.", needs: (w, c) => (c.greek && hasGreek(w)) || hasPic(w) },
+    blurb: "30 seconds: right or wrong, as many as you can.", needs: (w, c) => (c.greek && hasGreek(w)) || clearPic(w) },
 };
 export const TYPE_IDS = Object.keys(TYPES);
 /** The types Lingo writes content for (with ai: "better" or "required"), and what it writes for each. */

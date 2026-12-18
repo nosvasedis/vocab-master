@@ -403,7 +403,8 @@ function podiumHtml(list) {
   const ranked = [...list].sort((a, b) => b.points - a.points).slice(0, 3);
   const order = [ranked[1], ranked[0], ranked[2]].filter(Boolean);
   return `<div class="px-podium">${order.map((p) => {
-    const place = ranked.indexOf(p) + 1;
+    // Equal points share a place (and the taller step).
+    const place = 1 + ranked.filter((x) => x.points > p.points).length;
     return `<div class="px-pod p${place}" style="--c:${p.color || "#14b8a6"}">${p.badge}<b>${esc(p.name)}</b><span>${p.points}</span><i>${place}</i></div>`;
   }).join("")}</div>`;
 }
