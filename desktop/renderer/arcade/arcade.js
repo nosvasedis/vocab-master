@@ -24,7 +24,7 @@ import { picForWord } from "../js/pics.js";
 import * as P from "./players.js";
 import * as A from "./avatars.js";
 import { titleCard, turnToast, countdown, countTo, sparks, bouncy, reducedMotion } from "./showtime.js";
-import { openAvatarPicker, openCrestPicker } from "./avatar-picker.js";
+import * as R from "../js/roster.js";
 
 // Quiz Show stays for lessons' practice steps (hub: false); in the arcade, Word Board and Top Answers replace it.
 export const GAMES = [live, board, feud, flashcards, memory, spelling, taboo, quiz];
@@ -39,14 +39,10 @@ const MODES = [
 
 let session = null;
 
-/* ── Saved classes (this computer only; first names) ─────────────────── */
+/* ── Classes: one store for the whole app (js/roster.js), edited in Settings → Students & teams ── */
 const PICK_KEY = "vm_arcade_pick";
 function store(key, value) { try { localStorage.setItem(key, typeof value === "string" ? value : JSON.stringify(value)); } catch { /* storage unavailable */ } }
-function loadClasses() {
-  const list = safeJSON(localStorage.getItem("vm_classes"), []);
-  return Array.isArray(list) ? list.filter((c) => c && c.id && Array.isArray(c.players)) : [];
-}
-const saveClasses = () => store("vm_classes", session.classes);
+const loadClasses = () => R.loadClasses();
 const currentClass = () => session.classes.find((c) => c.id === session.classId) || null;
 
 /**
@@ -58,7 +54,7 @@ const currentClass = () => session.classes.find((c) => c.id === session.classId)
  * and the word chooser at once when there are none. Otherwise (a worksheet's "Play games", a lesson) it opens
  * with exactly the words it was given.
  */
-export function openArcade({ deck = [], title = "", prefs = {}, onPrefs, picture, buildDeck, standalone = false, checks = null, start = "" } = {}) {
+export function openArcade({ deck = [], title = "", prefs = {}, onPrefs, picture, buildDeck, standalone = false, checks = null, start = "", manageClasses = null } = {}) {
   if (session) return;
   configureAudio(prefs);
   const classes = loadClasses();
@@ -77,14 +73,15 @@ export function openArcade({ deck = [], title = "", prefs = {}, onPrefs, picture
     plan: null,            // the ready-made lesson: { ids, i }
     picker: null,
     onPrefs,
+    manageClasses,           // opens Settings → Students & teams (the only place classes are edited)
+    offRoster: null,
     classes,
-    classId: localStorage.getItem("vm_arcade_class") || classes[0]?.id || null,
+    classId: R.currentClassId() || classes[0]?.id || null,
     mode: MODES.some((m) => m.id === savedMode) ? savedMode : legacyTeams === 1 ? "class" : "teams",
     absent: new Set(),       // away today (not saved)
     play: null,
     game: null,
     gameDef: null,
-    delArm: false,
     greek: localStorage.getItem("vm_arcade_greek") === "on", // hidden by default, like the lessons
     picture: picture || ((t) => esc(t)),
     gamesStarted: 0,         // each game starts with the next team, so one team doesn't always go first
@@ -95,6 +92,14 @@ export function openArcade({ deck = [], title = "", prefs = {}, onPrefs, picture
   if (!currentClass()) session.classId = classes[0]?.id || null;
   if (standalone) restorePick();
   buildPlay();
+  // Classes edited in Settings (or arriving by sync) while the arcade is open: show them at once.
+  session.offRoster = R.onRosterChange(() => {
+    if (!session) return;
+    session.classes = loadClasses();
+    if (!currentClass()) session.classId = session.classes[0]?.id || null;
+    for (const id of [...session.absent]) if (!currentClass()?.players.some((p) => p.id === id)) session.absent.delete(id);
+    if (!session.gameDef) refreshWho();
+  });
 
   const root = document.createElement("div");
   root.className = "arcade arc-entering";
@@ -184,6 +189,7 @@ export function closeArcade() {
   if (!session) return;
   session.game?.destroy?.();
   session.picker?.destroy();
+  session.offRoster?.();
   stopSpeaking();
   sfx.exit();
   window.removeEventListener("keydown", onKey, true);
@@ -226,13 +232,25 @@ function syncToggles() {
 }
 
 /* ── Who's playing → a fresh line-up for each game ─────────────────── */
-function buildPlay({ forGame = false } = {}) {
+function buildPlay({ forGame = false, def = null } = {}) {
   const cls = currentClass();
+  // A game that can't use the chosen mode (Lingo Live has no single players; Flashcards is the whole class's) plays as
+  // the whole class, so no points go to a side nobody sees.
+  const mode = def?.modes && !def.modes.includes(session.mode) ? "class" : session.mode;
+  const teams = mode === "teams";
   session.play = P.createPlay({
-    mode: session.mode, cls, absent: session.absent, teamCount: cls?.teamCount || 2, teamNames: cls?.teamNames || [],
-    startTeam: session.gamesStarted, after: session.lastUp,
+    mode, cls, absent: session.absent, teamCount: cls?.teamCount || 2, teamNames: cls?.teamNames || [],
+    // The team after the one that started the last game (remembered per class, also between lessons).
+    startTeam: teams && cls ? R.nextStartTeam(cls.id) : session.gamesStarted,
+    after: session.lastUp,
+    // Fair turns across games and days: whoever has waited longest is up first (js/roster.js turn history).
+    history: cls ? R.turnHistory(cls.id) : {},
+    onTurn: cls ? (id, at) => R.recordTurn(cls.id, id, at) : null,
   });
-  if (forGame) session.gamesStarted++;
+  if (forGame) {
+    session.gamesStarted++;
+    if (teams && cls && session.play.mode === "teams") R.advanceStartTeam(cls.id);
+  }
 }
 
 /** A side's badge: a child's avatar disc, a team's crest, or the class star. */
@@ -415,6 +433,8 @@ function teamApi() {
     nextTurn() { turnChange(core.nextTurn); },
     /** Teams: the next member of the same team answers (players: the next player). */
     nextMember() { turnChange(core.nextMember); },
+    /** The game's last turn is over (nobody else is up): count it, so the next game starts with someone else. */
+    done() { core.done(); },
     /** Teams: hand the turn to a team (its next fair member). Games announce this themselves. */
     passTo(index) { turnChange(() => core.passTo(index), { toast: false }); },
   };
@@ -434,57 +454,54 @@ function clearFx() {
   session.intro = null;
 }
 
-/** The "Who's playing?" panel: mode, class, names (away today), teams. */
+/**
+ * The "Who's playing?" panel: how to play, which class, who is away today, and the teams. Classes, names, avatars
+ * and teams are edited in Settings → Students & teams; here only today's choices (and a quick team shuffle).
+ */
 function whoHtml() {
   const mode = MODES.find((m) => m.id === session.mode);
   const cls = currentClass();
-  const seg = `<div class="arc-seg" id="modeSeg">${MODES.map((m) => `<button type="button" data-mode="${m.id}" class="${m.id === session.mode ? "on" : ""}">${m.label}</button>`).join("")}</div>`;
-  if (session.mode === "class") {
-    return `<div class="ht-head"><span class="ht-label">${svg("users", "i-sm")}Who's playing?</span>${seg}</div><p class="ht-solo">${mode.hint}</p>`;
+  const seg = `<div class="arc-seg" id="modeSeg" role="radiogroup" aria-label="How to play">${MODES.map((m) => `<button type="button" role="radio" aria-checked="${m.id === session.mode}" data-mode="${m.id}" class="${m.id === session.mode ? "on" : ""}">${m.label}</button>`).join("")}</div>`;
+  const manage = session.manageClasses ? `<button type="button" class="arc-btn ghost sm" data-manage>${svg("settings", "i-sm")}Students &amp; teams</button>` : "";
+  const head = (extra = "") => `<div class="ht-head"><span class="ht-label">${svg("users", "i-sm")}Who's playing?${extra}</span>${seg}</div>`;
+  if (session.mode === "class") return `${head()}<p class="ht-solo">${mode.hint}</p>`;
+  if (!session.classes.length) {
+    return `${head()}
+      <div class="ht-start"><p>${mode.hint}</p><p><b>Add your class first.</b> Type or paste the children's first names once in Settings; every game, lesson and Practice uses the same list.</p>
+      ${session.manageClasses ? `<button type="button" class="arc-btn primary sm" data-manage>${svg("plus", "i-sm")}Add a class</button>` : ""}</div>`;
   }
   const classPick = `<div class="ht-class">
-      <select id="clsSel" aria-label="Class">${session.classes.map((c) => `<option value="${esc(c.id)}" ${c.id === session.classId ? "selected" : ""}>${esc(c.name)} · ${c.players.length}</option>`).join("")}<option value="__new">＋ New class…</option></select>
-      ${cls ? `<input id="clsName" value="${esc(cls.name)}" maxlength="30" spellcheck="false" aria-label="Class name" title="Rename the class">
-      <button type="button" class="arc-btn ghost sm${session.delArm ? " danger" : ""}" data-del-class>${session.delArm ? "Tap again to delete" : "Delete class"}</button>` : ""}
+      <label class="ht-sel"><span class="sr-only">Class</span><select id="clsSel" aria-label="Class">${session.classes.map((c) => `<option value="${esc(c.id)}" ${c.id === session.classId ? "selected" : ""}>${esc(c.name)}${c.levelId ? ` · ${esc(R.levelLabel(c.levelId))}` : ""} · ${c.players.length}</option>`).join("")}</select></label>
+      ${manage}
     </div>`;
-  if (!cls) {
-    return `<div class="ht-head"><span class="ht-label">${svg("users", "i-sm")}Who's playing?</span>${seg}</div>
-      <div class="ht-start"><p>${mode.hint}</p><p><b>Start a class list</b> — the names stay on this computer only.</p>
-      <div class="ht-add"><input id="newCls" placeholder="Class name, e.g. B Senior" maxlength="30"><button type="button" class="arc-btn primary sm" data-new-class>Create</button></div></div>`;
-  }
+  if (!cls) return `${head()}${classPick}`;
   const present = cls.players.filter((p) => !session.absent.has(p.id));
   const chip = (p) => {
     const away = session.absent.has(p.id);
     const look = A.playerLook(cls, p);
-    return `<span class="ht-chip${away ? " away" : ""}" style="--team:${look.color}">
-      <button type="button" class="hc-av" data-avatar="${p.id}" title="Choose ${esc(p.name)}'s avatar">${A.avatarDisc(look.emoji, look.color, { cls: "sm" })}</button>
-      <button type="button" data-tap="${p.id}" title="${session.mode === "teams" ? "Move to the next team" : away ? "Back today" : "Away today"}"><b>${esc(p.name)}</b></button>
-      ${session.mode === "teams" ? `<button type="button" class="hc-away" data-away="${p.id}" title="${away ? "Back today" : "Away today"}">${away ? "↩" : "💤"}</button>` : ""}
-      <button type="button" class="hc-del" data-del="${p.id}" title="Remove from the class">×</button></span>`;
+    return `<button type="button" class="ht-chip${away ? " away" : ""}" data-away="${p.id}" aria-pressed="${away}" style="--team:${look.color}" title="${away ? `${esc(p.name)} is away today: tap when they're back` : `Tap if ${esc(p.name)} is away today`}">
+      ${A.avatarDisc(look.emoji, look.color, { cls: "sm" })}<b>${esc(p.name)}</b>${away ? `<span class="hc-tag">away</span>` : ""}</button>`;
   };
   let roster;
-  if (session.mode === "teams") {
+  if (!cls.players.length) {
+    roster = `<p class="ht-empty">${esc(cls.name)} has no names yet. ${session.manageClasses ? `<button type="button" class="ht-link" data-manage>Add them in Students &amp; teams</button>` : ""}</p>`;
+  } else if (session.mode === "teams") {
     const n = cls.teamCount || 2;
     P.fillTeams(cls, cls.players.map((p) => p.id), n);
-    roster = `<div class="ht-teambar"><div class="arc-seg" id="teamSeg">${[2, 3, 4].map((k) => `<button type="button" data-n="${k}" class="${k === n ? "on" : ""}">${k} teams</button>`).join("")}</div>
-        <button type="button" class="arc-btn ghost sm" data-shuffle>🔀 Shuffle teams</button>
-        <button type="button" class="arc-btn ghost sm" data-surprise title="A different random avatar and colour for everyone">🎲 Surprise avatars</button></div>
-      <div class="ht-cols" style="--cols:${n}">${P.TEAM_PRESETS.slice(0, n).map((t, ti) => {
+    roster = `<div class="ht-teambar"><span class="ht-avtip">Tap a name if they're away today</span><button type="button" class="arc-btn ghost sm" data-shuffle title="New random teams from today's class">${svg("shuffle", "i-sm")}Shuffle teams</button></div>
+      <div class="ht-cols" style="--cols:${n}">${Array.from({ length: n }, (_, ti) => {
         const members = cls.players.filter((p) => cls.assign[p.id] === ti);
-        return `<div class="ht-col" style="--team:${A.teamCrest(cls, ti).color}"><label class="ht-name"><button type="button" class="ht-crest" data-crest="${ti}" title="Choose the team's crest">${A.crestBadge(A.teamCrest(cls, ti), { cls: "md" })}</button><input data-tname="${ti}" value="${esc(cls.teamNames?.[ti] || t.name)}" maxlength="16" spellcheck="false" aria-label="Team ${ti + 1} name"></label>
-          <div class="ht-members">${members.map(chip).join("") || `<p class="ht-empty">Tap a name to move it here</p>`}</div>
-          <small class="ht-count">${members.filter((p) => !session.absent.has(p.id)).length} playing</small></div>`;
+        const crest = A.teamCrest(cls, ti);
+        return `<div class="ht-col" style="--team:${crest.color}"><div class="ht-name">${A.crestBadge(crest, { cls: "md" })}<b>${esc(R.teamName(cls, ti))}</b><small class="ht-count">${members.filter((p) => !session.absent.has(p.id)).length} playing</small></div>
+          <div class="ht-members">${members.map(chip).join("") || `<p class="ht-empty">Nobody in this team yet</p>`}</div></div>`;
       }).join("")}</div>`;
   } else {
-    roster = `${cls.players.length ? `<div class="ht-teambar"><span class="ht-avtip">Tap a face to choose an avatar</span><button type="button" class="arc-btn ghost sm" data-surprise title="A different random avatar and colour for everyone">🎲 Surprise avatars</button></div>` : ""}<div class="ht-roster">${cls.players.map(chip).join("") || `<p class="ht-empty">No names yet — add the class below.</p>`}</div>`;
+    roster = `<div class="ht-teambar"><span class="ht-avtip">Tap a name if they're away today</span></div><div class="ht-roster">${cls.players.map(chip).join("")}</div>`;
   }
-  const tip = session.mode === "teams" ? "Tap a face to choose an avatar · a name to move them to the next team · a crest to change it · 💤 away today · × remove" : "Tap a face to choose an avatar · a name if they're away today · × removes them from the class";
-  return `<div class="ht-head"><span class="ht-label">${svg("users", "i-sm")}Who's playing? <em>${present.length} of ${cls.players.length}</em></span>${seg}</div>
+  return `${head(` <em>${present.length} of ${cls.players.length}</em>`)}
     ${classPick}
     <p class="ht-solo">${mode.hint}</p>
-    ${roster}
-    <div class="ht-add"><input id="addNames" placeholder="Type a name and press Enter — or paste the whole class list" maxlength="2000" spellcheck="false"><button type="button" class="arc-btn primary sm" data-add>Add</button></div>
-    <p class="ht-tip">${tip}</p>`;
+    ${roster}`;
 }
 
 /** What each game trains and when to use it — shown on the cards so a teacher can choose with a purpose. */
@@ -565,7 +582,7 @@ function gameCard(g, deck, i) {
     <span class="gc-aura" aria-hidden="true"></span>
     <span class="gc-top">
       <span class="gc-emblem"><span class="gc-emoji">${g.emoji}</span></span>
-      ${meta.best ? `<span class="gc-best">${esc(meta.best)}</span>` : ""}
+      ${meta.best ? `<span class="gc-best"><small>Best for</small>${esc(meta.best)}</span>` : ""}
     </span>
     <span class="gc-body">
       <span class="gc-title">${esc(g.title)}</span>
@@ -598,13 +615,15 @@ function showHub() {
   const byId = new Map(GAMES.map((g) => [g.id, g]));
   const live = byId.get("live");
   const planIds = CLASS_PLAN.filter((id) => byId.get(id) && deck.length >= byId.get(id).minWords);
-  const ribbon = deck.map((w) => firstPicture(w.emojis)).filter(Boolean);
-  const track = ribbon.length >= 4 ? ribbon.concat(ribbon).map((p) => `<span>${p}</span>`).join("") : "";
+  // The deck's pictures: a calm row of the first ones (no marquee), then "+n".
+  const pics = deck.map((w) => firstPicture(w.emojis)).filter(Boolean);
+  const SHOWN = 12;
+  const track = pics.length >= 3 ? pics.slice(0, SHOWN).map((p) => `<span>${p}</span>`).join("") + (pics.length > SHOWN ? `<span class="hhd-more">+${pics.length - SHOWN}</span>` : "") : "";
   main.innerHTML = `
     <div class="arc-hub">
       <section class="hub-stage${planIds.length >= 3 ? "" : " no-plan"}">
         <div class="hub-hero-main">
-          <div class="hub-kicker">${svg("sparkles", "i-xs")}Lingo Arcade · Smartboard Studio</div>
+          <div class="hub-kicker">Lingo Arcade</div>
           <div class="hh-copy">
             <h1>Let's play</h1>
             <p>Pick a smartboard game below — every round runs on your active class deck.</p>
@@ -615,12 +634,12 @@ function showHub() {
               <div class="hhd-info"><b>${esc(session.title)}</b><small>${esc(deckStats(deck) || "Ready for every classroom game")}</small></div>
               <button type="button" class="arc-btn primary hhd-pick" data-pick-words>${svg("book-open", "i-sm")}Edit words</button>
             </div>
-            ${track ? `<div class="hhd-ribbon" aria-hidden="true"><div class="hhd-track">${track}</div></div>` : ""}
+            ${track ? `<div class="hhd-pics" aria-hidden="true">${track}</div>` : ""}
           </div>
         </div>
         ${planIds.length >= 3 ? `<div class="hub-lesson-card">
-          <div class="hp-head"><span class="hp-pill">Ready-made flow</span><small>${planIds.length} linked games</small></div>
-          <p class="hp-sub">Run the whole lesson sequentially — scores carry into each next round.</p>
+          <div class="hp-head"><span class="hp-pill">Ready-made lesson</span><small>${planIds.length} games in a row</small></div>
+          <p class="hp-sub">Play them one after another with the same words: each game starts with the next team.</p>
           <ol class="hp-steps">${planIds.map((id, i) => `<li><span class="hp-n">${i + 1}</span><span>${byId.get(id).emoji} ${esc(byId.get(id).title)}</span></li>`).join("")}</ol>
           <button type="button" class="arc-btn primary hp-start" data-plan>${svg("play", "i-sm")}Start the lesson${svg("arrow-right", "i-xs")}</button>
         </div>` : ""}
@@ -794,129 +813,49 @@ function applyPick(ids, own = []) {
 }
 
 /** Re-render only the "Who's playing?" panel (keeps the page scroll and focus calm). */
-function refreshWho(focusAdd = false) {
+function refreshWho() {
   const host = session.root.querySelector("#hubWho");
   if (!host) return;
   host.innerHTML = whoHtml();
   wireWho(host);
   buildPlay();
   renderTeams();
-  if (focusAdd) host.querySelector("#addNames, #newCls")?.focus();
 }
 
 function onWhoClick(e) {
-  const host = e.currentTarget;
+  const t = e.target.closest("button");
+  if (!t) return;
   const cls = currentClass();
-  const changed = () => { saveClasses(); refreshWho(); };
-  {
-    const t = e.target.closest("button");
-    if (!t) return;
-    if (t.dataset.mode) { session.mode = t.dataset.mode; store("vm_arcade_mode", session.mode); session.delArm = false; sfx.tap(); refreshWho(); return; }
-    if (t.dataset.n && cls) { cls.teamCount = Number(t.dataset.n); P.balanceTeams(cls, cls.players.map((p) => p.id), cls.teamCount); sfx.tap(); changed(); return; }
-    if (t.hasAttribute("data-shuffle") && cls) { P.balanceTeams(cls, cls.players.filter((p) => !session.absent.has(p.id)).map((p) => p.id), cls.teamCount || 2); sfx.whoosh(); changed(); return; }
-    if (t.dataset.avatar && cls) { openAvatars(t.dataset.avatar); return; }
-    if (t.dataset.crest && cls) { openCrests(Number(t.dataset.crest)); return; }
-    if (t.hasAttribute("data-surprise") && cls) {
-      A.shuffleAvatars(cls);
-      sfx.sparkle();
-      changed();
-      host.querySelectorAll(".ht-chip .av").forEach((a, i) => a.animate?.([{ transform: "scale(0.3) rotate(-30deg)" }, { transform: "scale(1.15)" }, { transform: "none" }], { duration: 520, delay: i * 35, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)", fill: "backwards" }));
-      return;
-    }
-    if (t.hasAttribute("data-new-class")) { createClass(host.querySelector("#newCls")?.value); return; }
-    if (t.hasAttribute("data-add")) { addNames(host.querySelector("#addNames")?.value); return; }
-    if (t.hasAttribute("data-del-class") && cls) {
-      if (!session.delArm) { session.delArm = true; refreshWho(); setTimeout(() => { if (session?.delArm) { session.delArm = false; refreshWho(); } }, 4000); return; }
-      session.classes = session.classes.filter((c) => c.id !== cls.id);
-      session.classId = session.classes[0]?.id || null;
-      session.delArm = false;
-      store("vm_arcade_class", session.classId || "");
-      sfx.pointsDown();
-      changed();
-      return;
-    }
-    const id = t.dataset.tap || t.dataset.away || t.dataset.del;
-    if (!id || !cls) return;
-    if (t.dataset.del) { cls.players = cls.players.filter((p) => p.id !== id); delete cls.assign[id]; session.absent.delete(id); sfx.pointsDown(); changed(); return; }
-    if (t.dataset.tap && session.mode === "teams") { const n = cls.teamCount || 2; cls.assign[id] = ((cls.assign[id] ?? 0) + 1) % n; sfx.tap(); changed(); return; }
-    session.absent.has(id) ? session.absent.delete(id) : session.absent.add(id); // away today (not saved)
-    sfx.tap();
+  if (t.dataset.mode) { session.mode = t.dataset.mode; store("vm_arcade_mode", session.mode); sfx.tap(); refreshWho(); return; }
+  if (t.hasAttribute("data-manage")) { sfx.tap(); session.manageClasses?.(); return; }
+  if (t.hasAttribute("data-shuffle") && cls) {
+    R.updateClass(cls.id, (latest) => {
+      R.shuffleTeams(latest, latest.players.filter((p) => !session.absent.has(p.id)).map((p) => p.id));
+      P.fillTeams(latest, latest.players.map((p) => p.id), latest.teamCount || 2);
+    }, { quiet: true });
+    session.classes = R.loadClasses();
+    sfx.whoosh();
     refreshWho();
+    e.currentTarget.querySelectorAll(".ht-chip").forEach((c, i) => c.animate?.([{ transform: "scale(0.6)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 360, delay: i * 18, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)", fill: "backwards" }));
+    return;
   }
+  const id = t.dataset.away;
+  if (!id || !cls) return;
+  session.absent.has(id) ? session.absent.delete(id) : session.absent.add(id); // away today (not saved)
+  sfx.tap();
+  refreshWho();
+  e.currentTarget.querySelector(`[data-away="${id}"]`)?.focus();
 }
 
-/** Inputs inside the panel (they are re-created on every refresh). */
+/** The class picker (re-created on every refresh). */
 function wireWho(host) {
-  const cls = currentClass();
-  const changed = () => { saveClasses(); refreshWho(); };
   host.querySelector("#clsSel")?.addEventListener("change", (e) => {
-    if (e.target.value === "__new") { session.classId = null; refreshWho(true); return; }
     session.classId = e.target.value;
     session.absent.clear();
-    store("vm_arcade_class", session.classId);
+    R.setCurrentClassId(session.classId);
     sfx.tap();
     refreshWho();
   });
-  host.querySelector("#clsName")?.addEventListener("change", (e) => { if (cls) { cls.name = e.target.value.trim() || cls.name; changed(); } });
-  host.querySelectorAll("[data-tname]").forEach((inp) => inp.addEventListener("input", () => {
-    if (!cls) return;
-    cls.teamNames = cls.teamNames || [];
-    cls.teamNames[Number(inp.dataset.tname)] = inp.value.trim();
-    saveClasses();
-    buildPlay();
-    renderTeams();
-  }));
-  host.querySelector("#addNames")?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addNames(e.target.value); } });
-  host.querySelector("#addNames")?.addEventListener("paste", (e) => {
-    const text = e.clipboardData?.getData("text") || "";
-    if (/[\n,;\t]/.test(text)) { e.preventDefault(); addNames(text); } // a pasted class list goes straight in
-  });
-  host.querySelector("#newCls")?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); createClass(e.target.value); } });
-}
-
-function createClass(name) {
-  const cls = P.newClass(name || `Class ${session.classes.length + 1}`);
-  session.classes.push(cls);
-  session.classId = cls.id;
-  store("vm_arcade_class", cls.id);
-  saveClasses();
-  sfx.pop();
-  refreshWho(true);
-}
-
-/** The avatar picker for one child (arrows go through the class). Choices are saved with the class at once. */
-function openAvatars(playerId) {
-  const cls = currentClass();
-  if (!cls || session.root.querySelector(".avp")) return;
-  sfx.whoosh();
-  openAvatarPicker({
-    root: session.root, cls, playerId, sfx, esc,
-    onChange() { saveClasses(); refreshWho(); },
-  });
-}
-
-/** The crest picker for a team: mascot, colour, badge shape and name. */
-function openCrests(teamIndex) {
-  const cls = currentClass();
-  if (!cls || session.root.querySelector(".avp")) return;
-  sfx.whoosh();
-  openCrestPicker({
-    root: session.root, cls, teamIndex, sfx, esc,
-    teamName: (i) => cls.teamNames?.[i] || P.TEAM_PRESETS[i].name,
-    onRename(i, name) { cls.teamNames = cls.teamNames || []; cls.teamNames[i] = name; },
-    onChange() { saveClasses(); refreshWho(); },
-  });
-}
-
-function addNames(text) {
-  const cls = currentClass();
-  const names = P.parseNames(text);
-  if (!cls || !names.length) return;
-  const ids = P.addPlayers(cls, names);
-  P.fillTeams(cls, cls.players.map((p) => p.id), cls.teamCount || 2);
-  saveClasses();
-  if (ids.length) sfx.pop();
-  refreshWho(true);
 }
 
 /* ── Game lifecycle ──────────────────────────────────────────────── */
@@ -974,7 +913,7 @@ function startGame(id, { quick = false } = {}) {
   session.game?.destroy?.();
   session.game = null;
   session.gameDef = def;
-  buildPlay({ forGame: true }); // a fresh line-up and scores for every game
+  buildPlay({ forGame: true, def }); // a fresh line-up and scores for every game
   // Remember what the class played ("Choose your words" can hide this week's words).
   store("vm_arcade_played", logPlayed(safeJSON(localStorage.getItem("vm_arcade_played"), {}), session.deck));
   renderTeams();
@@ -1026,7 +965,9 @@ function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extr
   const main = session.root.querySelector("#arcMain");
   const play = session.play;
   session.lastUp = play.player; // the next game carries on after whoever was up
-  const solo = play.mode === "class";
+  // A game without points (Flashcards) ends on its own result, not on a 0–0 "tie" podium.
+  const unscored = def.scored === false;
+  const solo = play.mode === "class" || unscored;
   const ranked = play.mode === "players" ? P.rankPlayers(play) : [...P.sides(play)].sort((a, b) => b.score - a.score);
   const tie = !solo && ranked.length > 1 && ranked[0].score === ranked[1].score;
   const winner = ranked[0];
@@ -1063,11 +1004,11 @@ function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extr
         <h1 class="fin-title" style="--d:${winAt}ms" aria-label="${esc(heading)}">${bouncy(heading, "fin-l")}</h1>
         ${subtitle ? `<p class="fin-sub" style="--d:${after}ms">${esc(subtitle)}</p>` : ""}
       </div>
-      ${solo ? `<div class="fin-solo" style="--d:${winAt}ms"><div class="fin-trophy">🏆</div><div class="fin-score"><b data-count="${winner.score}">0</b><span>class points</span></div></div>`
+      ${solo ? `<div class="fin-solo" style="--d:${winAt}ms"><div class="fin-trophy">🏆</div>${unscored ? "" : `<div class="fin-score"><b data-count="${winner.score}">0</b><span>class points</span></div>`}</div>`
         : `<div class="podium p${n}">${podium.map((t, i) => {
           const rank = ranked.indexOf(t);
           const first = rank === 0 || (tie && t.score === winner.score);
-          return `<div class="pod${first ? " first" : ""}" style="--team:${t.color};--p:${Math.max(0.32, t.score / top).toFixed(3)};--d:${at(i)}ms;order:${slot(i)}">
+          return `<div class="pod${first ? " first" : ""}" style="--team:${t.color};--p:${Math.max(0.5, t.score / top).toFixed(3)};--d:${at(i)}ms;order:${slot(i)}">
             <span class="pod-crown" aria-hidden="true">${first ? "👑" : ""}</span>
             <span class="pod-face">${sideBadge(t, { cls: first ? "xl" : "lg" })}</span>
             <span class="pod-name">${esc(t.name)}</span>
@@ -1108,6 +1049,8 @@ function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extr
 
 function onKey(e) {
   if (!session) return;
+  // Settings (Students & teams) open over the arcade: its keys are its own.
+  if (document.querySelector(".dialog-backdrop")) return;
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
   if (e.key === "Escape") {
     e.preventDefault();

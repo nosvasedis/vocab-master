@@ -151,13 +151,13 @@ export function classGame({ dock, menu, button, fx, saved = {}, onSave = () => {
   const drawMenu = () => {
     const n = prefs.teams;
     menu.innerHTML = `<div class="pj-menu-card" role="dialog" aria-label="Class game">
-      <div class="pj-menu-head"><span class="pj-menu-ico">${icon("trophy")}</span><div><b>Class game</b><small>Reveal a line, then mark it right or wrong. Right answers score; streaks score more.</small></div></div>
+      <div class="pj-menu-head"><span class="pj-menu-ico">${icon("trophy")}</span><div><b>Class game</b><small>Reveal a line, then mark it right or wrong (or skip it) before the next one. Right answers score; streaks score more.</small></div></div>
       <div class="pj-menu-label">Who plays</div>
       <div class="pj-seg pj-seg-wide" role="radiogroup" aria-label="Who plays">
         ${[1, 2, 3, 4].map((k) => `<button type="button" role="radio" aria-checked="${k === n}" class="${k === n ? "active" : ""}" data-teams="${k}">${k === 1 ? `${icon("users", "i-sm")}Whole class` : `${k} teams`}</button>`).join("")}
       </div>
       ${n > 1 ? `<div class="pj-menu-names">${TEAM_LOOKS.slice(0, n).map((l, i) => `<label style="--c:${l.color}"><span>${l.emoji}</span><input type="text" maxlength="18" value="${esc(prefs.names[i] || "")}" placeholder="${esc(l.name)}" data-name="${i}" aria-label="Team ${i + 1} name"></label>`).join("")}</div>` : `<p class="pj-menu-note">${CLASS_LOOK.emoji} One score for everybody — beat your best!</p>`}
-      <div class="pj-menu-keys"><span><kbd>Space</kbd> reveal</span><span><kbd>Y</kbd> right</span><span><kbd>N</kbd> wrong</span></div>
+      <div class="pj-menu-keys"><span><kbd>Space</kbd> reveal</span><span><kbd>Y</kbd> right</span><span><kbd>N</kbd> wrong</span><span><kbd>S</kbd> skip</span></div>
       <div class="pj-menu-actions">
         ${prefs.on ? `<button type="button" class="pj-btn ghost" data-game-off>${icon("x", "i-sm")}Stop the game</button><button type="button" class="pj-btn" data-game-new>${icon("refresh", "i-sm")}New game</button>` : ""}
         <button type="button" class="pj-btn primary" data-game-start>${icon(prefs.on ? "check" : "play", "i-sm")}${prefs.on ? "Done" : "Start the game"}</button>

@@ -534,7 +534,8 @@ function practiseWorksheet() {
 function openDeck(deck, title, { standalone = false, checks = null, start = "" } = {}) {
   // "Choose your words" in the arcade picks coursebook rows; they get the same trusted pictures as a worksheet's words.
   const buildDeck = (rows) => buildArcadeDeck(rows.map((row) => ({ ...row, emojis: engine.trustedBankEmoji(row) })));
-  openArcade({ deck, title, prefs: { sfx: prefs.sfx, tts: prefs.tts }, picture, onPrefs: savePlayPrefs, buildDeck, standalone, checks, start });
+  openArcade({ deck, title, prefs: { sfx: prefs.sfx, tts: prefs.tts }, picture, onPrefs: savePlayPrefs, buildDeck, standalone, checks, start,
+    manageClasses: () => openSettings({ tab: "students", focusKey: false }) });
 }
 
 /** Teach a curated lesson in the full-screen player. */
@@ -609,7 +610,10 @@ function wire() {
     $(id).click();
   }
   window.addEventListener("keydown", (e) => {
-    if (e.defaultPrevented || isArcadeOpen() || isProjectorOpen() || isLessonOpen() || isPlayerOpen()) return;
+    if (e.defaultPrevented) return;
+    // Settings opened over the arcade (Students & teams) closes with Esc too.
+    if (e.key === "Escape" && hasOpenDialog() && isArcadeOpen()) { e.preventDefault(); closeTopDialog(); return; }
+    if (isArcadeOpen() || isProjectorOpen() || isLessonOpen() || isPlayerOpen()) return;
     const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
     if (e.key === "Escape" && isCommandPaletteOpen()) { e.preventDefault(); closeCommandPalette(); return; }
     if (e.key === "Escape" && hasOpenDialog()) { e.preventDefault(); closeTopDialog(); return; }

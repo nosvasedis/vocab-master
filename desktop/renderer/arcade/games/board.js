@@ -150,7 +150,7 @@ export default {
       box.innerHTML = [...word].map((ch, i) => `<i class="${ch === " " ? "gap" : "on"}" style="animation-delay:${i * 90}ms">${ch === " " ? "" : esc(ch)}</i>`).join("");
       speak(open.q.say);
       stage.querySelector("#qzFoot").innerHTML = `<span class="wb-say">Did they spell it right?</span>
-        <button type="button" class="arc-btn learn" data-judge="0">${svg("x", "i-sm")}Not quite<kbd>N</kbd></button>
+        <button type="button" class="arc-btn miss" data-judge="0">${svg("x", "i-sm")}Not quite<kbd>N</kbd></button>
         <button type="button" class="arc-btn know" data-judge="1">${svg("check", "i-sm")}Correct!<kbd>Y</kbd></button>`;
     }
 

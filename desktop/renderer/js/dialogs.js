@@ -1,5 +1,6 @@
 /* Settings and Help dialogs. */
 import { teachingHtml, mountTeaching } from "./teaching-settings.js";
+import { rosterHtml, mountRoster } from "./roster-ui.js";
 import { $, esc, icon, openDialog, toast } from "./ui.js";
 import { desktop, getApiKey, setApiKey, checkApiKey, getProvider, setProvider, getChatGPT, chatgptReady, isAiReady, PROVIDERS } from "./bridge.js";
 import { chatgptSettingsHtml, mountChatGPTSettings } from "./chatgpt-settings.js";
@@ -87,10 +88,12 @@ export function openSettings({ focusKey = true, tab = "ai", levelId = "" } = {})
   const edited = new Set();
   let chatgptPanel;
   let offKeys = () => {};
+  let offRoster = () => {};
   const navTabs = [
     ["ai", "sparkles", "AI & Models", "Provider & keys"],
-    ["teaching", "users", "My classes", "Learning goals & support"],
-    ["account", "users", "Account & Sync", "Profile & backup"],
+    ["teaching", "graduation", "My classes", "Learning goals & support"],
+    ["students", "users", "Students & teams", "Names, avatars & teams"],
+    ["account", "key", "Account & Sync", "Profile & backup"],
     ["worksheets", "file", "Worksheets", "School header & art"],
     ["appearance", "palette", "Appearance", "Theme & sidebar"],
     ["sound", "volume", "Sound & Voices", "Audio & narration"],
@@ -143,6 +146,7 @@ export function openSettings({ focusKey = true, tab = "ai", levelId = "" } = {})
           </div>
 
           <div class="set-pane${activeTab === "teaching" ? " active" : " hidden"}" data-set-pane="teaching">${teachingHtml()}</div>
+          <div class="set-pane${activeTab === "students" ? " active" : " hidden"}" data-set-pane="students">${rosterHtml()}</div>
           <div class="set-pane${activeTab === "account" ? " active" : " hidden"}" data-set-pane="account">
             ${accountSectionHtml()}
           </div>
@@ -242,6 +246,7 @@ export function openSettings({ focusKey = true, tab = "ai", levelId = "" } = {})
     onMount(root, close) {
       const q = (s) => root.querySelector(s);
       const saveTeaching = mountTeaching(root, levelId);
+      offRoster = mountRoster(root);
       wireUpdatesSection(root);
       const input = q("#setKey");
       const status = q("#setKeyStatus");
@@ -416,7 +421,7 @@ export function openSettings({ focusKey = true, tab = "ai", levelId = "" } = {})
       if (provider === "chatgpt") chatgptPanel.load();
       mountAccount(root);
     },
-    onClose() { chatgptPanel?.close(); offKeys(); },
+    onClose() { chatgptPanel?.close(); offKeys(); offRoster(); },
   });
 }
 

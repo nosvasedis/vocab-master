@@ -109,6 +109,9 @@ td > .pj-judge, .pic-card > .pj-judge { top: 6px; transform: none; }
 .pj-judge button:active { transform: scale(0.92); }
 .pj-judge .ok { background: linear-gradient(180deg, #34d399, #059669); box-shadow: 0 4px 10px -2px rgba(5, 150, 105, 0.6); }
 .pj-judge .no { background: linear-gradient(180deg, #fb7185, #e11d48); box-shadow: 0 4px 10px -2px rgba(225, 29, 72, 0.6); }
+.pj-judge .skip { width: 30px; height: 30px; font-size: 15px; color: #6b7280; background: #f1f2f6; }
+.pj-judge.nudge { animation: pj-nudge 700ms ease-out; }
+@keyframes pj-nudge { 0%, 100% { box-shadow: 0 8px 24px rgba(40, 20, 120, 0.2), 0 0 0 2px var(--c, #7c5cff); } 30% { box-shadow: 0 8px 24px rgba(40, 20, 120, 0.2), 0 0 0 7px #fbbf24; } }
 @keyframes pj-judge-in { from { opacity: 0; transform: translateY(-50%) scale(0.5); } }
 td > .pj-judge, .pic-card > .pj-judge { animation-name: pj-judge-in-top; }
 @keyframes pj-judge-in-top { from { opacity: 0; transform: scale(0.5); } }
@@ -116,6 +119,7 @@ td > .pj-judge, .pic-card > .pj-judge { animation-name: pj-judge-in-top; }
 td > .pj-verdict, .pic-card > .pj-verdict { left: 4px; top: 4px; }
 .pj-verdict.ok { background: #10b981; box-shadow: 0 0 0 3px #d1fae5; }
 .pj-verdict.no { background: #f43f5e; box-shadow: 0 0 0 3px #ffe4e6; }
+.pj-verdict.skip { background: #9ca3af; box-shadow: 0 0 0 3px #f3f4f6; }
 
 img.pj-pic { cursor: zoom-in; transition: transform 160ms; }
 img.pj-pic:hover { transform: scale(1.04); }
@@ -329,7 +333,7 @@ function build(initial) {
     j.className = "pj-judge";
     j.dataset.pjAdd = "";
     j.style.setProperty("--c", s.color);
-    j.innerHTML = `${game.sides.length > 1 ? `<i class="pj-judge-who">${s.emoji}</i>` : ""}<button type="button" class="ok" data-verdict="1" aria-label="Right (Y)" title="Right (Y)">✓</button><button type="button" class="no" data-verdict="0" aria-label="Wrong (N)" title="Wrong (N)">✗</button>`;
+    j.innerHTML = `${game.sides.length > 1 ? `<i class="pj-judge-who">${s.emoji}</i>` : ""}<button type="button" class="ok" data-verdict="1" aria-label="Right (Y)" title="Right (Y)">✓</button><button type="button" class="no" data-verdict="0" aria-label="Wrong (N)" title="Wrong (N)">✗</button><button type="button" class="skip" data-verdict="skip" aria-label="Skip, no points (S)" title="Skip, no points (S)">↷</button>`;
     pending.append(j);
   };
   const markNext = () => {
@@ -405,7 +409,35 @@ function build(initial) {
     setTimeout(() => checkDone(host), right ? 1200 : 600);
     return true;
   };
+  /** The class game keeps the line just shown until it is marked (Y / N) or skipped (S): nothing else is shown. */
+  const mustMark = () => {
+    if (!game.on || !pending || !isOpen(pending) || !pending.isConnected) return false;
+    const chip = pending.querySelector(".pj-judge");
+    play("warn");
+    chip?.classList.remove("nudge");
+    void chip?.offsetWidth;
+    chip?.classList.add("nudge");
+    pending.scrollIntoView({ block: "center", behavior: "smooth" });
+    return true;
+  };
+  /** Skip the line waiting to be marked: no points, the streak and the turn stay as they are. */
+  const skipLine = () => {
+    if (!game.on || !pending) return false;
+    const host = pending;
+    setPending(null);
+    play("whoosh");
+    const v = document.createElement("span");
+    v.className = "pj-verdict skip";
+    v.dataset.pjAdd = "";
+    v.textContent = "–";
+    v.title = "Skipped";
+    host.append(v);
+    markNext();
+    setTimeout(() => checkDone(host), 300);
+    return true;
+  };
   const revealNext = () => {
+    if (mustMark()) return true;
     const next = hosts().find((n) => !isOpen(n));
     if (!next) return false;
     const res = reveal(next);
@@ -658,7 +690,7 @@ function build(initial) {
     const reveal = sheetInfo()?.reveal;
     const bits = [
       reveal ? "<span><kbd>Space</kbd> answer</span>" : "",
-      reveal && game.on ? "<span><kbd>Y</kbd> right</span><span><kbd>N</kbd> wrong</span>" : "",
+      reveal && game.on ? "<span><kbd>Y</kbd> right</span><span><kbd>N</kbd> wrong</span><span><kbd>S</kbd> skip</span>" : "",
       st.mode === "focus" ? "<span><kbd>←</kbd><kbd>→</kbd> parts</span>" : reveal && !game.on ? "<span><kbd>←</kbd> undo</span>" : "",
       !game.on || st.mode !== "focus" ? "<span><kbd>B</kbd> blank</span>" : "",
     ].filter(Boolean);
@@ -864,13 +896,14 @@ function build(initial) {
     const img = path.find((n) => n.classList?.contains("pj-pic"));
     if (img) { e.stopPropagation(); play("tap"); showPic(visiblePics().indexOf(img)); return; }
     const verdict = path.find((n) => n.dataset?.verdict !== undefined);
-    if (verdict) { e.stopPropagation(); markLine(verdict.dataset.verdict === "1"); return; }
+    if (verdict) { e.stopPropagation(); if (verdict.dataset.verdict === "skip") skipLine(); else markLine(verdict.dataset.verdict === "1"); return; }
     if (path.some((n) => n.classList?.contains("pj-judge"))) return;
     const ending = path.find(n => n.dataset?.pairIndex !== undefined);
     const host = ending ? ending.closest(".ws-pairs").children[Number(ending.dataset.pairIndex)]
       : path.find((n) => n.classList?.contains("pj"));
     if (!host) return;
     if (isOpen(host)) { play("back"); conceal(host); markNext(); return; }
+    if (mustMark()) return;
     const res = reveal(host);
     markNext();
     if (!game.on) setTimeout(() => checkDone(host), (res?.ms || 300) + 250);
@@ -900,7 +933,7 @@ function build(initial) {
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); showPic(st.pic + (e.key === "ArrowRight" ? 1 : -1)); }
       return;
     }
-    const k = ({ KeyB: "b", KeyR: "r", KeyF: "f", KeyY: "y", KeyN: "n", KeyG: "g" })[e.code] || e.key;
+    const k = ({ KeyB: "b", KeyR: "r", KeyF: "f", KeyY: "y", KeyN: "n", KeyG: "g", KeyS: "s" })[e.code] || e.key;
     if (st.blank) { if (/^[bB.]$/.test(k) || k === " ") { e.preventDefault(); setBlank(false); } return; }
     if (k === "b" || k === "B" || k === ".") { e.preventDefault(); setBlank(true); return; }
     if (k === "f" || k === "F") { e.preventDefault(); toggleFull(); return; }
@@ -911,6 +944,7 @@ function build(initial) {
     if (k === "g" || k === "G") { e.preventDefault(); game.openMenu(); return; }
     const reveal = sheetInfo()?.reveal;
     if ((k === "y" || k === "n") && game.on && reveal) { e.preventDefault(); markLine(k === "y"); return; }
+    if (k === "s" && game.on && pending) { e.preventDefault(); skipLine(); return; }
     if (k === " " && !doneBox.classList.contains("hidden")) hideDone();
     if (k === " " || k === "Enter") {
       e.preventDefault();

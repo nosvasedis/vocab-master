@@ -20,6 +20,7 @@ export function mountGame(def, { stage, root, deck, picture = (t) => esc(t), tea
   // Hosts without turns (a lesson's practice step) get the turn helpers newer games call.
   teams.badge = teams.badge || ((side, o = {}) => (side?.shape ? crestBadge(side, o) : avatarDisc(side?.emoji || "⭐", side?.color || "#ffd23f", o)));
   teams.passTo = teams.passTo || (() => {});
+  teams.done = teams.done || (() => {});
   teams.activeIndex = teams.activeIndex || (() => 0);
   const fxHost = () => stage.closest(".arc-game") || stage;
   const ctx = {

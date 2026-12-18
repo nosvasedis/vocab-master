@@ -57,6 +57,15 @@ test("the class game: turns pass, streaks score more, a judgement can be taken b
   assert.deepEqual([r.side, r.points, r.streak], [0, 125, 2], "second right in a row");
   unjudge(g, r);
   assert.deepEqual([g.sides[0].score, g.sides[0].streak, g.turn], [100, 1, 0], "back to before");
+  // A wrong mark taken back gives the streak back: right, right, (wrong → undo), right = 100 + 125 + 150.
+  const c = newGame(1);
+  judge(c, true); judge(c, true);
+  const slip = judge(c, false);
+  assert.equal(c.sides[0].streak, 0);
+  unjudge(c, slip);
+  assert.deepEqual([c.sides[0].streak, c.sides[0].tried, c.sides[0].score], [2, 2, 225]);
+  judge(c, true);
+  assert.equal(c.sides[0].score, 375);
   const solo = newGame(1);
   assert.equal(solo.sides.length, 1);
   judge(solo, true);

@@ -110,6 +110,7 @@ export const pointsFor = (streak) => 100 + 25 * Math.max(0, Math.min(4, streak -
 export function judge(game, right) {
   const i = game.turn % game.sides.length;
   const s = game.sides[i];
+  const before = { streak: s.streak, best: s.best };
   s.tried++;
   let points = 0;
   if (right) {
@@ -120,10 +121,10 @@ export function judge(game, right) {
     s.score += points;
   } else s.streak = 0;
   game.turn = (i + 1) % game.sides.length;
-  return { side: i, points, streak: s.streak, right };
+  return { side: i, points, streak: s.streak, right, before };
 }
 
-/** Take a judgement back (the teacher hid the line again): the score and the turn go back. */
+/** Take a judgement back (the teacher hid the line again): the score, the streak and the turn go back. */
 export function unjudge(game, rec) {
   if (!rec) return;
   const s = game.sides[rec.side];
@@ -132,8 +133,9 @@ export function unjudge(game, rec) {
   if (rec.right) {
     s.right = Math.max(0, s.right - 1);
     s.score = Math.max(0, s.score - rec.points);
-    s.streak = Math.max(0, rec.streak - 1);
   }
+  // The streak as it was before this answer (a wrong one had ended it).
+  if (rec.before) { s.streak = rec.before.streak; s.best = rec.before.best; } else if (rec.right) s.streak = Math.max(0, rec.streak - 1);
   game.turn = rec.side;
 }
 
