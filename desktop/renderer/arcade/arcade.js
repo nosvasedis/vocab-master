@@ -914,6 +914,7 @@ function startGame(id, { quick = false } = {}) {
   session.game = null;
   session.gameDef = def;
   buildPlay({ forGame: true, def }); // a fresh line-up and scores for every game
+  const className = currentClass()?.name || "";
   // Remember what the class played ("Choose your words" can hide this week's words).
   store("vm_arcade_played", logPlayed(safeJSON(localStorage.getItem("vm_arcade_played"), {}), session.deck));
   renderTeams();
@@ -940,9 +941,9 @@ function startGame(id, { quick = false } = {}) {
       greek: () => session.greek,
       // The lesson's own questions only while its words are the deck; the class and words for saved results.
       checks: session.deck === session.baseDeck ? session.checks : null,
-      meta: { className: currentClass()?.name || "", title: session.title || "" },
+      meta: { className, title: session.title || "" },
       setProgress(html) { const p = session.root.querySelector("#arcProgress"); if (p) p.innerHTML = html; },
-      onFinish: (o) => showFinish(def, o),
+      onFinish: (o) => showFinish(def, o, className),
       onRestart: () => startGame(id, { quick: true }),
       onHub: () => showHub(),
     });
@@ -958,7 +959,7 @@ function startGame(id, { quick = false } = {}) {
  * The end screen: a drumroll, the podium rising from last place to first, the winner's crown, fanfare and confetti.
  * Class mode: the class's points count up under the trophy.
  */
-function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extraAction = null, results = null } = {}) {
+function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extraAction = null, results = null } = {}, className = "") {
   session.game?.destroy?.();
   session.game = { destroy() {} };
   clearFx();
@@ -990,7 +991,7 @@ function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extr
   const rec = results?.questions?.length ? newRecord({
     game: def.title,
     title: session.title || "",
-    className: currentClass()?.name || "",
+    className,
     mode: solo ? "Whole class" : play.mode === "players" ? `${ranked.length} players` : `${ranked.length} teams`,
     questions: results.questions,
     ...(solo ? { teams: [{ name: "Class", points: winner?.score || 0 }] } : play.mode === "players" ? { players: ranked.map((p) => ({ name: p.name, points: p.score })) } : { teams: ranked.map((t) => ({ name: t.name, points: t.score })) }),
