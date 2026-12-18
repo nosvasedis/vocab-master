@@ -20,7 +20,7 @@ import { wordsOnPages, pagesSummary } from "../../arcade/deck-source.js";
 import { parseNames, balanceTeams, fillTeams, TEAM_PRESETS } from "../../arcade/players.js";
 import { avatarDisc, crestBadge, playerLook, teamCrest, setTeamCrest } from "../../arcade/avatars.js";
 import { openAvatarPicker, openCrestPicker } from "../../arcade/avatar-picker.js";
-import { sfx, play as playSound } from "../../arcade/audio.js";
+import { sfx, play as playSound, configureAudio } from "../../arcade/audio.js";
 import { teachingFor, groupFor, greekDefault, OPTIONS, teachingBrief, BANDS } from "../../studio/teaching.js";
 import { reviewWords } from "../../studio/class-memory.js";
 import { priorityWords, gameEvidence } from "../../studio/daily-teaching.js";
@@ -497,21 +497,50 @@ function renderOpts() {
   if (!host) return;
   const o = ps.opts;
   const solo = ps.who.mode === "solo" || ps.who.mode === "class";
-  const sw = (k, label, hint, on) => `<label class="switch"><input type="checkbox" data-opt="${k}" ${on ? "checked" : ""} /><span class="track"></span><span class="sw-text">${label}<small>${hint}</small></span></label>`;
+  const musicOn = loadPrefs().music !== false;
+  const sfxOn = prefs.sfx !== false;
+  const swCard = (attr, keyName, ico, label, hint, on) => `<label class="pr-swcard${on ? " on" : ""}">
+    <span class="pr-swcard-ico" aria-hidden="true">${ico}</span>
+    <span class="pr-swcard-t"><b>${label}</b><small>${hint}</small></span>
+    <span class="switch"><input type="checkbox" ${attr}="${keyName}" ${on ? "checked" : ""} /><span class="track"></span></span>
+  </label>`;
   const seg = (k, list, value) => `<div class="pr-seg" role="group">${list.map(([v, l]) => `<button type="button" class="chip${String(v) === String(value) ? " active" : ""}" data-seg="${k}" data-v="${v}">${l}</button>`).join("")}</div>`;
   const sup = supportRules(classInfo().support);
+  const pacePreset = !o.timer && o.second && o.lenient ? "relaxed" : o.timer && !o.lenient && o.hints === 0 ? "exam" : "balanced";
   host.innerHTML = `<div class="pr-opts">
-    <div class="pr-opt"><span class="pr-label">Questions</span>${seg("count", COUNTS, o.count)}</div>
-    <div class="pr-opt"><span class="pr-label">Hints</span>${seg("hints", [[0, "None"], [1, "1"], [2, "2"], [3, "3"]], o.hints)}<small class="pr-muted">${sup.hints > 2 ? "+1 for more support" : sup.hints < 2 ? "−1 for more challenge" : "A hint halves the points"}</small></div>
-    <div class="pr-opt${solo ? "" : " off"}"><span class="pr-label">Hearts</span>${seg("lives", [[0, "Off"], [3, "3"], [5, "5"]], o.lives)}<small class="pr-muted">${solo ? "A wrong answer costs a heart" : "Only on your own or as a class"}</small></div>
-    <div class="pr-switches">
-      ${sw("timer", "Timer", sup.time > 1 ? "More time: the class has more support" : sup.time < 1 ? "Less time: the class wants more challenge" : "Faster answers earn more", o.timer)}
-      ${sw("greek", "Greek help", ps.opts.greek == null ? `The class’s default (${greekDefault(ps.levelId) ? "on" : "off"})` : "Meanings and clues in Greek", greekOn())}
-      ${sw("second", "Second chance", "Missed words come back at the end", o.second)}
-      ${sw("lenient", "Forgive small typos", "One slip in a long word: half points", o.lenient)}
-      ${sw("read", "Read words aloud", "The app says each word", o.read)}
-      ${sw("auto", "Move on by itself", "After a right answer, on your own", o.auto)}
-    </div></div>`;
+    <div class="pr-opt-presets" role="group" aria-label="Quick round style">
+      <span class="pr-label">Quick style</span>
+      <button type="button" class="pr-opchip${pacePreset === "relaxed" ? " on" : ""}" data-pace="relaxed">🌿 Relaxed</button>
+      <button type="button" class="pr-opchip${pacePreset === "balanced" ? " on" : ""}" data-pace="balanced">⚖️ Balanced</button>
+      <button type="button" class="pr-opchip${pacePreset === "exam" ? " on" : ""}" data-pace="exam">🎯 Exam drill</button>
+    </div>
+    <section class="pr-opt-card">
+      <h3>Round &amp; pacing</h3>
+      <div class="pr-opt"><span class="pr-label">Questions</span>${seg("count", COUNTS, o.count)}</div>
+      <div class="pr-opt"><span class="pr-label">Hints</span>${seg("hints", [[0, "None"], [1, "1"], [2, "2"], [3, "3"]], o.hints)}<small class="pr-muted">${sup.hints > 2 ? "+1 for more support" : sup.hints < 2 ? "−1 for more challenge" : "A hint halves the points"}</small></div>
+      <div class="pr-opt${solo ? "" : " off"}"><span class="pr-label">Hearts</span>${seg("lives", [[0, "Off"], [3, "3"], [5, "5"]], o.lives)}<small class="pr-muted">${solo ? "A wrong answer costs a heart" : "Available on your own or as a class"}</small></div>
+      <div class="pr-swgrid">
+        ${swCard("data-opt", "timer", "⏱️", "Timer", sup.time > 1 ? "More time: extra class support" : sup.time < 1 ? "Faster clock for extra challenge" : "Faster answers earn bonus points", o.timer)}
+        ${swCard("data-opt", "auto", "⚡", "Auto-advance", "Move on automatically after a right answer", o.auto)}
+      </div>
+    </section>
+    <section class="pr-opt-card">
+      <h3>Learning &amp; support</h3>
+      <div class="pr-swgrid">
+        ${swCard("data-opt", "greek", "ΕΛ", "Greek help", ps.opts.greek == null ? `Class default (${greekDefault(ps.levelId) ? "on" : "off"})` : "Show meanings and clues in Greek", greekOn())}
+        ${swCard("data-opt", "second", "🔁", "Second chance", "Missed words return once at the end", o.second)}
+        ${swCard("data-opt", "lenient", "💛", "Forgive small typos", "One slip in a long word earns half points", o.lenient)}
+        ${swCard("data-opt", "read", "🗣️", "Read words aloud", "Speak each English word automatically", o.read)}
+      </div>
+    </section>
+    <section class="pr-opt-card">
+      <h3>Sound &amp; music</h3>
+      <div class="pr-swgrid">
+        ${swCard("data-audio", "music", "♪", "Ambient music", "D Lydian soundtrack (calm, arcade & celebrate)", musicOn)}
+        ${swCard("data-audio", "sfx", "🔊", "Sound effects", "Clicks, chimes, streaks, drumrolls & fanfare", sfxOn)}
+      </div>
+    </section>
+  </div>`;
 }
 
 function renderSide() {
@@ -610,6 +639,16 @@ async function onClick(e) {
   if (d.teams) { ps.who.teamCount = Number(d.teams); const c = whoClass(); if (c) updateClass(c.id, (l) => { l.teamCount = ps.who.teamCount; }); remember(); renderWho(); return; }
   if (d.move) { moveMember(d.move); return; }
   if (d.seg) { ps.opts[d.seg] = Number(d.v); remember(); renderOpts(); renderSide(); return; }
+  if (d.pace) {
+    if (d.pace === "relaxed") Object.assign(ps.opts, { timer: false, hints: 3, second: true, lenient: true, lives: 0 });
+    else if (d.pace === "exam") Object.assign(ps.opts, { timer: true, hints: 0, second: false, lenient: false, lives: 3 });
+    else Object.assign(ps.opts, { timer: true, hints: 2, second: true, lenient: true, lives: 3 });
+    remember();
+    playSound("select");
+    renderOpts();
+    renderSide();
+    return;
+  }
   if (d.quickAdd) { quickAdd(d.quickAdd); return; }
   const act = d.act;
   if (!act) return;
@@ -639,6 +678,13 @@ function onChange(e) {
     if (k === "greek") { renderTypes(); }
     renderOpts();
     renderSide();
+  }
+  if (t.matches("[data-audio]")) {
+    const k = t.dataset.audio;
+    if (k === "music") savePrefs({ music: t.checked });
+    if (k === "sfx") { prefs.sfx = t.checked; saveAppPrefs(); configureAudio({ sfx: t.checked }); }
+    playSound(t.checked ? "toggleOn" : "toggleOff");
+    renderOpts();
   }
   if (t.matches("[data-use-ai]")) { ps.useAi = t.checked; remember(); renderSide(); }
   if (t.matches("[data-level]")) { setLevel(t.value); }

@@ -382,11 +382,12 @@ export function openPlayer(o) {
     }).join("")}</div>` : "";
     const xpBlock = mine ? xpHtml(mine) : "";
     const troBlock = mine?.unlocked?.length ? `<div class="px-res-new"><h3>New trophies</h3><div class="px-res-trophies">${mine.unlocked.map((t, k) => `<div class="px-trophy" style="--i:${k}">${trophyBadge(t, { size: 64 })}<b>${esc(TROPHIES[t].name)}</b><small>${esc(TROPHIES[t].how)}</small></div>`).join("")}</div></div>` : "";
+    const acc = all.length ? Math.round((right / all.length) * 100) : 0;
     $("[data-stage]").innerHTML = `<div class="px-results">
       <div class="px-res-head">
         <div class="px-stars" aria-label="${stars} of 3 stars">${[0, 1, 2].map((k) => `<span class="${k < stars ? "on" : ""}" style="--k:${k}">${starSvg(k < stars)}</span>`).join("")}</div>
         <h2>${esc(title)}</h2>
-        <p>${right} of ${all.length} right${summary.people[0] && solo ? ` · best streak ${summary.people[0].bestStreak}` : ""}</p>
+        <p>${right} of ${all.length} right <span class="px-res-acc">${acc}%</span>${summary.people[0] && solo ? ` · best streak ${summary.people[0].bestStreak}` : ""}</p>
         <div class="px-res-score"><small>Points</small><b data-final>0</b></div>
       </div>
       ${podium}${people}${xpBlock}${troBlock}

@@ -12,6 +12,43 @@ const QWERTY = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 const isLetter = (c) => /[a-z]/i.test(c);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const reduced = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+/** Font-scaling class so long words/phrases never break mid-word or truncate. */
+const lenClass = (text) => {
+  const s = String(text || "").trim();
+  const longestWord = s.split(/[\s-]+/).reduce((m, w) => Math.max(m, w.length), 0);
+  if (s.length > 22 || longestWord >= 15) return " len-xl";
+  if (s.length > 15 || longestWord >= 12) return " len-lg";
+  if (s.length > 11 || longestWord >= 9) return " len-md";
+  return "";
+};
+const boxScaleClass = (chars) => {
+  const n = chars.length;
+  const maxRun = chars.join("").split(/[\s-]+/).reduce((m, w) => Math.max(m, w.length), 0);
+  if (n > 15 || maxRun > 13) return " xlong";
+  if (n > 10 || maxRun > 9) return " long";
+  return "";
+};
+/** Group letter boxes by word so a single word NEVER wraps mid-word with an orphaned letter underneath. */
+function groupBoxesHtml(chars, renderChar) {
+  let html = "";
+  let i = 0;
+  while (i < chars.length) {
+    if (chars[i] === " ") {
+      html += `<i class="pq-space"></i>`;
+      i++;
+      continue;
+    }
+    let wordHtml = "";
+    while (i < chars.length && chars[i] !== " ") {
+      wordHtml += renderChar(chars[i], i);
+      i++;
+      // Keep hyphen attached to the preceding part; allow break cleanly after hyphen on long compound words.
+      if (i > 0 && chars[i - 1] === "-") break;
+    }
+    html += `<span class="pq-word">${wordHtml}</span>`;
+  }
+  return html;
+}
 
 /** The clue block: a picture, a text (Greek or a sentence with its gap), a speaker, Greek help. */
 function clueHtml(item, c, { big = false } = {}) {
@@ -39,7 +76,7 @@ function choice(host, item, c) {
   host.innerHTML = `<div class="pq pq-choice${tf ? " tf" : ""}">
     ${clueHtml(item, c)}
     <div class="pq-opts n${item.options.length}" role="group" aria-label="Answers">${item.options.map((o, i) => `
-      <button type="button" class="pq-opt${tf ? (o === "True" ? " t" : " f") : ""}" data-opt="${i}" style="--i:${i}"${item.optionLang ? ` lang="${item.optionLang}"` : ""}>
+      <button type="button" class="pq-opt${tf ? (o === "True" ? " t" : " f") : ""}${lenClass(o)}" data-opt="${i}" style="--i:${i}"${item.optionLang ? ` lang="${item.optionLang}"` : ""}>
         <span class="pq-key">${tf ? (o === "True" ? "✓" : "✗") : LETTERS[i]}</span><span class="pq-o">${esc(tf ? (o === "True" ? "True" : "False") : o)}</span></button>`).join("")}
     </div>
     <div class="pq-explain" hidden></div>
@@ -103,8 +140,8 @@ function typed(host, item, c) {
   const hintGiven = new Set();
   host.innerHTML = `<div class="pq pq-type">
     ${clueHtml(item, c)}
-    <label class="pq-boxes${chars.length > 12 ? " long" : ""}" aria-label="Type the word">
-      ${chars.map((ch, i) => (ch === " " ? `<i class="pq-space"></i>` : `<span class="pq-box${fixed[i] ? " fixed" : ""}" data-box="${i}">${fixed[i] ? esc(ch) : ""}</span>`)).join("")}
+    <label class="pq-boxes${boxScaleClass(chars)}" aria-label="Type the word">
+      ${groupBoxesHtml(chars, (ch, i) => `<span class="pq-box${fixed[i] ? " fixed" : ""}${ch === "-" ? " hyph" : ""}" data-box="${i}">${fixed[i] ? esc(ch) : ""}</span>`)}
       <input class="pq-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="${slots.length}" aria-label="Your answer" />
     </label>
     <div class="pq-actions"><button type="button" class="px-btn primary" data-check disabled>Check</button><button type="button" class="px-btn ghost pq-kb-toggle" data-kb-toggle aria-pressed="false" title="Toggle on-screen keyboard">⌨</button></div>
@@ -210,7 +247,7 @@ function tiles(host, item, c, { words = false } = {}) {
   const placed = [];
   let over = false;
   let hinted = 0;
-  host.innerHTML = `<div class="pq pq-tiles${words ? " words" : ""}">
+  host.innerHTML = `<div class="pq pq-tiles${words ? " words" : ""}${!words && target.length > 9 ? " long" : ""}">
     ${clueHtml(item, c)}
     <div class="pq-line" data-line aria-label="Your answer"></div>
     <div class="pq-pool" data-pool role="group" aria-label="${words ? "Words" : "Letters"}"></div>
@@ -325,11 +362,11 @@ function match(host, item, c) {
       <svg class="pq-match-lines" data-lines aria-hidden="true"></svg>
       <div class="pq-col" role="group" aria-label="Words">
         <span class="pq-col-head">English</span>
-        ${item.left.map((w, i) => `<button type="button" class="pq-m" data-side="l" data-i="${i}" style="--i:${i}">${esc(w)}</button>`).join("")}
+        ${item.left.map((w, i) => `<button type="button" class="pq-m${lenClass(w)}" data-side="l" data-i="${i}" style="--i:${i}">${esc(w)}</button>`).join("")}
       </div>
       <div class="pq-col r" role="group" aria-label="Meanings">
         <span class="pq-col-head">${item.lang === "el" ? "Meaning" : "Picture"}</span>
-        ${item.right.map((r, i) => `<button type="button" class="pq-m${r.pic ? " pic" : ""}" data-side="r" data-i="${i}" style="--i:${i}"${item.lang ? ` lang="${item.lang}"` : ""}>${r.pic ? c.pic(r.pic) : esc(r.text)}</button>`).join("")}
+        ${item.right.map((r, i) => `<button type="button" class="pq-m${r.pic ? " pic" : lenClass(r.text)}" data-side="r" data-i="${i}" style="--i:${i}"${item.lang ? ` lang="${item.lang}"` : ""}>${r.pic ? c.pic(r.pic) : esc(r.text)}</button>`).join("")}
       </div>
     </div>
     <p class="pq-sub">${n - done.size} to go</p>
@@ -339,7 +376,10 @@ function match(host, item, c) {
   const el = (side, i) => host.querySelector(`[data-side="${side}"][data-i="${i}"]`);
   const sub = host.querySelector(".pq-sub");
   const pairOf = (li) => item.right.findIndex((r) => r.word === item.left[li]);
-  const drawLine = (a, b, hue) => {
+  const matchedPairs = [];
+  const drawLine = (li, ri, hue, animate = true) => {
+    const a = el("l", li), b = el("r", ri);
+    if (!a || !b || !cols.isConnected) return;
     const cr = cols.getBoundingClientRect();
     const ar = a.getBoundingClientRect();
     const br = b.getBoundingClientRect();
@@ -350,16 +390,23 @@ function match(host, item, c) {
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`);
     path.setAttribute("stroke", `hsl(${hue} 70% 50%)`);
-    path.setAttribute("class", "pq-mline");
+    path.setAttribute("class", `pq-mline${animate ? "" : " still"}`);
     linesSvg.append(path);
   };
+  const redrawLines = () => {
+    linesSvg.innerHTML = "";
+    matchedPairs.forEach((p) => drawLine(p.li, p.ri, p.hue, false));
+  };
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(redrawLines) : null;
+  ro?.observe(cols);
   function tryPair(li, ri) {
     const a = el("l", li), b = el("r", ri);
     if (item.right[ri].word === item.left[li]) {
       done.add(item.left[li]);
       const hue = (done.size * 47) % 360;
       [a, b].forEach((x) => { x.classList.remove("sel"); x.classList.add("done"); x.disabled = true; x.style.setProperty("--hue", hue); });
-      drawLine(a, b, hue);
+      matchedPairs.push({ li, ri, hue });
+      drawLine(li, ri, hue, true);
       c.sfx.match?.();
       c.fx?.burst(b, { color: "#34d399", size: 0.65, count: 14 });
       sub.textContent = done.size === n ? "All matched!" : `${n - done.size} to go`;
@@ -402,6 +449,7 @@ function match(host, item, c) {
     },
     key() { return false; },
     stop() { if (!over) finish(true); },
+    destroy() { ro?.disconnect(); },
   };
 }
 
@@ -412,7 +460,7 @@ function sort(host, item, c) {
   let over = false;
   let hinted = 0;
   host.innerHTML = `<div class="pq pq-sort">
-    <div class="pq-tray" data-tray>${left.map((x) => `<button type="button" class="pq-card" data-card="${x.i}" draggable="true">${esc(x.text)}</button>`).join("")}<span class="pq-sub" data-all hidden>All sorted!</span></div>
+    <div class="pq-tray" data-tray>${left.map((x) => `<button type="button" class="pq-card${lenClass(x.text)}" data-card="${x.i}" draggable="true">${esc(x.text)}</button>`).join("")}<span class="pq-sub" data-all hidden>All sorted!</span></div>
     <div class="pq-baskets">${item.buckets.map((b, k) => `<button type="button" class="pq-basket b${k}" data-basket="${k}"><span class="pq-basket-head">${basketSvg(k)}<b>${esc(b)}</b></span><span class="pq-basket-in" data-in="${k}"></span><small>${k === 0 ? "← or 1" : "→ or 2"}</small></button>`).join("")}</div>
   </div>`;
   const tray = host.querySelector("[data-tray]");
@@ -500,7 +548,7 @@ function memory(host, item, c) {
   let hinted = 0;
   const timers = [];
   host.innerHTML = `<div class="pq pq-memory"><div class="pq-mem n${cards.length}">${cards.map((x) => `
-    <button type="button" class="pq-mc" data-mc="${x.i}" aria-label="Card ${x.i + 1}" style="--i:${x.i}"><span class="pq-mc-in"><span class="pq-mc-back">?</span><span class="pq-mc-face ${x.face}"${x.face === "greek" ? ' lang="el"' : ""}>${x.pic ? c.pic(x.pic) : esc(x.text)}</span></span></button>`).join("")}</div>
+    <button type="button" class="pq-mc" data-mc="${x.i}" aria-label="Card ${x.i + 1}" style="--i:${x.i}"><span class="pq-mc-in"><span class="pq-mc-back">?</span><span class="pq-mc-face ${x.face}${x.pic ? "" : lenClass(x.text)}"${x.face === "greek" ? ' lang="el"' : ""}>${x.pic ? c.pic(x.pic) : esc(x.text)}</span></span></button>`).join("")}</div>
     <p class="pq-sub">Find the ${cards.length / 2} pairs</p></div>`;
   const elOf = (i) => host.querySelector(`[data-mc="${i}"]`);
   const flip = (i, on) => { cards[i].open = on; elOf(i)?.classList.toggle("open", on); };
@@ -585,17 +633,17 @@ function rain(host, item, c) {
     rd.options.forEach((w, k) => {
       const d = document.createElement("button");
       d.type = "button";
-      d.className = "pq-drop";
+      d.className = `pq-drop${lenClass(w)}`;
       d.innerHTML = `${dropSvg()}<span>${esc(w)}</span>`;
       d.style.left = `${lanePct(lanes[k])}%`;
       // Stagger vertically by lane parity so long words never collide horizontally.
-      const staggerY = (k % 2) * 34;
-      d.style.top = `-${58 + staggerY}px`;
+      const staggerY = (k % 2) * 38;
+      d.style.top = `-${64 + staggerY}px`;
       d.addEventListener("click", () => decide(w === rd.word, d));
       sky.append(d);
-      const dur = (7200 + Math.random() * 2200) * (reduced() ? 1.4 : 1);
+      const dur = (7400 + Math.random() * 2000) * (reduced() ? 1.4 : 1);
       const anim = d.animate?.(
-        [{ transform: "translate(-50%, 0)" }, { transform: `translate(-50%, ${skyH + staggerY - 22}px)` }],
+        [{ transform: "translate(-50%, 0)" }, { transform: `translate(-50%, ${Math.max(180, skyH + staggerY - 56)}px)` }],
         { duration: dur, delay: k * 420, easing: "linear", fill: "forwards" }
       );
       if (anim) {
@@ -672,11 +720,14 @@ function speed(host, item, c) {
   const show = () => {
     const rd = cur();
     card.classList.remove("ok", "bad");
-    card.innerHTML = `${rd.pic ? `<span class="pq-pic">${c.pic(rd.pic)}</span>` : `<span class="pq-text" lang="el">${esc(rd.text)}</span>`}<span class="pq-eq">=</span><b>${esc(rd.show)}</b>`;
-    card.animate?.([{ transform: "scale(.92)", opacity: 0.4 }, { transform: "none", opacity: 1 }], { duration: 160 });
+    card.innerHTML = `${rd.pic ? `<span class="pq-pic">${c.pic(rd.pic)}</span>` : `<span class="pq-text${lenClass(rd.text)}" lang="el">${esc(rd.text)}</span>`}<span class="pq-eq">=</span><b class="${lenClass(rd.show).trim()}">${esc(rd.show)}</b>`;
+    card.animate?.([{ transform: "scale(.94)", opacity: 0.5 }, { transform: "none", opacity: 1 }], { duration: 150 });
   };
+  let tapLock = false;
   const answer = (yes) => {
-    if (over) return;
+    if (over || tapLock) return;
+    tapLock = true;
+    setTimeout(() => { tapLock = false; }, 110);
     const rd = cur();
     const ok = yes === rd.truth;
     answered++;
@@ -739,8 +790,9 @@ function rescue(host, item, c) {
     ${keyboardHtml(false)}
   </div>`;
   const slots = host.querySelector("[data-slots]");
+  slots.className = `pq-slots${boxScaleClass(word)}`;
   const draw = () => {
-    slots.innerHTML = word.map((ch, i) => (ch === " " ? `<i class="pq-space"></i>` : `<span class="pq-box${found.has(i) ? " open" : ""}">${found.has(i) ? esc(ch) : ""}</span>`)).join("");
+    slots.innerHTML = groupBoxesHtml(word, (ch, i) => `<span class="pq-box${found.has(i) ? " open" : ""}${ch === "-" ? " hyph" : ""}">${found.has(i) ? esc(ch) : ""}</span>`);
   };
   draw();
   const guess = (k) => {
