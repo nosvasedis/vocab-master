@@ -18,7 +18,7 @@ import { createSourcePicker, askAi, aiErrorToast, profileBlock, classMemoryOn, c
 import { buildArcadeDeck } from "../../arcade/deck.js";
 import { wordsOnPages, pagesSummary } from "../../arcade/deck-source.js";
 import { parseNames, balanceTeams, fillTeams, TEAM_PRESETS } from "../../arcade/players.js";
-import { avatarDisc, crestBadge, playerLook, teamCrest } from "../../arcade/avatars.js";
+import { avatarDisc, crestBadge, playerLook, teamCrest, setTeamCrest } from "../../arcade/avatars.js";
 import { openAvatarPicker, openCrestPicker } from "../../arcade/avatar-picker.js";
 import { sfx, play as playSound } from "../../arcade/audio.js";
 import { teachingFor, groupFor, greekDefault, OPTIONS, teachingBrief, BANDS } from "../../studio/teaching.js";
@@ -29,7 +29,7 @@ import { TYPES, GROUPS, PRESETS, presetTypes, fit, key, supportRules } from "../
 import { buildRound, unplayable } from "../../studio/practice/build.js";
 import { practicePrompt, mergeAi, aiNeeds, AI_COST } from "../../studio/practice/ai.js";
 import { levelOf, TROPHIES, masteredCount, weakWords, cleanRecord } from "../../studio/practice/score.js";
-import { loadClasses, saveClass, deleteClass, createClass, addNames as addNamesTo, removePlayer, onRosterChange, setCurrentClassId, classFor, allProgress, progressOf, classRecordId, history, removeHistory, practiceSets, findSet, saveSet, loadPrefs, savePrefs, SOURCE_KEY } from "./store.js";
+import { loadClasses, updateClass, deleteClass, createClass, addNames as addNamesTo, removePlayer, onRosterChange, setCurrentClassId, classFor, allProgress, progressOf, classRecordId, history, removeHistory, practiceSets, findSet, saveSet, loadPrefs, savePrefs, SOURCE_KEY } from "./store.js";
 import { openPlayer, isPlayerOpen } from "./play.js";
 import { trophyBadge, heroArt } from "./art.js";
 
@@ -429,7 +429,11 @@ function renderSide() {
   const warn = [];
   if (words.length < 4) warn.push("Choose at least 4 words.");
   if (!types.length) warn.push("Choose at least one kind of exercise.");
-  const na = unplayable(words, types, { greek: greekOn(), ai: ps.ai?.byWord || null });
+  const naNow = unplayable(words, types, { greek: greekOn(), ai: ps.ai?.byWord || null });
+  // Lingo is about to write the sentences: kinds that only need them (riddles) are not missing anything yet.
+  const writing = ps.useAi && need && !aiFresh;
+  const na = writing ? naNow.filter((u) => TYPES[u.type].ai !== "required") : naNow;
+  const freeBlocked = naNow.length === types.length;
   // A ready mix just leaves out what these words can't make; the teacher's own choice is told why.
   const naText = na.length && words.length >= 4 ? `${na.map((u) => TYPES[u.type].name).join(", ")}: not for these words${na.some((u) => TYPES[u.type].ai === "required") ? " (riddles need Lingo’s sentences)" : ""}, so ${na.length === 1 ? "it is" : "they are"} left out.` : "";
   if (naText && ps.preset === "custom") warn.push(naText);
@@ -447,7 +451,7 @@ function renderSide() {
         : `<p class="pr-cost">${icon("sparkles", "i-xs")}About ${AI_COST.requests} Lingo request (an estimate) for ${plural(words.length, "word")}${ps.ai ? ` — Lingo wrote for ${aiFor} words before; the new ones need it again` : ""}. If the first reply fails it can take ${AI_COST.upTo}. Nothing is sent until you press the button.</p>`)
         : `<p class="pr-muted">Off: every question comes from the coursebook’s own sentences and data — free and instant.</p>`}
     </div>` : `<p class="pr-muted pr-free">${icon("check", "i-xs")}These exercises use the coursebook’s own data: free and instant.</p>`;
-  const needWrite = ps.useAi && need && !aiFresh;
+  const needWrite = writing;
   host.innerHTML = `<div class="pr-ready">
     <h3>Ready to play</h3>
     <ul class="pr-facts">
@@ -460,7 +464,7 @@ function renderSide() {
     ${aiBlock}
     ${warn.length ? `<ul class="pr-warns">${warn.map((w) => `<li>${icon("alert", "i-xs")}${esc(w)}</li>`).join("")}</ul>` : ""}
     <button type="button" class="btn ${needWrite ? "btn-magic" : "btn-primary"} btn-lg pr-play" data-act="play" ${blocked || ps.busy ? "disabled" : ""}>${needWrite ? `${icon("sparkles", "i-sm")}Write with Lingo and play` : `${icon("play", "i-sm")}Play`}</button>
-    ${needWrite ? `<button type="button" class="btn btn-ghost btn-sm pr-play-free" data-act="play-free" ${blocked || ps.busy ? "disabled" : ""}>Play now without Lingo (free)</button>` : ""}
+    ${needWrite ? `<button type="button" class="btn btn-ghost btn-sm pr-play-free" data-act="play-free" ${blocked || freeBlocked || ps.busy ? "disabled" : ""} ${freeBlocked ? `title="These exercises need Lingo’s sentences"` : ""}>Play now without Lingo (free)</button>` : ""}
     <button type="button" class="btn btn-secondary btn-sm" data-act="save" ${words.length < 4 || !types.length || ps.busy ? "disabled" : ""}>${icon("library", "i-sm")}${ps.setId ? "Save the changes" : "Save to the Library"}</button>
   </div>`;
 }
@@ -488,7 +492,7 @@ async function onClick(e) {
   if (d.mode) { ps.who.mode = d.mode; remember(); playSound("select"); renderWho(); renderOpts(); renderSide(); return; }
   if (d.solo !== undefined && b.matches("[data-solo]")) { ps.who.soloId = d.solo; remember(); renderWho(); renderSide(); return; }
   if (d.present) { togglePresent(d.present); return; }
-  if (d.teams) { ps.who.teamCount = Number(d.teams); const c = whoClass(); if (c) { c.teamCount = ps.who.teamCount; saveClass(c); } remember(); renderWho(); return; }
+  if (d.teams) { ps.who.teamCount = Number(d.teams); const c = whoClass(); if (c) updateClass(c.id, (l) => { l.teamCount = ps.who.teamCount; }); remember(); renderWho(); return; }
   if (d.move) { moveMember(d.move); return; }
   if (d.seg) { ps.opts[d.seg] = Number(d.v); remember(); renderOpts(); renderSide(); return; }
   if (d.quickAdd) { quickAdd(d.quickAdd); return; }
@@ -524,8 +528,8 @@ function onChange(e) {
   if (t.matches("[data-use-ai]")) { ps.useAi = t.checked; remember(); renderSide(); }
   if (t.matches("[data-level]")) { setLevel(t.value); }
   if (t.matches("[data-who-class]")) { ps.who.classId = t.value; if (t.value) setCurrentClassId(t.value); ps.who.ids = []; ps.who.soloId = ""; remember(); renderWho(); renderQuick(); renderSide(); }
-  if (t.matches("[data-class-level]")) { const c = loadClasses().find((x) => x.id === ps.studentClass); if (c) { c.levelId = t.value || undefined; if (!t.value) delete c.levelId; saveClass(c); render(); } }
-  if (t.matches("[data-class-name]")) { const c = loadClasses().find((x) => x.id === ps.studentClass); if (c && t.value.trim()) { c.name = t.value.trim().slice(0, 30); saveClass(c); render(); } }
+  if (t.matches("[data-class-level]")) { if (updateClass(ps.studentClass, (l) => { if (t.value) l.levelId = t.value; else delete l.levelId; })) render(); }
+  if (t.matches("[data-class-name]")) { const name = t.value.trim().slice(0, 30); if (name && updateClass(ps.studentClass, (l) => { l.name = name; })) render(); }
   if (t.matches("[data-records-class]")) { ps.recordsClass = t.value; render(); }
   if (t.matches("[data-pages-src]")) ps.pagesSrc = t.value;
 }
@@ -610,8 +614,7 @@ function moveMember(id) {
   const cls = whoClass();
   if (!cls) return;
   const n = Math.max(2, Math.min(4, ps.who.teamCount || 2));
-  cls.assign = { ...cls.assign, [id]: ((cls.assign?.[id] ?? 0) + 1) % n };
-  saveClass(cls);
+  updateClass(cls.id, (l) => { if (!l.players.some((p) => p.id === id)) return false; l.assign = { ...l.assign, [id]: ((l.assign?.[id] ?? 0) + 1) % n }; });
   playSound("pickup");
   renderWho();
 }
@@ -619,8 +622,7 @@ function mixTeams() {
   const cls = whoClass();
   if (!cls) return;
   const ids = ps.who.ids.length ? ps.who.ids : cls.players.map((p) => p.id);
-  balanceTeams(cls, ids, Math.max(2, Math.min(4, ps.who.teamCount || 2)));
-  saveClass(cls);
+  updateClass(cls.id, (l) => { balanceTeams(l, ids.filter((i) => l.players.some((p) => p.id === i)), Math.max(2, Math.min(4, ps.who.teamCount || 2))); });
   sfx.whoosh?.();
   renderWho();
 }
@@ -754,7 +756,7 @@ function launch(set, words, { focus = [], title = "" } = {}) {
   const who = { ...(set.who || ps.who) };
   const cls = loadClasses().find((c) => c.id === who.classId) || null;
   if ((who.mode === "players" || who.mode === "teams") && !(cls?.players?.length)) { toast("That class has no children yet — choose “Whole class” or add names.", "warn"); return; }
-  if (who.mode === "teams" && cls) { fillTeams(cls, (who.ids.length ? who.ids : cls.players.map((p) => p.id)), Math.max(2, Math.min(4, who.teamCount || 2))); cls.teamCount = who.teamCount; saveClass(cls); }
+  if (who.mode === "teams" && cls) { fillTeams(cls, (who.ids.length ? who.ids : cls.players.map((p) => p.id)), Math.max(2, Math.min(4, who.teamCount || 2))); cls.teamCount = who.teamCount; updateClass(cls.id, (l) => { l.assign = { ...l.assign, ...cls.assign }; l.teamCount = cls.teamCount; }); }
   const multi = who.mode === "players" || who.mode === "teams";
   openPlayer({
     set: { id: set.id, title: title || set.meta?.title || "Practice", levelId, units: unitsOf(set) },
@@ -803,12 +805,9 @@ function newClassDialog() {
 }
 function addNames() {
   const input = root.querySelector("[data-add-names]");
-  const cls = loadClasses().find((c) => c.id === ps.studentClass);
-  if (!cls || !input) return;
-  const names = parseNames(input.value);
-  if (!names.length) return;
-  const added = addNamesTo(cls, input.value);
-  saveClass(cls);
+  if (!input || !parseNames(input.value).length) return;
+  let added = [];
+  if (!updateClass(ps.studentClass, (l) => { added = addNamesTo(l, input.value); })) return;
   input.value = "";
   playSound("add");
   toast(added.length ? `${plural(added.length, "child", "children")} added.` : "They are already in the class.", added.length ? "ok" : "info", { ms: 2200 });
@@ -821,8 +820,8 @@ async function removeKid(id) {
   if (!p) return;
   const ok = await confirmDialog({ title: `Remove ${p.name}?`, body: "They leave this class in Practice and the Lingo Arcade. The rounds they already played stay in Records.", okLabel: "Remove" });
   if (!ok) return;
-  removePlayer(cls, id);
-  saveClass(cls);
+  // Remove from the class as it is now: a child added on another computer while the question was open stays.
+  updateClass(cls.id, (l) => { if (!l.players.some((x) => x.id === id)) return false; removePlayer(l, id); });
   render();
 }
 async function removeClass() {
@@ -841,19 +840,19 @@ function overlayHost(cls, open) {
   host.className = "arcade pr-pick-host";
   document.getElementById("overlayRoot").append(host);
   const picker2 = open(host);
-  const watch = new MutationObserver(() => { if (!host.querySelector(".avp")) { watch.disconnect(); host.remove(); saveClass(cls); render(); } });
+  const watch = new MutationObserver(() => { if (!host.querySelector(".avp")) { watch.disconnect(); host.remove(); render(); } });
   watch.observe(host, { childList: true });
   return picker2;
 }
 function pickAvatar(playerId) {
   const cls = loadClasses().find((c) => c.id === ps.studentClass);
   if (!cls) return;
-  overlayHost(cls, (host) => openAvatarPicker({ root: host, cls, playerId, sfx, esc, onChange() { saveClass(cls); } }));
+  overlayHost(cls, (host) => openAvatarPicker({ root: host, cls, playerId, sfx, esc, onChange(patch, pid) { updateClass(cls.id, (l) => { const pl = l.players.find((x) => x.id === pid); if (!pl) return false; Object.assign(pl, patch); }); } }));
 }
 function pickCrest(i) {
   const cls = loadClasses().find((c) => c.id === ps.studentClass);
   if (!cls) return;
-  overlayHost(cls, (host) => openCrestPicker({ root: host, cls, teamIndex: i, sfx, esc, teamName: (k) => cls.teamNames?.[k] || TEAM_PRESETS[k].name, onRename(k, name) { cls.teamNames = cls.teamNames || []; cls.teamNames[k] = name; }, onChange() { saveClass(cls); } }));
+  overlayHost(cls, (host) => openCrestPicker({ root: host, cls, teamIndex: i, sfx, esc, teamName: (k) => cls.teamNames?.[k] || TEAM_PRESETS[k].name, onRename(k, name) { cls.teamNames = cls.teamNames || []; cls.teamNames[k] = name; updateClass(cls.id, (l) => { l.teamNames[k] = name; }); }, onChange(patch) { updateClass(cls.id, (l) => { setTeamCrest(l, i, patch); }); } }));
 }
 function practiseTricky(classId) {
   const cls = loadClasses().find((c) => c.id === classId);
