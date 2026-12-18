@@ -207,6 +207,16 @@ export default {
       return `${esc(t[0].toUpperCase())}${[...t.slice(1)].map((c) => (c === " " ? " &nbsp;" : " _")).join("")}`;
     };
 
+    function swing() {
+      if (!flow?.teamsMode() || flow.state.over || flow.state.b !== boards.length - 1) return "";
+      const active = teams.active(), rivals = teams.teams.filter((side) => side !== active);
+      const gap = Math.max(...rivals.map((side) => side.score)) - active.score;
+      const bank = flow.state.bank;
+      return gap > 0
+        ? `${gap} ${gap === 1 ? "point" : "points"} to catch the lead${bank >= gap ? " · the bank could do it" : ""}`
+        : gap === 0 ? "Tied for the lead" : "Defending the lead";
+    }
+
     function render() {
       const s = flow.state;
       const board = boards[s.b];
@@ -241,6 +251,7 @@ export default {
             <div class="fd-col">${board.answers.slice(half).map((a, i) => slot(a, i + half)).join("")}</div>
           </div>
           <div class="fd-strikes">${[0, 1, 2].map((i) => `<span class="${i < s.strikes ? "on" : ""}">✕</span>`).join("")}</div>
+          <span class="fd-swing arc-stakes" role="status">${esc(swing())}</span>
           <div class="fd-feedback" role="status">${esc(notice)}</div>
           <div class="fd-controls" id="fdControls">
             ${s.over ? `<span class="fd-note">${esc(s.note)}</span><button type="button" class="arc-btn primary" data-next>${s.b + 1 < boards.length ? "Next round" : "See the winners"}${svg("arrow-right", "i-sm")}<kbd>Enter</kbd></button>`
@@ -326,8 +337,8 @@ export default {
       busy = true; notice = "";
       await fx.announce({
         kicker: `Round ${s.b + 1} of ${boards.length}`,
-        title: m === 3 ? "Triple points!" : m === 2 ? "Double points!" : opener ? `${opener.name} start!` : up ? `${up.name} starts!` : "Survey says…",
-        sub: `${m > 1 && (opener || up) ? `${teams.turnHtml()} <span>${opener ? "open" : "opens"} the board</span>` : ""}<span class="sx-ann-q">${esc(boards[s.b].prompt)}</span>`,
+        title: s.b + 1 === boards.length && m > 1 ? "Final board!" : m === 3 ? "Triple points!" : m === 2 ? "Double points!" : opener ? `${opener.name} start!` : up ? `${up.name} starts!` : "Survey says…",
+        sub: `${s.b + 1 === boards.length && m > 1 ? `<span>${m === 3 ? "Triple" : "Double"} points</span>` : ""}${m > 1 && (opener || up) ? `${teams.turnHtml()} <span>${opener ? "open" : "opens"} the board</span>` : ""}<span class="sx-ann-q">${esc(boards[s.b].prompt)}</span>`,
         icon: opener ? teams.badge(opener, { cls: "xl" }) : up ? teams.badge(up, { cls: "xl" }) : `<span class="sx-ann-emoji">${esc(boards[s.b].topic || "📋")}</span>`,
         color: m === 3 ? "#f472b6" : m === 2 ? "#38bdf8" : opener?.color || up?.color || "#fbbf24",
         big: m > 1,
@@ -399,6 +410,7 @@ export default {
     return {
       capturesLetters: true, // typing in the answer box must not toggle Greek
       canChooseTurn() { return !!flow && !busy && !flow.state.over && !flow.state.stealing && !flow.state.bank && !flow.state.strikes && !flow.state.revealed.size; },
+      onScoreChange() { const note = stage.querySelector(".fd-swing"); if (note) note.textContent = swing(); },
       onTurn() { if (flow && !flow.state.over && !busy) render(); },
       onKey(e) {
         if (!flow || busy) return;

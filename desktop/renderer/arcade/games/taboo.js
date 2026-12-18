@@ -16,6 +16,8 @@ export default {
     let left = seconds;
     let tick = null;
     let paused = false;
+    let teacherOverlay = false;
+    let totalGot = 0, totalSkipped = 0;
     let round = { got: [], skipped: [] };
     let roundNo = 0;
     // Teams: two rounds each. Players: each child once in the hot seat (up to 12 rounds).
@@ -35,13 +37,23 @@ export default {
       lastWord = card.english;
     }
 
+    const finalRound = () => roundNo + 1 === totalRounds();
+    function stakes() {
+      if (teams.solo) return "Make every word count";
+      const team = teams.active();
+      const others = teams.teams.filter((side) => side !== team);
+      if (!others.length) return "Make every word count";
+      const gap = Math.max(...others.map((side) => side.score)) - team.score;
+      return gap > 0 ? `${gap} ${gap === 1 ? "word" : "words"} to tie the lead` : gap === 0 ? "Level on points" : "You're defending the lead";
+    }
+
     function lobby() {
       clearInterval(tick);
       const team = teams.active();
       ctx.setProgress(`Round <b>${roundNo + 1}</b> / ${totalRounds()}`);
       stage.innerHTML = `
         <div class="ts-lobby">
-          ${roundNo + 1 === totalRounds() ? '<span class="arc-stakes">Final turn · make every word count</span>' : ""}
+          ${finalRound() ? `<span class="arc-stakes ts-stakes" data-stakes>Final turn · <b>${stakes()}</b></span>` : ""}
           <div class="ts-seat" style="--team:${team.color}">
             <span class="ts-emoji">${teams.solo ? "🪑" : teams.player() ? teams.badge(teams.player(), { cls: "xl" }) : teams.badge(team, { cls: "xl" })}</span>
             <h2>${teams.solo ? "Who's in the hot seat?" : teams.player() ? `${teams.turnHtml()}<span class="ts-up">you're in the hot seat!</span>` : `${esc(team.name)}, you're up!`}</h2>
@@ -74,7 +86,7 @@ export default {
       renderPlay();
       sfx.whoosh();
       tick = setInterval(() => {
-        if (paused) return;
+        if (paused || teacherOverlay) return;
         left--;
         updateClock();
         if (left <= 5 && left > 0) sfx.urgent();
@@ -86,7 +98,8 @@ export default {
     function renderPlay() {
       const team = teams.active();
       stage.innerHTML = `
-        <div class="ts-play" style="--team:${team.color}">
+        <div class="ts-play${finalRound() ? " ts-final" : ""}" style="--team:${team.color}">
+          ${finalRound() ? `<span class="arc-stakes ts-stakes" data-stakes>Final turn · <b>${stakes()}</b></span>` : ""}
           <div class="ts-side">
             <div class="ts-clock" id="tsClock">
               <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52"/><circle class="prog" cx="60" cy="60" r="52"/></svg>
@@ -96,6 +109,7 @@ export default {
             <button type="button" class="arc-btn ghost sm" data-pause>${svg(paused ? "play" : "pause", "i-sm")}${paused ? "Resume" : "Pause"}</button>
           </div>
           <div class="ts-card" id="tsCard">${cardInner()}</div>
+          <span class="ts-paused-label" role="status">Clock paused</span>
           <div class="ts-buttons">
             <button type="button" class="arc-btn know xl" data-got>${svg("check")}Got it! <kbd>→</kbd></button>
             <button type="button" class="arc-btn ghost" data-skip>${svg("skip", "i-sm")}Skip <kbd>←</kbd></button>
@@ -132,6 +146,7 @@ export default {
       if (kind === "got") {
         round.got.push(card.english);
         teams.award(1, { from: el });
+        refreshStakes();
         sfx.correct();
         fx.sparks(el, { count: 20, color: "#34d399" });
       } else {
@@ -172,12 +187,15 @@ export default {
       teams.done(); // whoever sat in the hot seat has had their turn (the next game starts with someone else)
       sfx.buzzer();
       const got = round.got.length;
+      totalGot += got;
+      totalSkipped += round.skipped.length;
       fx.announce({ kicker: teams.solo ? "The class got" : `${teams.active().name} got`, title: "Time's up!", sub: `<span><b>${got}</b> ${got === 1 ? "word" : "words"}</span>`, icon: `<span class="sx-ann-emoji">⏰</span>`, color: "#ff5e7a", ms: 1500 });
       const team = teams.active();
       roundNo++;
       const last = roundNo >= totalRounds();
       stage.innerHTML = `
         <div class="ts-summary" style="--team:${team.color}">
+          <span class="arc-stakes ts-stakes">${last ? "Final turn complete" : `Round ${roundNo} complete`}</span>
           <h2>Time's up!</h2>
           <p class="ts-big"><b>${round.got.length}</b> ${round.got.length === 1 ? "word" : "words"} for ${esc(teams.solo ? "the class" : team.name)}</p>
           <div class="ts-lists">
@@ -191,9 +209,14 @@ export default {
     }
 
     function cont() {
-      if (roundNo >= totalRounds()) { ctx.finish({ title: "Great describing!" }); return; }
+      if (roundNo >= totalRounds()) { ctx.finish({ title: "Great describing!", stats: [{ value: totalGot, label: "words guessed" }, { value: totalSkipped, label: "words skipped" }] }); return; }
       teams.nextTurn();
       lobby();
+    }
+
+    function refreshStakes() {
+      const current = stage.querySelector("[data-stakes] b");
+      if (current) current.textContent = stakes();
     }
 
     function togglePause() {
@@ -223,15 +246,17 @@ export default {
     lobby();
 
     return {
+      onScoreChange: refreshStakes,
+      onTeacherOverlay(open) { teacherOverlay = open; stage.querySelector(".ts-play")?.classList.toggle("teacher-paused", open); },
       canChooseTurn() { return !starting && !!stage.querySelector("[data-start]"); },
       onTurn() { if (!starting && stage.querySelector("[data-start]")) lobby(); },
       onKey(e) {
         const inRound = !!card && !!stage.querySelector(".ts-play");
-        if (inRound) {
+        if (inRound && !e.repeat && !(e.target?.closest?.("[data-pause]") && (e.key === " " || e.key === "Enter"))) {
           if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); nextCard("got"); }
           else if (e.key === "ArrowLeft" || e.key.toLowerCase() === "s") { e.preventDefault(); nextCard("skip"); }
           else if (e.key === " ") { e.preventDefault(); togglePause(); }
-        } else if (e.key === " " || e.key === "Enter") {
+        } else if (!inRound && !e.repeat && (e.key === " " || e.key === "Enter")) {
           e.preventDefault();
           if (stage.querySelector("[data-start]")) countIn();
           else if (stage.querySelector("[data-continue]")) cont();

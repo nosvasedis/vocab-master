@@ -41,13 +41,14 @@ export default {
     const fallback = () => { if (available(mode).length < 3) mode = ["emoji", "phrase", "greek"].find((m) => available(m).length >= 3) || "emoji"; };
     fallback();
     const storedPairs = Number(localStorage.getItem("vm_mem_pairs"));
-    let pairs = [6, 8, 10].includes(storedPairs) ? storedPairs : 6;
+    let pairs = [3, 6, 8, 10].includes(storedPairs) ? storedPairs : 6;
     let tiles = [];
     let open = [];
     let lock = false;
     let moves = 0;
     let found = 0;
     let started = Date.now();
+    let completed = null;
     let clock = null;
 
     let typed = "";
@@ -65,7 +66,7 @@ export default {
       fallback();
       const pool = available(mode).map((w) => ({ ...w, maskedPhrase: gapPhrase(w) }));
       if (pool.length < 3) {
-        tiles = []; open = []; lock = true;
+        tiles = []; open = []; lock = true; completed = null;
         ctx.setProgress("Choose a matching set");
         stage.innerHTML = '<div class="arc-empty">Memory Match needs three different clues of the same kind. Try Greek on, or choose words with three different pictures or sentences.</div>';
         return;
@@ -81,6 +82,7 @@ export default {
       moves = 0;
       found = 0;
       started = Date.now();
+      completed = null;
       render();
     }
 
@@ -95,7 +97,7 @@ export default {
     function render() {
       const cols = tiles.length <= 16 ? 4 : 5;
       const availableCount = available(mode).length;
-      const sizes = [6, 8, 10].filter((n, i) => i === 0 || availableCount > n - 2);
+      const sizes = [3, 6, 8, 10].filter((n, i, all) => i === 0 || availableCount > all[i - 1]);
       stage.innerHTML = `
         <div class="mm">
           <div class="mm-bar">
@@ -103,15 +105,17 @@ export default {
             <div class="arc-seg sm" id="mmPairs">${sizes.map((n) => `<button type="button" data-pairs="${n}" class="${Math.min(n, availableCount) === tiles.length / 2 ? "on" : ""}">${2 * Math.min(n, availableCount)} tiles</button>`).join("")}</div>
             <span class="mm-turn" id="mmTurn"></span>
           </div>
+          <div class="mm-coach"><p id="mmCoach" role="status">Pick a tile to turn it over.</p><progress value="0" max="${tiles.length / 2}" aria-label="Matching pairs found"></progress></div>
           <div class="mm-grid" style="--cols:${cols}">
             ${tiles.map((t, idx) => `
               <button type="button" class="mm-tile ${t.kind}" data-idx="${idx}" style="--i:${idx};--dx:${(idx % cols) - (cols - 1) / 2};--dy:${Math.floor(idx / cols) - (Math.ceil(tiles.length / cols) - 1) / 2}" aria-label="Tile ${t.n}">
                 <span class="mm-inner">
                   <span class="mm-back"><b>${t.n}</b></span>
-                  <span class="mm-front">${tileFace(t)}</span>
+                  <span class="mm-front" aria-hidden="true">${tileFace(t)}<small class="mm-checked">✓</small></span>
                 </span>
               </button>`).join("")}
           </div>
+          <div id="mmFoot"></div>
         </div>`;
       updateBar();
       clearInterval(clock);
@@ -119,10 +123,21 @@ export default {
     }
 
     function updateBar() {
+      const meter = stage.querySelector(".mm-coach progress");
+      if (meter) meter.value = found;
       const secs = Math.round((Date.now() - started) / 1000);
       ctx.setProgress(`${found > 0 && found === tiles.length / 2 - 1 ? "Final pair · " : ""}<b>${found}</b> / ${tiles.length / 2} pairs · ${moves} ${moves === 1 ? "move" : "moves"} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`);
       const turn = stage.querySelector("#mmTurn");
       if (turn) turn.innerHTML = teams.solo ? "" : `<span class="mm-who" style="--team:${teams.active().color}">Turn: ${teams.turnHtml()}</span>`;
+    }
+
+    function coach(text) { stage.querySelector("#mmCoach").textContent = text; }
+
+    function finishMatch() {
+      if (!completed) return;
+      const result = completed;
+      completed = null;
+      ctx.finish(result);
     }
 
     function flipTile(idx) {
@@ -131,10 +146,11 @@ export default {
       t.state = "up";
       const el = stage.querySelector(`[data-idx="${idx}"]`);
       el.classList.add("up");
+      el.setAttribute("aria-label", `Tile ${t.n}: ${t.kind === "word" ? t.word.english : el.querySelector(".mm-mean")?.textContent?.trim() || t.word.emojis}`);
       sfx.flip();
       if (t.kind === "word") speak(t.word.english);
       open.push(idx);
-      if (open.length < 2) return;
+      if (open.length < 2) { coach(`Tile ${t.n} is up. Pick its match.`); return; }
       moves++;
       const [a, b] = open.map((k) => tiles[k]);
       lock = true;
@@ -144,6 +160,8 @@ export default {
           open.forEach((k) => {
             const n = stage.querySelector(`[data-idx="${k}"]`);
             n.classList.add("done");
+            n.setAttribute("aria-disabled", "true");
+            n.setAttribute("aria-label", n.getAttribute("aria-label") + " — matched");
             n.style.setProperty("--team", teams.active().color);
           });
           sfx.match();
@@ -154,33 +172,43 @@ export default {
           lock = false;
           updateBar();
           if (found === tiles.length / 2) {
+            lock = true;
             clearInterval(clock);
-            teams.done(); // the last pair's finder had their turn
-            later(() => ctx.finish({
+            teams.done();
+            const secs = Math.round((Date.now() - started) / 1000);
+            completed = {
               title: "All pairs found!",
-              stats: [{ value: moves, label: "moves" }, { value: `${Math.round((Date.now() - started) / 1000)}s`, label: "time" }],
-            }), 700);
-          }
+              stats: [{ value: moves, label: "moves" }, { value: `${secs}s`, label: "time" }],
+            };
+            coach("All pairs found! Read the words together before revealing results.");
+            stage.querySelector("#mmFoot").innerHTML = '<button type="button" class="arc-btn primary" data-mm-finish>Reveal results</button>';
+            stage.querySelector("[data-mm-finish]").focus();
+          } else coach(found + 1 === tiles.length / 2 ? "Final pair! Name the word before you flip." : "A match! Pick another tile.");
         }, 380);
       } else {
         later(() => {
           open.forEach((k) => stage.querySelector(`[data-idx="${k}"]`)?.classList.add("nope"));
+          coach("Not a match. Try to remember those tiles.");
           sfx.wrong();
         }, 450);
         later(() => {
           open.forEach((k) => {
             tiles[k].state = "down";
-            stage.querySelector(`[data-idx="${k}"]`)?.classList.remove("up", "nope");
+            const n = stage.querySelector(`[data-idx="${k}"]`);
+            n?.classList.remove("up", "nope");
+            n?.setAttribute("aria-label", `Tile ${tiles[k].n}`);
           });
           open = [];
           lock = false;
           teams.nextTurn();
+          coach("Pick a tile to start the next turn.");
           updateBar();
         }, 1350);
       }
     }
 
     stage.addEventListener("click", (e) => {
+      if (e.target.closest("[data-mm-finish]")) { finishMatch(); return; }
       const tile = e.target.closest("[data-idx]");
       if (tile) { flipTile(Number(tile.dataset.idx)); return; }
       const m = e.target.closest("[data-mode]");
@@ -203,7 +231,8 @@ export default {
       onTurn: () => updateBar(),
       onKey(e) {
         // Type a tile number (e.g. 1 then 2 for tile 12).
-        if (/^\d$/.test(e.key)) {
+        if (e.key === "Enter" && completed) { e.preventDefault(); finishMatch(); }
+        else if (/^\d$/.test(e.key)) {
           typed += e.key;
           clearTimeout(typedTimer);
           const commit = () => {

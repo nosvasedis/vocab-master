@@ -28,17 +28,25 @@ export default {
     let correct = 0;
     const log = []; // per question, for the saved results
     const lifelines = new Map(); // team index → used
-    const timers = [];
+    let audioTimer;
+    const displayed = () => {
+      const item = questions[q];
+      // A picture question with classroom pictures switched off has no visible prompt.
+      return item.bigClue && !picText(item.clue)
+        ? { ...item, bigClue: false, clue: "", kindLabel: "Listen & choose", speakOnly: true }
+        : item;
+    };
 
     function render() {
-      const item = questions[q];
+      const item = displayed();
+      clearTimeout(audioTimer);
       answered = false;
       left = TIME;
       const team = teams.active();
       const teamIdx = sideKey();
       ctx.setProgress(`${q === questions.length - 1 ? "Final question" : "Question"} <b>${q + 1}</b> / ${questions.length}${streakOf() > 1 ? ` · 🔥 ${streakOf()} streak` : ""}`);
       stage.innerHTML = `
-        <div class="qz">
+        <div class="qz${q + 1 === questions.length ? " qz-final" : ""}">
           <div class="qz-top">
             ${teams.solo ? `<span></span>` : `<div class="turn-banner" style="--team:${team.color}"><span>Question for</span>${teams.turnHtml()}</div>`}
             <div class="qz-tools">
@@ -48,7 +56,7 @@ export default {
           </div>
           <div class="qz-card">
             <div class="qz-ring${timerOn ? "" : " off"}" id="qzRing"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19"/><circle class="prog" cx="22" cy="22" r="19"/></svg><b id="qzLeft">${TIME}</b></div>
-            <span class="qz-kind">${esc(item.kindLabel)}</span>
+            <span class="qz-kind">${q + 1 === questions.length ? "Final question • " : ""}${esc(item.kindLabel)}</span>
             ${item.speakOnly
               ? `<button type="button" class="qz-listen" data-hear>${svg("volume", "i-lg")}<span>Play the word</span></button>`
               : `<div class="qz-prompt" ${item.promptLang ? `lang="${item.promptLang}"` : ""}>${esc(item.prompt)}</div>`}
@@ -58,9 +66,9 @@ export default {
           <div class="qz-options">
             ${item.options.map((o, k) => `<button type="button" class="qz-opt o${k}" data-opt="${esc(o)}" style="animation-delay:${80 + k * 60}ms"><span class="qz-letter">${LETTERS[k]}</span><span class="qz-text">${esc(o)}</span></button>`).join("")}
           </div>
-          <div class="qz-foot" id="qzFoot"></div>
+          <div class="qz-foot" id="qzFoot"><span class="qz-coach">Choose an answer, or press A–D.</span></div>
         </div>`;
-      if (item.speakOnly) timers.push(setTimeout(() => speak(item.answer, { force: true }), 400));
+      if (item.speakOnly) audioTimer = setTimeout(() => speak(item.answer, { force: true }), 400);
       startTimer();
     }
 
@@ -89,13 +97,16 @@ export default {
     function answer(choice) {
       if (answered) return;
       answered = true;
+      clearTimeout(audioTimer);
       clearInterval(tick);
-      const item = questions[q];
+      stage.querySelector("[data-fifty]").disabled = true;
+      const item = displayed();
       const right = choice != null && choice.toLowerCase() === item.answer.toLowerCase();
       stage.querySelectorAll(".qz-opt").forEach((b) => {
         const isAns = b.dataset.opt.toLowerCase() === item.answer.toLowerCase();
         b.disabled = true;
         b.classList.toggle("right", isAns);
+        if (isAns) b.insertAdjacentHTML("beforeend", '<span class="qz-answer-label">✓ Correct answer</span>');
         b.classList.toggle("wrong", !isAns && b.dataset.opt === choice);
         b.classList.toggle("dim", !isAns && b.dataset.opt !== choice);
       });
@@ -118,7 +129,7 @@ export default {
       }
       speak(item.say || item.answer); // the dictionary word has a recording; "uncles" may not
       foot.innerHTML = `
-        <div class="qz-explain ${right ? "ok" : "no"}">
+        <div class="qz-explain ${right ? "ok" : "no"}" role="status">
           <span class="qz-verdict">${right ? "Correct!" : choice == null ? "Time's up!" : "Not quite!"}</span>
           <span><b>${esc(w.english)}</b>${w.type ? ` <i>${esc(typeName(w.type))}</i>` : ""}${w.greek ? `<span class="gk" lang="el"> — ${esc(w.greek)}</span>` : ""}${w.collocation && w.collocation.toLowerCase() !== w.english.toLowerCase() ? ` · “${esc(w.collocation)}”` : ""}</span>
         </div>
@@ -198,7 +209,7 @@ export default {
         const rest = buildDetectiveQuestions(ctx.deck, questions.length - q, { greek: on });
         if (rest.length) { questions = [...questions.slice(0, q), ...rest]; clearInterval(tick); render(); }
       },
-      destroy() { clearInterval(tick); timers.forEach(clearTimeout); },
+      destroy() { clearInterval(tick); clearTimeout(audioTimer); },
     };
   },
 };

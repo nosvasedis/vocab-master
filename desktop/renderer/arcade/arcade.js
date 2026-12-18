@@ -127,6 +127,7 @@ export function openArcade({ deck = [], title = "", prefs = {}, onPrefs, picture
       <div class="arc-crumb" id="arcCrumb"></div>
       <div class="arc-teams" id="arcTeams"></div>
       <div class="arc-tools">
+        <button type="button" class="arc-icon arc-score-open" data-adjust-scores aria-haspopup="dialog" aria-label="Adjust scores" title="Adjust scores" hidden><span aria-hidden="true">±</span></button>
         <button type="button" class="arc-icon arc-greek" data-greek-toggle aria-label="Show Greek" title="Greek (G)">ΕΛ</button>
         <button type="button" class="arc-icon" data-toggle="sfx" aria-label="Sound effects">${svg(audioSettings.sfx ? "volume" : "volume-off")}</button>
         <button type="button" class="arc-icon" data-toggle="tts" aria-label="Read words aloud">${svg("mic")}</button>
@@ -168,6 +169,7 @@ export function openArcade({ deck = [], title = "", prefs = {}, onPrefs, picture
     syncToggles();
     session.onPrefs?.({ sfx: audioSettings.sfx, tts: audioSettings.tts });
   }));
+  root.querySelector(".arc-score-open").addEventListener("click", () => openScoreEditor());
   root.querySelector("#arcTeams").addEventListener("click", onScoreboardClick);
   // A faint glass tick when the mouse moves onto a game card (not on touch boards).
   root.addEventListener("pointerover", (e) => {
@@ -271,6 +273,8 @@ function turnHtml() {
 
 /* ── Scoreboard (top bar) ─────────────────────────────────────────── */
 function renderTeams() {
+  syncScoreAction();
+  refreshScoreEditor();
   const wrap = session.root.querySelector("#arcTeams");
   const play = session.play;
   const spinBtn = play.mode !== "class" ? `<button type="button" class="arc-spin" data-spin title="Spin to pick who answers">🎲<span>Spin</span></button>` : "";
@@ -318,19 +322,113 @@ function onScoreboardClick(e) {
   dialog.innerHTML = `<header>${sideBadge(team, { cls: "md" })}<div><small>Today's team · ${members.length} present</small><h2 id="arcRosterTitle">${esc(team.name)}</h2></div>
     <button type="button" class="arc-icon" data-dismiss aria-label="Close team members">${svg("x")}</button></header>
     <ul>${members.map((p) => `<li>${playerChip(p)}${p.id === play.player ? "<small>Up now</small>" : ""}</li>`).join("")}</ul>
-    ${canChoose && index !== play.team ? '<button type="button" class="arc-btn ghost" data-turn>Give this team the turn</button>' : ""}`;
+    <footer>${canChoose && index !== play.team ? '<button type="button" class="arc-btn ghost" data-turn>Give this team the turn</button>' : ""}
+    ${canEditScore() ? '<button type="button" class="arc-btn ghost" data-adjust-scores>Adjust team score</button>' : ""}</footer>`;
+  const game = session.game;
+  const root = session.root;
+  let openScores = false;
   session.root.appendChild(dialog);
   dialog.addEventListener("close", () => {
     dialog.remove();
+    game?.onTeacherOverlay?.(false);
+    if (session?.root !== root || session.game !== game || session.play !== play) return;
+    if (openScores && canEditScore()) { openScoreEditor(index); return; }
     session?.root?.querySelector(`button[data-team="${index}"]`)?.focus({ preventScroll: true });
   }, { once: true });
   dialog.addEventListener("click", (event) => {
-    if (event.target.closest("[data-turn]") && session?.game?.canChooseTurn?.()) {
+    if (event.target.closest("[data-adjust-scores]")) {
+      openScores = true;
+      dialog.close();
+    } else if (event.target.closest("[data-turn]") && session?.game?.canChooseTurn?.()) {
       P.choose(play, { team: index }); sfx.tap(); afterTurnChange();
       dialog.close();
     } else if (event.target.closest("[data-dismiss]") || event.target === dialog) dialog.close();
   });
   dialog.showModal();
+  game?.onTeacherOverlay?.(true);
+}
+
+/** Score corrections affect the displayed/saved game total, never answer accuracy or whose turn it is. */
+function canEditScore() {
+  const { root, game, gameDef } = session || {};
+  return !!game && !!gameDef && gameDef.scored !== false &&
+    !root.querySelector(".arc-finish") && (game.canAdjustScore?.() ?? gameDef.id !== "live");
+}
+
+function syncScoreAction() {
+  const control = session?.root?.querySelector(".arc-score-open");
+  if (!control) return;
+  control.hidden = !canEditScore();
+  if (control.hidden) session.root.querySelector("dialog.arc-score-editor[open]")?.close();
+}
+
+export function correctedScore(points, delta) {
+  if (!Number.isSafeInteger(points) || !Number.isSafeInteger(delta)) return points;
+  return Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, points + delta));
+}
+
+/** Read fresh scores so a timed game can still finish a question while the editor is open. */
+function refreshScoreEditor() {
+  const modal = session?.root?.querySelector("dialog.arc-score-editor[open]");
+  if (!modal) return;
+  const sides = P.sides(session.play);
+  const allow = canEditScore();
+  modal.querySelectorAll("[data-score-side]").forEach((row) => {
+    const current = sides[Number(row.dataset.scoreSide)]?.score;
+    if (current == null) return;
+    row.querySelector("[data-score-value]").textContent = String(current);
+    const minus = row.querySelector('[data-adjust="-1"]');
+    const plus = row.querySelector('[data-adjust="1"]');
+    // Keep focus on the minus button when the last point is removed. Click handler checks the real limit.
+    minus.toggleAttribute("disabled", !allow);
+    minus.setAttribute("aria-disabled", String(!allow || current <= 0));
+    plus.disabled = !allow || current >= Number.MAX_SAFE_INTEGER;
+  });
+}
+
+function openScoreEditor(team = null) {
+  if (!canEditScore() || session.root.querySelector("dialog.arc-score-editor[open]")) return;
+  const { root, game, play } = session;
+  const modal = document.createElement("dialog");
+  modal.className = "arc-roster arc-score-editor";
+  modal.setAttribute("aria-labelledby", "arcScoreTitle");
+  const source = game.manualScoreStep?.();
+  const step = Number.isSafeInteger(source) && source > 0 ? source : 1;
+  modal.innerHTML = `<header><div><small>Teacher controls</small><h2 id="arcScoreTitle">Adjust scores</h2></div>
+    <button type="button" class="arc-icon" data-dismiss aria-label="Close score editor">${svg("x")}</button></header>
+    <p>Correct the game total without changing turns or correct answers.</p>
+    <ul>${P.sides(play).map((side, index) => team != null && team !== index ? "" : `<li data-score-side="${index}" style="--team:${side.color}">
+      <span class="arc-score-side">${sideBadge(side, { cls:"sm" })}<b>${esc(side.name)}</b></span>
+      <span class="arc-score-adjust">
+        <button type="button" class="arc-btn ghost" data-adjust="-1" aria-label="Remove ${step} ${step === 1 ? "point" : "points"} from ${esc(side.name)}">−${step}</button>
+        <output data-score-value aria-label="${esc(side.name)} points" aria-live="polite">${side.score}</output>
+        <button type="button" class="arc-btn ghost" data-adjust="1" aria-label="Add ${step} ${step === 1 ? "point" : "points"} to ${esc(side.name)}">+${step}</button>
+      </span></li>`).join("")}</ul>`;
+  root.appendChild(modal);
+  modal.addEventListener("close", () => {
+    modal.remove();
+    game.onTeacherOverlay?.(false);
+    if (session?.root !== root || session.play !== play) return;
+    root.querySelector(team == null ? ".arc-score-open" : `button[data-team="${team}"]`)?.focus({ preventScroll: true });
+  }, { once: true });
+  modal.addEventListener("click", (e) => {
+    if (e.target.closest("[data-dismiss]") || e.target === modal) { modal.close(); return; }
+    const button = e.target.closest("button[data-adjust]");
+    if (!button || !canEditScore() || session.play !== play || session.game !== game) return;
+    const index = Number(button.closest("[data-score-side]").dataset.scoreSide);
+    const side = P.sides(play)[index];
+    if (!side) return;
+    const delta = Number(button.dataset.adjust) * step;
+    const next = correctedScore(side.score, delta);
+    if (next === side.score || (game.setManualScore && !game.setManualScore(index, next))) return;
+    side.score = next;
+    renderTeams();
+    game.onScoreChange?.();
+    sfx.tap();
+  });
+  modal.showModal();
+  game.onTeacherOverlay?.(true);
+  refreshScoreEditor();
 }
 
 /** Tell the running game that the teacher changed whose turn it is. */
@@ -427,6 +525,7 @@ function teamApi() {
     active: core.active,
     activeIndex: core.activeIndex,
     player: core.player,
+    refreshScores: renderTeams,
     turnHtml,
     /** A side's badge (avatar disc, team crest or class star), for banners and round cards. */
     badge: (side, o) => sideBadge(side, o),
@@ -960,11 +1059,12 @@ function startGame(id, { quick = false } = {}) {
       // The lesson's own questions only while its words are the deck; the class and words for saved results.
       checks: session.deck === session.baseDeck ? session.checks : null,
       meta: { className, title: session.title || "" },
-      setProgress(html) { const p = session.root.querySelector("#arcProgress"); if (p) p.innerHTML = html; },
+      setProgress(html) { const p = session.root.querySelector("#arcProgress"); if (p) p.innerHTML = html; syncScoreAction(); refreshScoreEditor(); },
       onFinish: (o) => showFinish(def, o, className),
       onRestart: () => startGame(id, { quick: true }),
       onHub: () => showHub(),
     });
+    syncScoreAction();
   };
   // Lingo Live has its own lobby; every other game opens on its title screen.
   if (def.id === "live") { mount(); return; }
@@ -980,6 +1080,7 @@ function startGame(id, { quick = false } = {}) {
 function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extraAction = null, results = null } = {}, className = "") {
   session.game?.destroy?.();
   session.game = { destroy() {} };
+  const hadTeacherModal = !!session.root.querySelector("dialog.arc-roster[open]");
   clearFx();
   const main = session.root.querySelector("#arcMain");
   const play = session.play;
@@ -1051,7 +1152,9 @@ function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extr
         ${nextDef ? `<button type="button" class="arc-btn primary xl" data-next-plan>Next: ${nextDef.emoji} ${esc(nextDef.title)}${svg("arrow-right", "i-sm")}</button>` : session.plan ? `<span class="fin-plan-done">🎓 Lesson complete!</span>` : ""}
       </div>
     </div>`;
+  syncScoreAction();
   const fin = main.querySelector(".arc-finish");
+  if (hadTeacherModal) { const title = fin.querySelector("h1"); title.tabIndex = -1; title.focus({ preventScroll: true }); }
   const later = (fn, ms) => setTimeout(() => { if (session && fin.isConnected) fn(); }, ms);
   if (!solo && !still) sfx.drumroll();
   // Each score counts up as its bar rises.
@@ -1080,9 +1183,10 @@ function onKey(e) {
   const roster = session.root.querySelector("dialog.arc-roster[open]");
   if (roster) {
     if (e.key === "Escape") { e.preventDefault(); roster.close(); }
+    else if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
     e.stopImmediatePropagation(); return;
   }
-  if (e.target.closest?.("#arcTeams button") && (e.key === "Enter" || e.key === " ")) {
+  if (e.target.closest?.("#arcTeams button, .arc-score-open") && (e.key === "Enter" || e.key === " ")) {
     e.stopImmediatePropagation(); return;
   }
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);

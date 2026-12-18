@@ -41,6 +41,7 @@ export default {
     const taken = board.rows.map(() => board.cats.map(() => null)); // { won, side } per tile
     let sel = { r: 0, c: 0 };
     let closing = false;
+    let teacherOverlay = false;
     let disposed = false;
     let open = null; // { r, c, q, answered, right }
     let timerOn = localStorage.getItem("vm_board_timer") !== "off";
@@ -125,7 +126,7 @@ export default {
       const pts = pointsOf(r, c);
       left = TIME;
       const team = teams.active();
-      const head = `${open.final ? `<div class="wb-final arc-stakes" role="status"><b>Final tile</b> · ${race(pts)}</div>` : ""}<div class="qz-top">
+      const head = `${open.final ? `<div class="wb-final arc-stakes" role="status"><b>Final tile</b> · <span data-race>${race(pts)}</span></div>` : ""}<div class="qz-top">
           ${teams.solo ? `<span></span>` : `<div class="turn-banner" style="--team:${team.color}"><span>Question for</span>${teams.turnHtml()}</div>`}
           <div class="qz-tools">
             <span class="wb-pts">${CATEGORIES[q.kind].icon} ${esc(CATEGORIES[q.kind].label)} · <b>${pts}</b></span>
@@ -172,6 +173,7 @@ export default {
       set();
       if (!timerOn) return;
       tick = setInterval(() => {
+        if (teacherOverlay) return;
         left--;
         set();
         if (left <= 5 && left > 0) sfx.tick();
@@ -258,6 +260,8 @@ export default {
       if (!q.judged) speak(q.say);
       const w = q.word;
       const final = open.final;
+      const label = stage.querySelector("[data-race]");
+      if (label) label.textContent = ok ? "Final answer correct" : "Final answer revealed";
       stage.querySelector("#qzFoot").innerHTML = `
         <div class="qz-explain ${ok ? "ok" : "no"}">
           <span class="qz-verdict">${ok ? `+${pts}!` : k == null && !q.judged ? "Time's up!" : "Not quite!"}</span>
@@ -316,6 +320,11 @@ export default {
     return {
       canChooseTurn() { return !open; },
       /** The teacher spun or picked someone else: update whose turn it is. */
+      onTeacherOverlay(open) { teacherOverlay = open; },
+      onScoreChange() {
+        const label = stage.querySelector("[data-race]");
+        if (label && open && !open.answered) label.textContent = race(pointsOf(open.r, open.c));
+      },
       onTurn() {
         const b = stage.querySelector(".turn-banner");
         if (!b || teams.solo || open?.answered) return;

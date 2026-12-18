@@ -1805,3 +1805,44 @@ button.fd-slot:has(.fd-hint) { gap: 18px; }
 .fd-slot.on.late { animation:fd-last-answer 400ms var(--reveal,0ms) cubic-bezier(.15,.7,.25,1) backwards; }
 @keyframes fd-last-answer { from { opacity:.15; transform:perspective(450px) rotateX(-76deg); } to { opacity:1; transform:none; } }
 @media(prefers-reduced-motion:reduce){ .fd-slot.on.late { animation:none!important; } }
+
+/* Teacher scoring stays separate from inspecting the roster. */
+.arcade .arc-score-open[hidden] { display:none; }
+.arc-score-open { flex:none; }
+.arc-roster footer { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.arcade .arc-score-editor { width:min(475px,calc(100vw - 24px)); --team:#2dd4bf; }
+.arc-score-editor p { color:#b8c5d6; margin:11px 0 0; font-size:14px; }
+.arc-score-side,.arc-score-adjust { display:flex; align-items:center; gap:9px; }
+.arc-score-side { min-width:0; }
+.arc-score-side b { overflow-wrap:anywhere; }
+.arc-score-adjust { flex:none; }
+.arc-score-adjust output { min-width:2ch; text-align:center; font:700 19px var(--font-play); font-variant-numeric:tabular-nums; }
+.arc-score-adjust button { min-width:44px; min-height:44px; padding:0 8px; }
+.arc-score-adjust button[aria-disabled=true] { opacity:.48; cursor:not-allowed; }
+
+/* Final-round context survives pauses and score corrections on the projector. */
+.ts-stakes,.fd-swing { align-self:center; padding:6px 12px; border-radius:999px; background:#123e40; text-align:center; }
+.ts-final>.ts-stakes { grid-column:1/-1; justify-self:center; }
+.ts-play { position:relative; }
+.ts-paused-label { display:none; position:absolute; z-index:2; left:50%; top:50%; transform:translate(-50%,-50%); border:1px solid #68cdb9; background:#142231; border-radius:999px; color:#d5f7ef; padding:9px 16px; pointer-events:none; }
+.ts-play.paused .ts-paused-label,.ts-play.teacher-paused .ts-paused-label { display:block; }
+.ts-play.teacher-paused .ts-card { filter:blur(14px); }
+.fd-swing:empty { display:none; }
+@media(max-width:600px){
+  .arcade[data-stage="game"] .arc-top { flex-wrap:wrap; }
+  .arcade[data-stage="game"] .arc-teams { order:1; flex-basis:100%; overflow-x:auto; padding:7px 6px; justify-content:safe center; }
+  .arcade[data-stage="game"] .arc-tools { margin-left:auto; }
+  .arcade[data-stage="game"] .arc-icon { width:32px; height:34px; }
+  .arcade[data-stage="game"] .arc-game-name,.arcade[data-stage="game"] .arc-progress,.arcade[data-stage="game"] .arc-back span,.arcade[data-stage="game"] .arc-brand-text { display:none; }
+  .ts-side { flex-wrap:wrap; }
+  .ts-tally { width:auto; min-width:110px; }
+  .wb-letters { gap:5px; }
+  .wb-letters i { width:clamp(20px,7vw,36px); height:42px; font-size:clamp(19px,6vw,32px); }
+}
+.arc-score-open:not([hidden]) { color:#b6e8df; font:750 22px/1 var(--font-ui); }
+.arcade[data-stage="game"] .arc-teams { overflow-x:auto; padding:7px 5px; justify-content:safe center; }
+.arcade[data-stage="game"] .arc-teams > * { flex-shrink:0; }
+@media (min-width:601px) and (max-width:1150px) {
+  .arcade[data-stage="game"] .arc-top { gap:9px; }
+  .arcade[data-stage="game"] .arc-brand-text { display:none; }
+}

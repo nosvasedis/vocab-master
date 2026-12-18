@@ -24,3 +24,44 @@
 @media (prefers-reduced-motion: reduce) {
   .spell .sp-slots.win .sp-slot:not(.fixed) { animation: none; }
 }
+
+/* Per-game coaching: show the next action on the projector, not only in the ribbon. */
+.sp-round-head, .mm-coach {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: .55rem 1rem; width: min(100%, 620px);
+  font: 650 clamp(.9rem, 1.8vw, 1.1rem)/1.25 var(--font-ui);
+  color: var(--ink-2);
+}
+.sp-round-head progress, .mm-coach progress {
+  appearance: none; width: min(38vw, 220px); height: 7px; accent-color: #5eead4;
+  border: 0; border-radius: 999px;
+}
+.sp-round-head progress::-webkit-progress-bar, .mm-coach progress::-webkit-progress-bar { background: #115e59; border-radius: 999px; }
+.sp-round-head progress::-webkit-progress-value, .mm-coach progress::-webkit-progress-value { background: #5eead4; border-radius: 999px; }
+.sp-final .sp-round-head, .qz-final .qz-kind, .lv-q-final .lv-q-num { color: #99f6e4; }
+.sp-final .sp-clue, .qz-final .qz-card { border-color: #5eead4; }
+.fc-coach, .qz-coach { color: var(--ink-2); font: 600 clamp(.9rem, 1.7vw, 1.1rem)/1.25 var(--font-ui); text-align: center; }
+.fc-coach { min-height: 1.3em; }
+.mm-coach { width: 100%; }
+.mm-coach p { margin: 0; }
+#mmFoot:not(:empty) { display: flex; justify-content: center; padding: 2px 3px 4px; }
+.mm-checked { display: none; }
+.mm-tile.done .mm-checked {
+  display: grid; place-items: center; position: absolute; top: 5px; right: 6px; z-index: 1;
+  width: 1.5em; height: 1.5em; border-radius: 100%; background: #075147; color: #ecfdf5;
+}
+.qz-answer-label {
+  display: inline-block; font: 650 .85rem/1.2 var(--font-ui); text-align: end;
+  margin-inline-start: auto; color: inherit;
+}
+.lv-answer-label {
+  position: absolute; inset: auto 16px 7px auto; z-index: 2; padding: 4px 10px; border-radius: 999px;
+  color: #ecfdf5; background: #075147; font: 650 18px/1.1 var(--font-ui);
+}
+@media (max-width: 640px) {
+  .mm .mm-grid { gap: 7px; grid-auto-rows: minmax(75px, auto); }
+  .mm .mm-front, .mm .mm-back { padding: 4px; border-radius: 12px; }
+  .mm .mm-en, .mm .mm-mean { font-size: clamp(11px, 3.2vw, 18px); }
+  .mm .mm-mean.big { font-size: clamp(24px, 9vw, 56px); }
+  .qz-answer-label { font-size: .75rem; }
+}

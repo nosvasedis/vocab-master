@@ -19,6 +19,7 @@ export default {
     let misses = 0;
     let solved = false;
     let correctCount = 0;
+    const review = [];
     let guided = true;
     let touched = false;
     let sayTimer;
@@ -53,8 +54,9 @@ export default {
       // Clues that work without Greek: the picture, then a short gapped sentence; Greek only when it's on.
       const coll = w.collocation && w.collocation.toLowerCase() !== w.english.toLowerCase() ? maskWordInText(w.collocation, w.english, "_____") : null;
       const phrase = coll || (String(w.example || "").length <= 90 ? maskWordInText(w.example, w.english, "_____") : null);
+      const picture = pic(w.emojis);
       return `
-        ${pic(w.emojis) ? `<div class="sp-emoji">${pic(w.emojis)}</div>` : ""}
+        ${picture ? `<div class="sp-emoji">${picture}</div>` : ""}
         ${phrase ? `<div class="sp-phrase">“${esc(phrase)}”</div>` : ""}
         ${w.greek ? `<div class="sp-greek gk" lang="el">${esc(w.greek)}</div>` : ""}
         <div class="sp-meta">${w.type ? `<span>${esc(typeName(w.type))}</span>` : ""}<span>${[...w.english].filter(isLetter).length} letters</span>
@@ -65,7 +67,8 @@ export default {
       const w = rounds[r];
       ctx.setProgress(`${r === rounds.length - 1 ? "Final word" : "Word"} <b>${r + 1}</b> / ${rounds.length} · ${correctCount} correct`);
       stage.innerHTML = `
-        <div class="spell">
+        <div class="spell${r + 1 === rounds.length ? " sp-final" : ""}">
+          <div class="sp-round-head"><span>${r + 1 === rounds.length ? "Final word" : `Word ${r + 1} of ${rounds.length}`}</span><progress max="${rounds.length}" value="${r}" aria-label="Words completed"></progress></div>
           ${teams.solo ? "" : `<div class="turn-banner" style="--team:${teams.active().color}">${teams.turnHtml()}<span>spell it!</span></div>`}
           <div class="arc-seg sm" aria-label="Spelling support">
             ${[["guided","Guided"],["challenge","Challenge"]].map(([key,title]) => `<button type="button" data-sp-mode="${key}" aria-pressed="${guided === (key === "guided")}" class="${guided === (key === "guided") ? "on" : ""}">${title}</button>`).join("")}
@@ -230,7 +233,8 @@ export default {
       tiles.forEach((t) => { t.used = true; });
       refresh();
       stage.querySelector("#spSlots").classList.add("revealed");
-      sfx.buzzer();
+      review.push(rounds[r].english);
+      sfx.pop();
       speak(rounds[r].english);
       endWord(`Read it together: ${rounds[r].english}.`);
     }
@@ -239,6 +243,7 @@ export default {
       lockMode();
       clearTimeout(sayTimer);
       feedback(message);
+      stage.querySelector("progress").value = r + 1;
       stage.querySelector(".sp-actions").innerHTML = `<button type="button" class="arc-btn primary" data-act="next">${r + 1 === rounds.length ? "Reveal results" : "Next word"} ${svg("arrow-right", "i-sm")}</button>`;
       stage.querySelector('[data-act="next"]').focus();
     }
@@ -249,8 +254,9 @@ export default {
       r++;
       if (r >= rounds.length) {
         ctx.finish({
-          title: "Spelling champions!",
-          stats: [{ value: `${correctCount}/${rounds.length}`, label: "spelled right" }],
+          title: correctCount === rounds.length ? "Spelling champions!" : "Spelling round complete!",
+          subtitle: review.length ? `Practise again: ${review.join(", ")}` : "Every word spelled correctly.",
+          stats: [{ value: `${correctCount}/${rounds.length}`, label: "spelled right" }, { value: review.length, label: "reviewed together" }],
         });
         return;
       }
@@ -299,6 +305,7 @@ export default {
       capturesLetters: true, // typing a "g" spells, it does not toggle Greek
       onKey(e) {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === " " && document.activeElement?.closest(".spell button")) return;
         if (/^[a-z]$/i.test(e.key)) { e.preventDefault(); typeLetter(e.key); }
         else if (e.key === "Backspace") { e.preventDefault(); backspace(); }
         else if (e.key === "Enter" && solved) { e.preventDefault(); next(); }
