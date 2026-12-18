@@ -85,6 +85,9 @@ export function makeWord(data = {}) {
   }
   // The teacher's own word (Step 1's "Add your own words"): it stays when the unit's words are loaded again.
   if (data.own) w.own = true;
+  // The word-bank entry the word came from (Step 1's pool, or the meaning the teacher chose): Step 2's
+  // "Meaning from the coursebook" then uses that very sense (toss on Workbook p. 60, not the Student's Book's).
+  if (data.bankId) w.bankId = String(data.bankId);
   return w;
 }
 
@@ -143,7 +146,7 @@ export function coursebookEntryToWord(entry) {
   // A word that brings its family, opposites or synonyms from the bank shows those columns (like a pasted list).
   ["derivatives", "synonyms", "antonyms"].forEach((k) => { if (entry[k]) state.fields[k] = true; });
   return withTaught(makeWord({
-    english: entry.english, type: entry.type, greek: entry.greek,
+    english: entry.english, type: entry.type, greek: entry.greek, bankId: entry.id,
     // The word bank reuses one emoji for dozens of unrelated words: only the specific ones are kept, AI picks the rest.
     emojis: trustedBankEmoji(entry),
     collocation: entry.collocation,

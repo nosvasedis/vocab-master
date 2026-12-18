@@ -324,11 +324,11 @@ export function inferUnitFromPages(bookId, pageRangeStr) {
  * - wbScope: "unit" (every Workbook word of the unit) or "section" (Workbook words of the
  *   section(s) the chosen pages belong to)
  */
-export function queryCoursebookWords(options = {}) {
-  const bookId = options.bookId || resolveCoursebookId(options.bookTitle);
-  if (!bookId || !CPP_BOOKS[bookId]) {
-    return { supported: false, bookId: null, unit: null, words: [], counts: { sb: 0, wb: 0, total: 0 } };
-  }
+/**
+ * Step 1's choice of book part and pages as a test for one word-bank entry: Student's Book and/or Workbook,
+ * a page range ("60", "WB 60", "128-131") and, for the Workbook, the whole unit or only the matching section.
+ */
+function coursebookScope(bookId, options = {}) {
   const parsedPages = parsePageRangeSpec(options.pageRange);
   let unit = Number(options.unit) || 0;
   if ((!unit || unit < 1 || unit > 9) && parsedPages.hasPages) unit = inferUnitFromPages(bookId, options.pageRange) || 0;
@@ -346,7 +346,7 @@ export function queryCoursebookWords(options = {}) {
     touchesB = parsedPages.intervals.some(([a, b]) => b >= aEnd + 1 && a <= unitStruct.sbEnd);
   }
 
-  const candidates = CPP_WORDBANK.filter((entry) => {
+  const inScope = (entry) => {
     if (entry.bookId !== bookId) return false;
     if (unit >= 1 && unit <= 9 && entry.unit !== unit) return false;
     if (entry.source === "sb") {
@@ -361,7 +361,20 @@ export function queryCoursebookWords(options = {}) {
       if (touchesB && !touchesA) return entry.wbSubSection === "B";
     }
     return true;
-  });
+  };
+  // Stricter: the entry's own page is one the teacher typed (Student's Book pages, or Workbook pages with "WB").
+  const onPages = (entry) => inScope(entry) && parsedPages.hasPages
+    && (entry.source === "wb" ? parsedPages.explicitWb && inPages(entry.wbPage, parsedPages.intervals) : !parsedPages.explicitWb && inPages(entry.sbPage, parsedPages.intervals));
+  return { unit, unitStruct, parsedPages, inScope, onPages };
+}
+
+export function queryCoursebookWords(options = {}) {
+  const bookId = options.bookId || resolveCoursebookId(options.bookTitle);
+  if (!bookId || !CPP_BOOKS[bookId]) {
+    return { supported: false, bookId: null, unit: null, words: [], counts: { sb: 0, wb: 0, total: 0 } };
+  }
+  const { unit, unitStruct, parsedPages, inScope } = coursebookScope(bookId, options);
+  const candidates = CPP_WORDBANK.filter(inScope);
 
   // One entry per headword (the official list repeats some words in the Workbook).
   const seen = new Map();
@@ -454,4 +467,55 @@ export function lookupCoursebookWord(english, bookTitleOrId = "", unitNum = 0, {
     if (hit) return hit;
   }
   return CPP_WORDBANK.find(same) || null;
+}
+
+let byId = null;
+/** One word-bank entry by its id ("CPP3-U6-WB-933"), or null. */
+export function coursebookEntryById(id) {
+  if (!id) return null;
+  if (!byId) byId = new Map(CPP_WORDBANK.map((e) => [e.id, e]));
+  return byId.get(id) || null;
+}
+
+/** Where an entry is in the book, for a teacher: "Workbook p. 60", "Student's Book p. 130". */
+export function coursebookPlace(entry) {
+  if (!entry) return "";
+  return entry.source === "wb" ? `Workbook p. ${entry.wbPage ?? entry.page}` : `Student's Book p. ${entry.sbPage ?? entry.page}`;
+}
+
+/**
+ * Every meaning the coursebook gives one English word, narrowed as far as the facts allow:
+ * 1. the active unit (else the book, else every book), and the teacher's Part of speech when there is one;
+ * 2. if the meanings still differ, first the pages the teacher typed, then Step 1's book part and pages (`scope`: pageRange, includeSb, includeWb, wbScope),
+ *    so toss in CPP3 Unit 6 with "WB 60" is "ανακατεύω (τη σαλάτα)", not the Student's Book's "πετάω κάτι ψηλά".
+ * Returns one entry per distinct meaning (Part of speech + Greek). One entry: fill it. Several: let the teacher choose.
+ */
+export function coursebookSenses(english, bookTitleOrId = "", unitNum = 0, { type = "", scope = null } = {}) {
+  const key = String(english || "").trim().toLowerCase();
+  if (!key) return [];
+  const bookId = CPP_BOOKS[bookTitleOrId] ? bookTitleOrId : resolveCoursebookId(bookTitleOrId);
+  const u = Number(unitNum) || 0;
+  const pos = normalizePartOfSpeech(type);
+  const same = (e) => e.english.toLowerCase().trim() === key && (!pos || normalizePartOfSpeech(e.type) === pos);
+  let found = [];
+  if (bookId && u >= 1 && u <= 9) found = CPP_WORDBANK.filter((e) => e.bookId === bookId && e.unit === u && same(e));
+  if (!found.length && bookId) found = CPP_WORDBANK.filter((e) => e.bookId === bookId && same(e));
+  if (!found.length) found = CPP_WORDBANK.filter(same);
+  const distinct = (list) => {
+    const seen = new Map();
+    for (const e of list) {
+      const k = `${normalizePartOfSpeech(e.type)}|${String(e.greek || "").trim()}`;
+      if (!seen.has(k)) seen.set(k, e);
+    }
+    return [...seen.values()];
+  };
+  let senses = distinct(found);
+  if (senses.length > 1 && scope && bookId) {
+    const { inScope, onPages } = coursebookScope(bookId, { unit: u, ...scope });
+    for (const test of [onPages, inScope]) {
+      const narrowed = distinct(found.filter(test));
+      if (narrowed.length) { senses = narrowed; break; }
+    }
+  }
+  return senses;
 }
