@@ -47,3 +47,109 @@ export function heroArt() {
     <g class="prh-star s2" transform="translate(110 8) scale(.7)"><path d="M14 0l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z" fill="#a78bfa"/></g>
   </svg>`;
 }
+
+/** Crisp 3-tier vector streak flame (tier 0 = dim, 1 = amber, 2 = coral, 3 = golden-violet). */
+export function flameIcon(tier = 0) {
+  const n = `fl${++uid}`;
+  const palettes = [
+    ["#cbd5e1", "#94a3b8", "#e2e8f0"],
+    ["#ffd43b", "#f76707", "#fff3bf"],
+    ["#ff922b", "#e03131", "#ffe066"],
+    ["#ffe066", "#ae3ec9", "#fff9db"],
+  ];
+  const [c1, c2, c3] = palettes[Math.min(3, Math.max(0, tier))];
+  return `<svg class="px-svg-flame" viewBox="0 0 28 28" aria-hidden="true">
+    <defs><linearGradient id="${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
+    <path d="M14.6 2.2c.4 4.2 3.8 6.4 5.4 9.7 1.3 2.7 1.1 6.3-.8 8.8-1.8 2.4-4.7 3.8-7.5 3.6-3.7-.2-6.8-2.9-7.4-6.6-.4-2.5.4-5.1 2-7 .4-.5 1.2-.2 1.1.5-.2 1.4.4 2.5 1.3 3.1-.3-3.8 1.5-8.2 5-11.9.4-.4 1-.2.9.2z" fill="url(#${n})"/>
+    <path d="M14.2 12.6c1.6 2.2 2.9 3.6 2.8 5.9-.1 2.2-1.8 3.9-3.9 3.8-1.9-.1-3.3-1.6-3.3-3.5 0-1.9 1.5-3.4 2.9-4.9.5-.5 1.1-1.1 1.5-1.3z" fill="${c3}" opacity=".9"/>
+  </svg>`;
+}
+
+/** Glossy vector heart for solo/class lives. */
+export function heartSvg() {
+  const n = `ht${++uid}`;
+  return `<svg class="px-svg-heart" viewBox="0 0 28 28" aria-hidden="true">
+    <defs><linearGradient id="${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8787"/><stop offset="1" stop-color="#e03131"/></linearGradient></defs>
+    <path class="ht-body" d="M14 24.4s-9.6-5.9-11-12.1C2 7.8 5.2 4.4 9.2 4.4c2.1 0 3.8 1.1 4.8 2.7 1-1.6 2.7-2.7 4.8-2.7 4 0 7.2 3.4 6.2 7.9-1.4 6.2-11 12.1-11 12.1z" fill="url(#${n})"/>
+    <path class="ht-shine" d="M6.8 9.8c.2-1.5 1.5-2.6 3-2.6" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".7"/>
+  </svg>`;
+}
+
+/** Beveled 3D star for the Results screen. */
+export function starSvg(on = false) {
+  const n = `st${++uid}`;
+  return `<svg class="px-svg-star" viewBox="0 0 64 64" aria-hidden="true">
+    <defs>
+      <linearGradient id="${n}g" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="${on ? "#fff3bf" : "rgba(255,255,255,0.22)"}"/>
+        <stop offset="0.55" stop-color="${on ? "#fcc419" : "rgba(255,255,255,0.14)"}"/>
+        <stop offset="1" stop-color="${on ? "#f08c00" : "rgba(255,255,255,0.08)"}"/>
+      </linearGradient>
+    </defs>
+    <path d="M32 4.5l8.1 16.4 18.1 2.6-13.1 12.8 3.1 18-16.2-8.5-16.2 8.5 3.1-18L5.8 23.5l18.1-2.6z" fill="url(#${n}g)" stroke="${on ? "#d9480f" : "rgba(255,255,255,0.18)"}" stroke-width="${on ? "2.4" : "1.5"}" stroke-linejoin="round"/>
+    ${on ? `<path d="M32 10.5l5.4 11 12 1.8-8.7 8.4-8.7-21.2z" fill="#fff" opacity=".32"/>` : ""}
+  </svg>`;
+}
+
+/** Floating gold crown for 1st place on the podium. */
+export function crownSvg() {
+  const n = `cr${++uid}`;
+  return `<svg class="px-crown" viewBox="0 0 56 36" aria-hidden="true">
+    <defs><linearGradient id="${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3bf"/><stop offset="0.55" stop-color="#fcc419"/><stop offset="1" stop-color="#e67700"/></linearGradient></defs>
+    <path d="M6 28L3 10l13 8 12-14 12 14 13-8-3 18z" fill="url(#${n})" stroke="#d9480f" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="6" y="28" width="44" height="5" rx="2.5" fill="#f59f00" stroke="#d9480f" stroke-width="1.5"/>
+    <circle cx="28" cy="4" r="3" fill="#fff3bf" stroke="#d9480f" stroke-width="1.5"/>
+    <circle cx="3" cy="10" r="2.5" fill="#fff3bf" stroke="#d9480f" stroke-width="1.5"/>
+    <circle cx="53" cy="10" r="2.5" fill="#fff3bf" stroke="#d9480f" stroke-width="1.5"/>
+    <circle cx="28" cy="21" r="2.8" fill="#e03131"/><circle cx="17" cy="22" r="2" fill="#339af0"/><circle cx="39" cy="22" r="2" fill="#20c997"/>
+  </svg>`;
+}
+
+/** Glossy vector balloon for Balloon Rescue. */
+export function balloonSvg(k = 0) {
+  const hue = (k * 52 + 340) % 360;
+  const n = `bl${++uid}`;
+  return `<svg class="pq-bl-svg" viewBox="0 0 54 90" aria-hidden="true">
+    <defs><radialGradient id="${n}" cx=".34" cy=".28" r=".72"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".35" stop-color="hsl(${hue} 90% 66%)"/><stop offset="1" stop-color="hsl(${hue} 80% 44%)"/></radialGradient></defs>
+    <path class="bl-string" d="M27 59 C23 68, 31 74, 27 86" fill="none" stroke="rgba(100,116,139,.65)" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M24 58 L30 58 L28 62 L26 62 Z" fill="hsl(${hue} 78% 42%)"/>
+    <ellipse cx="27" cy="30" rx="22" ry="27" fill="url(#${n})"/>
+    <ellipse cx="19" cy="20" rx="4.5" ry="9" transform="rotate(24 19 20)" fill="#fff" opacity=".55"/>
+  </svg>`;
+}
+
+/** Layered sky clouds & grassy hills backdrop for Word Rain. */
+export function rainSceneSvg() {
+  return `<svg class="pq-sky-scene" viewBox="0 0 800 320" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <g class="pq-cloud c1" fill="#fff" opacity=".82">
+      <ellipse cx="120" cy="64" rx="52" ry="22"/><ellipse cx="156" cy="54" rx="36" ry="22"/><ellipse cx="86" cy="66" rx="28" ry="16"/>
+    </g>
+    <g class="pq-cloud c2" fill="#fff" opacity=".72">
+      <ellipse cx="560" cy="48" rx="48" ry="18"/><ellipse cx="598" cy="42" rx="30" ry="18"/><ellipse cx="526" cy="52" rx="26" ry="14"/>
+    </g>
+    <g class="pq-cloud c3" fill="#fff" opacity=".58">
+      <ellipse cx="360" cy="94" rx="36" ry="14"/><ellipse cx="386" cy="88" rx="22" ry="14"/>
+    </g>
+    <path d="M0 282 Q160 250 320 278 T640 272 T800 280 L800 320 L0 320 Z" fill="#8ce99a" opacity=".75"/>
+    <path d="M0 294 Q200 272 420 292 T800 286 L800 320 L0 320 Z" fill="#40c057"/>
+    <circle cx="96" cy="296" r="3.5" fill="#fff"/><circle cx="242" cy="292" r="3" fill="#ffe066"/>
+    <circle cx="518" cy="297" r="3.5" fill="#fff"/><circle cx="688" cy="291" r="3" fill="#ffdeeb"/>
+  </svg>`;
+}
+
+/** Crisp teardrop icon for Word Rain drop pills. */
+export function dropSvg() {
+  return `<svg class="pq-drop-ico" viewBox="0 0 18 22" aria-hidden="true"><path d="M9 1.5C9 1.5 2 9.4 2 14a7 7 0 0 0 14 0C16 9.4 9 1.5 9 1.5z" fill="#339af0"/><ellipse cx="6.5" cy="13.2" rx="1.5" ry="2.6" transform="rotate(-18 6.5 13.2)" fill="#fff" opacity=".72"/></svg>`;
+}
+
+/** Small woven basket icon for Sort headers. */
+export function basketSvg(idx = 0) {
+  const c = idx === 0 ? "#0ca678" : "#f76707";
+  const c2 = idx === 0 ? "#63e6be" : "#ffc078";
+  return `<svg class="pq-basket-ico" viewBox="0 0 36 28" aria-hidden="true">
+    <path d="M10 11L15 3M26 11L21 3" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M4 11h28l-3 14a2 2 0 0 1-2 1.6H9a2 2 0 0 1-2-1.6z" fill="${c2}" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M3 11h30" stroke="${c}" stroke-width="3" stroke-linecap="round"/>
+    <path d="M12 16v6M18 16v6M24 16v6" stroke="${c}" stroke-width="1.8" stroke-linecap="round" opacity=".55"/>
+  </svg>`;
+}

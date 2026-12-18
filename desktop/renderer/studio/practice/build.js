@@ -16,6 +16,7 @@ export function shuffled(list, rnd = Math.random) {
 const uniq = (list) => { const seen = new Set(); return list.filter((x) => { const k = String(x).toLowerCase(); if (!x || seen.has(k)) return false; seen.add(k); return true; }); };
 const firstPic = (w) => (String(w.emojis || "").match(/@(?:w|c|ui)-[a-z0-9-]+|\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u) || [""])[0];
 const greekOf = (w) => String(w.greek || "").split(/\s*[,;/]\s*/)[0].trim();
+const greekSet = (w) => new Set(String(w?.greek || "").split(/\s*[,;/]\s*/).map((g) => g.trim().toLowerCase()).filter(Boolean));
 const posOf = (w) => String(w.type || "").toLowerCase().replace(/[^a-z]/g, "");
 const POS_NAME = { n: "nouns", v: "verbs", adj: "adjectives", adv: "adverbs", phr: "phrases", phrv: "phrasal verbs", prep: "prepositions" };
 const POS_ONE = { n: "a noun", v: "a verb", adj: "an adjective", adv: "an adverb", phr: "a phrase", phrv: "a phrasal verb", prep: "a preposition" };
@@ -32,11 +33,69 @@ export function distractors(target, pool, n, rnd = Math.random, field = "english
   const t = key(target);
   const val = (w) => (field === "greek" ? greekOf(w) : w.english);
   const mine = String(val(target)).toLowerCase();
-  const others = pool.filter((w) => key(w) !== t && val(w) && String(val(w)).toLowerCase() !== mine);
+  const mineGreek = field === "greek" ? greekSet(target) : null;
+  const sharesGreek = (w) => {
+    if (!mineGreek || !mineGreek.size) return false;
+    for (const g of greekSet(w)) if (mineGreek.has(g)) return true;
+    return false;
+  };
+  const others = pool.filter((w) => key(w) !== t && val(w) && String(val(w)).toLowerCase() !== mine && !sharesGreek(w));
   const same = others.filter((w) => posOf(w) && posOf(w) === posOf(target));
-  const out = uniq([...shuffled(same, rnd), ...shuffled(others, rnd)].map(val)).filter((v) => v.toLowerCase() !== mine);
+  const out = uniq([...shuffled(same, rnd), ...shuffled(others, rnd)].map(val)).filter((v) => v.toLowerCase() !== mine && !(mineGreek?.has(v.toLowerCase())));
   if (field === "english") for (const f of shuffled(FALLBACK, rnd)) { if (out.length >= n) break; if (f !== mine && !out.some((o) => o.toLowerCase() === f)) out.push(f); }
   return out.slice(0, n);
+}
+
+/** Valid alternate orderings for a sentence with safe commutative pairs (e.g. "volleyball and basketball"). */
+export function acceptedOrders(words) {
+  const base = words.join(" ");
+  const out = new Set([base]);
+  const plainWord = (t) => /^[a-z][a-z'-]*$/i.test(t);
+  const det = new Set(["a", "an", "the", "my", "your", "his", "her", "our", "their", "some", "many", "no"]);
+  const skip = new Set(["i", "you", "he", "she", "it", "we", "they", "there", "here", "then", "now", "so", "not", "do", "does", "did", "is", "are", "was", "were", "have", "has", "had", "can", "will", "should", "must", "to", "in", "on", "at", "with", "for", "of", "from", "by", "as", "but", "or", "and", "that", "this", "these", "those", "if", "when", "because", "go", "get", "come", "take", "put", "try", "start"]);
+  const addSwap = (i, lenA, j, lenB) => {
+    const a = words.slice(i, i + lenA);
+    const b = words.slice(j, j + lenB);
+    const conj = words[i + lenA];
+    const next = [...words.slice(0, i), ...b, conj, ...a, ...words.slice(j + lenB)];
+    out.add(next.join(" "));
+  };
+  for (let c = 1; c < words.length - 1; c++) {
+    const conj = words[c].toLowerCase();
+    if (conj !== "and" && conj !== "or") continue;
+    // Pattern 1: single symmetrical word pair: "... volleyball and basketball ..."
+    const lw = words[c - 1], rw = words[c + 1];
+    const rwNoEnd = rw.replace(/[.!?]+$/, "");
+    const endPunct = rw.slice(rwNoEnd.length);
+    if (plainWord(lw) && plainWord(rwNoEnd) && !skip.has(lw.toLowerCase()) && !skip.has(rwNoEnd.toLowerCase()) && !det.has(lw.toLowerCase()) && !det.has(rwNoEnd.toLowerCase())) {
+      // Avoid swapping sentence-initial capitalized words unless both are proper/same case
+      const leftCap = /^[A-Z]/.test(lw), rightCap = /^[A-Z]/.test(rwNoEnd);
+      if (c - 1 > 0 || (leftCap && rightCap)) {
+        const next = [...words];
+        next[c - 1] = rwNoEnd;
+        next[c + 1] = lw + endPunct;
+        out.add(next.join(" "));
+      }
+      continue;
+    }
+    // Pattern 2: "<det> <noun> and <det> <noun>" (e.g. "your bag and my bag")
+    if (c >= 2 && c + 2 < words.length) {
+      const d1 = words[c - 2], n1 = words[c - 1], d2 = words[c + 1], n2 = words[c + 2];
+      const n2NoEnd = n2.replace(/[.!?]+$/, "");
+      const endP = n2.slice(n2NoEnd.length);
+      if (det.has(d1.toLowerCase()) && plainWord(n1) && det.has(d2.toLowerCase()) && plainWord(n2NoEnd) && !skip.has(n1.toLowerCase()) && !skip.has(n2NoEnd.toLowerCase())) {
+        if (c - 2 === 0) {
+          const cap = (s) => s[0].toUpperCase() + s.slice(1);
+          const low = (s) => (/^[A-Z]/.test(d1) && /^[a-z]/.test(d2) ? s.toLowerCase() : s);
+          const next = [...words.slice(0, c - 2), cap(d2), n2NoEnd, words[c], low(d1), n1 + endP, ...words.slice(c + 3)];
+          out.add(next.join(" "));
+        } else {
+          addSwap(c - 2, 2, c + 1, 2);
+        }
+      }
+    }
+  }
+  return [...out];
 }
 
 /** The letters to hide in "Missing letters": about `share` of them, never all, never spaces or hyphens. */
@@ -128,7 +187,14 @@ const MAKE = {
   truefalse(w, ctx) {
     const ai = ctx.ai?.[key(w)]?.truth;
     if (ai && ctx.rnd() < 0.75) return { ask: "True or false?", text: ai.statement, tf: true, answer: ai.true ? "True" : "False", options: ["True", "False"], explain: ai.true ? "" : ai.fix || "" };
-    const other = shuffled(ctx.pool.filter((o) => key(o) !== key(w) && (clearPic(w) ? true : hasGreek(o))), ctx.rnd)[0];
+    const mineGreek = greekSet(w);
+    const other = shuffled(ctx.pool.filter((o) => {
+      if (key(o) === key(w)) return false;
+      if (clearPic(w)) return true;
+      if (!hasGreek(o)) return false;
+      for (const g of greekSet(o)) if (mineGreek.has(g)) return false;
+      return true;
+    }), ctx.rnd)[0];
     const truth = !other || ctx.rnd() < 0.5;
     if (clearPic(w)) {
       return { ask: "Is this right?", pic: firstPic(w), text: truth ? w.english : other.english, tf: true, answer: truth ? "True" : "False", options: ["True", "False"], explain: truth ? "" : `It is “${w.english}”.` };
@@ -176,16 +242,20 @@ const MAKE = {
     const tokens = String(w.example).replace(/\s+/g, " ").trim().split(" ");
     const wrong = tokens.findIndex((t) => bare(t) === bare(form));
     if (wrong < 0) return null;
-    tokens[wrong] = tokens[wrong].replace(new RegExp(form, "i"), bad);
+    const escForm = form.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    tokens[wrong] = tokens[wrong].replace(new RegExp(escForm, "i"), bad);
     return { ask: "One word is spelt wrong. Tap it!", tokens, wrong, fix: form, why: "" };
   },
   order(w, ctx) {
     const sentence = ctx.ai?.[key(w)]?.order && orderSentence(ctx.ai[key(w)].order, ctx.rules.maxOrder) ? ctx.ai[key(w)].order : w.example;
     const words = orderSentence(sentence, ctx.rules.maxOrder);
     if (!words) return null;
+    const accepted = acceptedOrders(words);
     let tiles = shuffled(words.map((t, i) => ({ t, i })), ctx.rnd);
-    if (tiles.every((x, i) => x.t === words[i])) tiles = [...tiles.slice(1), tiles[0]];
-    return { ask: "Put the words in order.", answer: words.join(" "), tiles: tiles.map((x) => x.t), greek: clueOf(w, ctx).greek ? "" : "" };
+    const isValid = (arr) => accepted.includes(arr.map((x) => x.t).join(" "));
+    if (isValid(tiles)) tiles = [...tiles.slice(1), tiles[0]];
+    if (isValid(tiles)) tiles = [...tiles].reverse();
+    return { ask: "Put the words in order.", answer: words.join(" "), accepted, tiles: tiles.map((x) => x.t), greek: clueOf(w, ctx).greek };
   },
 };
 /* Types that use several words in one question. */

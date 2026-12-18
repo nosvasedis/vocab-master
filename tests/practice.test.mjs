@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TYPES, TYPE_IDS, PRESETS, presetTypes, smartTypes, findWord, gapSentence, orderSentence, fit, key } from "../desktop/renderer/studio/practice/catalog.js";
-import { buildRound, seeded, scramble, misspell, hideLetters, distractors, unplayable } from "../desktop/renderer/studio/practice/build.js";
+import { buildRound, seeded, scramble, misspell, hideLetters, distractors, unplayable, acceptedOrders } from "../desktop/renderer/studio/practice/build.js";
 import { practicePrompt, mergeAi, aiNeeds } from "../desktop/renderer/studio/practice/ai.js";
 import { pointsFor, starsFor, checkTyped, xpFor, levelOf, applyRound, weakWords, placings, TROPHIES, cleanRecord } from "../desktop/renderer/studio/practice/score.js";
 
@@ -186,4 +186,30 @@ test("experience, levels and trophies; a child's words are remembered by their k
   for (const t of Object.values(TROPHIES)) assert.ok(t.name && t.icon && t.how);
   assert.deepEqual(placings([{ name: "A", points: 5 }, { name: "B", points: 9 }, { name: "C", points: 5 }]).map((p) => `${p.name}${p.place}`), ["B1", "A2", "C2"]);
   assert.equal(key(" Get  Up "), "get up");
+});
+
+test("acceptedOrders allows fair swaps for symmetrical coordinated pairs", () => {
+  const gym = acceptedOrders(["We", "play", "volleyball", "and", "basketball", "in", "the", "gym."]);
+  assert.ok(gym.includes("We play volleyball and basketball in the gym."));
+  assert.ok(gym.includes("We play basketball and volleyball in the gym."));
+  const bags = acceptedOrders(["Your", "bag", "and", "my", "bag", "are", "the", "same!"]);
+  assert.ok(bags.includes("My bag and your bag are the same!"));
+  const fixed = acceptedOrders(["She", "is", "happy", "today."]);
+  assert.deepEqual(fixed, ["She is happy today."]);
+  const round = buildRound([W("gym", "γυμναστήριο", "n.", { example: "We play volleyball and basketball in the gym." })], { types: ["order"], count: 1, seed: 5 });
+  assert.equal(round.length, 1);
+  assert.ok(round[0].accepted.includes("We play basketball and volleyball in the gym."));
+  assert.equal(round[0].greek, "γυμναστήριο");
+});
+
+test("Greek distractors skip words sharing a secondary Greek synonym", () => {
+  const pool = [
+    W("start", "αρχίζω, ξεκινάω", "v."),
+    W("begin", "ξεκινάω, αρχίζω", "v."),
+    W("finish", "τελειώνω", "v."),
+    W("stop", "σταματάω", "v."),
+  ];
+  const d = distractors(pool[0], pool, 2, seeded(1), "greek");
+  assert.ok(!d.includes("ξεκινάω"));
+  assert.deepEqual(new Set(d), new Set(["τελειώνω", "σταματάω"]));
 });

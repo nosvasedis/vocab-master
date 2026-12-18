@@ -5,6 +5,7 @@
  * A screen returns { hint(): boolean, key(e): boolean, stop(): void (time is up), destroy() }. */
 import { esc } from "../html.js";
 import { checkTyped, norm } from "../../studio/practice/score.js";
+import { balloonSvg, rainSceneSvg, dropSvg, basketSvg } from "./art.js";
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 const QWERTY = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
@@ -102,10 +103,19 @@ function typed(host, item, c) {
       ${chars.map((ch, i) => (ch === " " ? `<i class="pq-space"></i>` : `<span class="pq-box${fixed[i] ? " fixed" : ""}" data-box="${i}">${fixed[i] ? esc(ch) : ""}</span>`)).join("")}
       <input class="pq-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="${slots.length}" aria-label="Your answer" />
     </label>
-    <div class="pq-actions"><button type="button" class="px-btn primary" data-check disabled>Check</button></div>
+    <div class="pq-actions"><button type="button" class="px-btn primary" data-check disabled>Check</button><button type="button" class="px-btn ghost pq-kb-toggle" data-kb-toggle aria-pressed="false" title="Toggle on-screen keyboard">⌨</button></div>
     ${keyboardHtml()}
   </div>`;
   wireHear(host, item, c);
+  const rootEl = host.querySelector(".pq-type");
+  const kbToggle = host.querySelector("[data-kb-toggle]");
+  const touch = !!window.matchMedia?.("(pointer: coarse)").matches;
+  const compactDesk = !touch && window.innerHeight < 780;
+  if (compactDesk) rootEl.classList.add("kb-hide");
+  kbToggle?.addEventListener("click", () => {
+    const hidden = rootEl.classList.toggle("kb-hide");
+    kbToggle.setAttribute("aria-pressed", String(!hidden));
+  });
   const input = host.querySelector(".pq-input");
   const check = host.querySelector("[data-check]");
   const boxes = new Map([...host.querySelectorAll("[data-box]")].map((b) => [Number(b.dataset.box), b]));
@@ -157,11 +167,13 @@ function typed(host, item, c) {
   return {
     hint() {
       if (over) return false;
-      // The next letter that isn't right yet.
+      // Reveal the next slot that isn't right yet without wiping later correct letters.
       const l = letters();
       const k = slots.findIndex((i, n) => (l[n] || "").toLowerCase() !== chars[i].toLowerCase());
       if (k < 0 || hinted >= Math.ceil(slots.length / 2)) return false;
-      const next = [...l.slice(0, k), chars[slots[k]].toLowerCase()];
+      const next = [...l];
+      while (next.length <= k) next.push("");
+      next[k] = chars[slots[k]].toLowerCase();
       input.value = next.join("");
       hintGiven.add(k);
       hinted++;
@@ -197,11 +209,15 @@ function tiles(host, item, c, { words = false } = {}) {
     ${clueHtml(item, c)}
     <div class="pq-line" data-line aria-label="Your answer"></div>
     <div class="pq-pool" data-pool role="group" aria-label="${words ? "Words" : "Letters"}"></div>
-    <div class="pq-actions"><button type="button" class="px-btn ghost" data-clear>Clear</button></div>
+    <div class="pq-actions">
+      <button type="button" class="px-btn ghost" data-clear>Clear</button>
+      <button type="button" class="px-btn primary" data-check disabled>Check</button>
+    </div>
   </div>`;
   wireHear(host, item, c);
   const line = host.querySelector("[data-line]");
   const poolEl = host.querySelector("[data-pool]");
+  const checkBtn = host.querySelector("[data-check]");
   const draw = () => {
     line.innerHTML = target.map((_, k) => {
       const p = placed[k];
@@ -210,6 +226,7 @@ function tiles(host, item, c, { words = false } = {}) {
     // The pool is drawn once; later only each tile's "used" state changes (no flicker on every tap).
     if (!poolEl.childElementCount) poolEl.innerHTML = pool.map((p, k) => `<button type="button" class="pq-tile" data-tile="${k}" style="--i:${k}">${esc(p.t)}</button>`).join("");
     poolEl.querySelectorAll("[data-tile]").forEach((b, k) => { b.classList.toggle("used", pool[k].used); b.disabled = pool[k].used || over; });
+    checkBtn.disabled = over || placed.length < target.length;
     fresh = false;
   };
   let fresh = false;
@@ -221,32 +238,44 @@ function tiles(host, item, c, { words = false } = {}) {
     fresh = true;
     c.sfx.tap?.({ gain: 0.6 });
     draw();
-    if (placed.length === target.length) judge();
   };
   const back = (k) => {
     if (over || placed[k]?.hint) return;
     const [p] = placed.splice(k, 1);
-    pool[p.i === undefined ? 0 : pool.findIndex((x) => x.i === p.i)].used = false;
+    const idx = p.i === undefined ? 0 : pool.findIndex((x) => x.i === p.i);
+    if (idx >= 0) pool[idx].used = false;
+    c.sfx.tap?.({ gain: 0.45 });
     draw();
   };
   poolEl.addEventListener("click", (e) => { const b = e.target.closest("[data-tile]"); if (b) take(Number(b.dataset.tile)); });
   line.addEventListener("click", (e) => { const b = e.target.closest("[data-back]"); if (b) back(Number(b.dataset.back)); });
   host.querySelector("[data-clear]").addEventListener("click", () => { while (placed.length && !placed[placed.length - 1].hint) back(placed.length - 1); });
+  checkBtn.addEventListener("click", () => { if (!over && placed.length === target.length) judge(); });
   draw();
   function judge(timeout = false) {
     over = true;
     const given = placed.map((p) => p.t).join(words ? " " : "");
-    const right = !timeout && norm(given) === norm(words ? item.answer : item.answer.toLowerCase());
+    const accepted = words && Array.isArray(item.accepted) && item.accepted.length ? item.accepted : [words ? item.answer : item.answer.toLowerCase()];
+    const normGiven = norm(given);
+    const right = !timeout && accepted.some((a) => normGiven === norm(a));
+    const alt = right && normGiven !== norm(words ? item.answer : item.answer.toLowerCase());
     line.classList.add(right ? "right" : "wrong");
+    if (!right && words && placed.length) {
+      const want = item.answer.split(" ");
+      line.querySelectorAll("[data-back]").forEach((b, k) => {
+        b.classList.add(norm(placed[k]?.t) === norm(want[k]) ? "tile-ok" : "tile-bad");
+      });
+    }
     poolEl.querySelectorAll("button").forEach((b) => { b.disabled = true; });
     host.querySelector("[data-clear]").disabled = true;
+    checkBtn.disabled = true;
     if (!right) {
       const fix = document.createElement("div");
       fix.className = "pq-fix";
-      fix.textContent = words ? item.answer : item.answer;
+      fix.textContent = item.answer;
       line.after(fix);
     }
-    c.done({ right, timeout, hinted: hinted > 0, given, correct: item.answer, words: item.words.map((w) => ({ english: w, right })) });
+    c.done({ right, alt, timeout, hinted: hinted > 0, given, correct: item.answer, words: item.words.map((w) => ({ english: w, right })) });
   }
   return {
     hint() {
@@ -262,6 +291,7 @@ function tiles(host, item, c, { words = false } = {}) {
     },
     key(e) {
       if (over) return false;
+      if (e.key === "Enter" && placed.length === target.length) { judge(); return true; }
       if (e.key === "Backspace") { if (placed.length) back(placed.length - 1); return true; }
       if (!words && e.key.length === 1) {
         const k = pool.findIndex((p) => !p.used && p.t.toLowerCase() === e.key.toLowerCase());
@@ -283,22 +313,41 @@ function match(host, item, c) {
   let over = false;
   let hinted = 0;
   host.innerHTML = `<div class="pq pq-match">
-    <div class="pq-match-cols">
+    <div class="pq-match-cols" data-cols>
+      <svg class="pq-match-lines" data-lines aria-hidden="true"></svg>
       <div class="pq-col" role="group" aria-label="Words">${item.left.map((w, i) => `<button type="button" class="pq-m" data-side="l" data-i="${i}" style="--i:${i}">${esc(w)}</button>`).join("")}</div>
       <div class="pq-col r" role="group" aria-label="Meanings">${item.right.map((r, i) => `<button type="button" class="pq-m${r.pic ? " pic" : ""}" data-side="r" data-i="${i}" style="--i:${i}"${item.lang ? ` lang="${item.lang}"` : ""}>${r.pic ? c.pic(r.pic) : esc(r.text)}</button>`).join("")}</div>
     </div>
     <p class="pq-sub">${n - done.size} to go</p>
   </div>`;
+  const cols = host.querySelector("[data-cols]");
+  const linesSvg = host.querySelector("[data-lines]");
   const el = (side, i) => host.querySelector(`[data-side="${side}"][data-i="${i}"]`);
   const sub = host.querySelector(".pq-sub");
   const pairOf = (li) => item.right.findIndex((r) => r.word === item.left[li]);
+  const drawLine = (a, b, hue) => {
+    const cr = cols.getBoundingClientRect();
+    const ar = a.getBoundingClientRect();
+    const br = b.getBoundingClientRect();
+    const x1 = ar.right - cr.left, y1 = ar.top - cr.top + ar.height / 2;
+    const x2 = br.left - cr.left, y2 = br.top - cr.top + br.height / 2;
+    const cx = (x1 + x2) / 2;
+    linesSvg.setAttribute("viewBox", `0 0 ${Math.max(1, cr.width)} ${Math.max(1, cr.height)}`);
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`);
+    path.setAttribute("stroke", `hsl(${hue} 70% 50%)`);
+    path.setAttribute("class", "pq-mline");
+    linesSvg.append(path);
+  };
   function tryPair(li, ri) {
     const a = el("l", li), b = el("r", ri);
     if (item.right[ri].word === item.left[li]) {
       done.add(item.left[li]);
-      [a, b].forEach((x) => { x.classList.remove("sel"); x.classList.add("done"); x.disabled = true; x.style.setProperty("--hue", (done.size * 47) % 360); });
+      const hue = (done.size * 47) % 360;
+      [a, b].forEach((x) => { x.classList.remove("sel"); x.classList.add("done"); x.disabled = true; x.style.setProperty("--hue", hue); });
+      drawLine(a, b, hue);
       c.sfx.match?.();
-      c.fx?.burst(b, "#34d399", 0.6);
+      c.fx?.burst(b, { color: "#34d399", size: 0.65, count: 14 });
       sub.textContent = done.size === n ? "All matched!" : `${n - done.size} to go`;
       if (done.size === n) finish();
     } else {
@@ -349,23 +398,34 @@ function sort(host, item, c) {
   let over = false;
   let hinted = 0;
   host.innerHTML = `<div class="pq pq-sort">
-    <div class="pq-tray" data-tray></div>
-    <div class="pq-baskets">${item.buckets.map((b, k) => `<button type="button" class="pq-basket b${k}" data-basket="${k}"><b>${esc(b)}</b><span class="pq-basket-in" data-in="${k}"></span><small>${k === 0 ? "← or 1" : "→ or 2"}</small></button>`).join("")}</div>
+    <div class="pq-tray" data-tray>${left.map((x) => `<button type="button" class="pq-card" data-card="${x.i}" draggable="true">${esc(x.text)}</button>`).join("")}<span class="pq-sub" data-all hidden>All sorted!</span></div>
+    <div class="pq-baskets">${item.buckets.map((b, k) => `<button type="button" class="pq-basket b${k}" data-basket="${k}"><span class="pq-basket-head">${basketSvg(k)}<b>${esc(b)}</b></span><span class="pq-basket-in" data-in="${k}"></span><small>${k === 0 ? "← or 1" : "→ or 2"}</small></button>`).join("")}</div>
   </div>`;
   const tray = host.querySelector("[data-tray]");
+  const allMsg = host.querySelector("[data-all]");
   const drawTray = () => {
-    tray.innerHTML = left.filter((x) => !x.placed).map((x) => `<button type="button" class="pq-card${sel === x.i ? " sel" : ""}" data-card="${x.i}" draggable="true">${esc(x.text)}</button>`).join("") || `<span class="pq-sub">All sorted!</span>`;
+    let remaining = 0;
+    left.forEach((x) => {
+      const btn = tray.querySelector(`[data-card="${x.i}"]`);
+      if (!btn) return;
+      btn.classList.toggle("placed", x.placed);
+      btn.classList.toggle("sel", !x.placed && sel === x.i);
+      btn.disabled = x.placed || over;
+      if (!x.placed) remaining++;
+    });
+    if (allMsg) allMsg.hidden = remaining > 0;
   };
-  drawTray();
   const first = () => left.find((x) => !x.placed);
   const drop = (i, k) => {
     const x = left[i];
     if (over || !x || x.placed) return;
     const basket = host.querySelector(`[data-basket="${k}"]`);
+    basket.classList.remove("over");
     if (x.bucket === k) {
       x.placed = true;
       host.querySelector(`[data-in="${k}"]`).insertAdjacentHTML("beforeend", `<span class="pq-chip${x.miss ? " late" : ""}">${esc(x.text)}</span>`);
       c.sfx.match?.({ gain: 0.7 });
+      c.fx?.burst(basket, { color: "#34d399", size: 0.55, count: 10 });
       basket.classList.add("yes");
       setTimeout(() => basket.classList.remove("yes"), 350);
     } else {
@@ -382,8 +442,9 @@ function sort(host, item, c) {
   tray.addEventListener("dragstart", (e) => { const b = e.target.closest("[data-card]"); if (b) e.dataTransfer.setData("text/plain", b.dataset.card); });
   host.querySelectorAll("[data-basket]").forEach((b) => {
     b.addEventListener("click", () => { if (sel == null) sel = first()?.i ?? null; if (sel != null) drop(sel, Number(b.dataset.basket)); });
-    b.addEventListener("dragover", (e) => e.preventDefault());
-    b.addEventListener("drop", (e) => { e.preventDefault(); drop(Number(e.dataTransfer.getData("text/plain")), Number(b.dataset.basket)); });
+    b.addEventListener("dragover", (e) => { e.preventDefault(); b.classList.add("over"); });
+    b.addEventListener("dragleave", () => b.classList.remove("over"));
+    b.addEventListener("drop", (e) => { e.preventDefault(); b.classList.remove("over"); drop(Number(e.dataTransfer.getData("text/plain")), Number(b.dataset.basket)); });
   });
   sel = first()?.i ?? null;
   drawTray();
@@ -423,11 +484,12 @@ function memory(host, item, c) {
   let over = false;
   let lock = false;
   let hinted = 0;
+  const timers = [];
   host.innerHTML = `<div class="pq pq-memory"><div class="pq-mem n${cards.length}">${cards.map((x) => `
     <button type="button" class="pq-mc" data-mc="${x.i}" aria-label="Card ${x.i + 1}" style="--i:${x.i}"><span class="pq-mc-in"><span class="pq-mc-back">?</span><span class="pq-mc-face ${x.face}"${x.face === "greek" ? ' lang="el"' : ""}>${x.pic ? c.pic(x.pic) : esc(x.text)}</span></span></button>`).join("")}</div>
     <p class="pq-sub">Find the ${cards.length / 2} pairs</p></div>`;
   const elOf = (i) => host.querySelector(`[data-mc="${i}"]`);
-  const flip = (i, on) => { cards[i].open = on; elOf(i).classList.toggle("open", on); };
+  const flip = (i, on) => { cards[i].open = on; elOf(i)?.classList.toggle("open", on); };
   host.querySelector(".pq-mem").addEventListener("click", (e) => {
     const b = e.target.closest("[data-mc]");
     if (!b || over || lock) return;
@@ -441,22 +503,23 @@ function memory(host, item, c) {
     up = [];
     if (a.word === z.word && a.face !== z.face) {
       a.done = z.done = true;
-      [a, z].forEach((y) => elOf(y.i).classList.add("done"));
+      [a, z].forEach((y) => elOf(y.i)?.classList.add("done"));
       c.sfx.match?.();
-      c.fx?.burst(elOf(z.i), "#34d399", 0.5);
+      c.fx?.burst(elOf(z.i), { color: "#34d399", size: 0.55, count: 14 });
       if (cards.every((y) => y.done)) finish();
     } else {
       tries.set(a.word, (tries.get(a.word) || 0) + 1);
       tries.set(z.word, (tries.get(z.word) || 0) + 1);
       lock = true;
-      setTimeout(() => { flip(a.i, false); flip(z.i, false); lock = false; }, reduced() ? 500 : 900);
+      timers.push(setTimeout(() => { flip(a.i, false); flip(z.i, false); lock = false; }, reduced() ? 500 : 900));
     }
   });
   function finish() {
     over = true;
+    timers.forEach(clearTimeout);
     const words = [...new Set(cards.map((x) => x.word))].map((w) => ({ english: w, right: (tries.get(w) || 0) <= 1 }));
     const share = words.filter((w) => w.right).length / words.length;
-    setTimeout(() => c.done({ right: share >= 0.75, share, hinted: hinted > 0, words, correct: "" }), 400);
+    timers.push(setTimeout(() => c.done({ right: share >= 0.75, share, hinted: hinted > 0, words, correct: "" }), 400));
   }
   return {
     hint() {
@@ -465,11 +528,12 @@ function memory(host, item, c) {
       lock = true;
       const shut = cards.filter((x) => !x.open && !x.done);
       shut.forEach((x) => flip(x.i, true));
-      setTimeout(() => { shut.forEach((x) => flip(x.i, false)); lock = false; }, 1400);
+      timers.push(setTimeout(() => { shut.forEach((x) => flip(x.i, false)); lock = false; }, 1400));
       return true;
     },
     key() { return false; },
     stop() { if (!over) { cards.forEach((x) => flip(x.i, true)); finish(); } },
+    destroy() { timers.forEach(clearTimeout); },
   };
 }
 
@@ -478,12 +542,13 @@ function rain(host, item, c) {
   let r = 0;
   let over = false;
   let hinted = 0;
-  let slow = 1;
+  let rate = 1;
   const results = [];
   const timers = [];
+  let anims = [];
   host.innerHTML = `<div class="pq pq-rain">
     <div class="pq-rain-clue" data-clue></div>
-    <div class="pq-sky" data-sky><div class="pq-ground"></div></div>
+    <div class="pq-sky" data-sky>${rainSceneSvg()}</div>
     <p class="pq-sub" data-left></p>
   </div>`;
   const sky = host.querySelector("[data-sky]");
@@ -492,49 +557,70 @@ function rain(host, item, c) {
     const rd = item.rounds[r];
     host.querySelector("[data-left]").textContent = `Word ${r + 1} of ${item.rounds.length}`;
     clue.innerHTML = `${rd.pic ? `<span class="pq-pic">${c.pic(rd.pic)}</span>` : ""}${rd.text ? `<span class="pq-text" lang="el">${esc(rd.text)}</span>` : ""}`;
+    anims.forEach((a) => a.cancel());
+    anims = [];
     sky.querySelectorAll(".pq-drop").forEach((d) => d.remove());
     let decided = false;
+    const count = rd.options.length;
     const lanes = [...rd.options.keys()].sort(() => Math.random() - 0.5);
+    const lanePct = (lane) => {
+      const pad = 16;
+      return pad + (count <= 1 ? 34 : lane * ((100 - pad * 2) / (count - 1)));
+    };
+    const skyH = Math.max(240, sky.clientHeight || 340);
     rd.options.forEach((w, k) => {
       const d = document.createElement("button");
       d.type = "button";
       d.className = "pq-drop";
-      d.textContent = w;
-      const dur = (6.5 + Math.random() * 2.5) * slow * (reduced() ? 1.4 : 1);
-      d.style.cssText = `left:${14 + lanes[k] * (72 / Math.max(1, rd.options.length - 1))}%;animation-duration:${dur}s;animation-delay:${k * 0.35}s`;
+      d.innerHTML = `${dropSvg()}<span>${esc(w)}</span>`;
+      d.style.left = `${lanePct(lanes[k])}%`;
+      // Stagger vertically by lane parity so long words never collide horizontally.
+      const staggerY = (k % 2) * 34;
+      d.style.top = `-${58 + staggerY}px`;
       d.addEventListener("click", () => decide(w === rd.word, d));
-      if (w === rd.word) d.addEventListener("animationend", () => decide(false, null, true));
       sky.append(d);
+      const dur = (7200 + Math.random() * 2200) * (reduced() ? 1.4 : 1);
+      const anim = d.animate?.(
+        [{ transform: "translate(-50%, 0)" }, { transform: `translate(-50%, ${skyH + staggerY - 22}px)` }],
+        { duration: dur, delay: k * 420, easing: "linear", fill: "forwards" }
+      );
+      if (anim) {
+        anim.playbackRate = rate;
+        anims.push(anim);
+        if (w === rd.word) anim.onfinish = () => decide(false, null, true);
+      }
     });
     function decide(right, d, landed = false) {
       if (decided || over) return;
       decided = true;
       results.push({ english: rd.word, right });
+      anims.forEach((a) => a.pause());
       sky.querySelectorAll(".pq-drop").forEach((x) => {
         x.disabled = true;
-        if (x.textContent === rd.word) x.classList.add(right ? "caught" : "shown");
+        const word = x.querySelector("span")?.textContent || x.textContent;
+        if (word === rd.word) x.classList.add(right ? "caught" : "shown");
         else if (x === d) x.classList.add("popped");
-        x.style.animationPlayState = "paused";
       });
-      if (right) { c.sfx.correct?.({ gain: 0.7 }); c.fx?.burst(d, "#34d399", 0.7); } else c.sfx.wrong?.({ gain: landed ? 0.4 : 0.6 });
-      timers.push(setTimeout(() => { r++; if (r < item.rounds.length) round(); else finish(); }, 1100));
+      if (right) { c.sfx.correct?.({ gain: 0.7 }); c.fx?.burst(d, { color: "#34d399", size: 0.75, count: 16 }); } else c.sfx.wrong?.({ gain: landed ? 0.4 : 0.6 });
+      timers.push(setTimeout(() => { r++; if (r < item.rounds.length) round(); else finish(); }, 1050));
     }
   }
   function finish(timeout = false) {
     over = true;
     timers.forEach(clearTimeout);
-    sky.querySelectorAll(".pq-drop").forEach((x) => { x.disabled = true; x.style.animationPlayState = "paused"; });
+    anims.forEach((a) => a.pause());
+    sky.querySelectorAll(".pq-drop").forEach((x) => { x.disabled = true; });
     const words = item.rounds.map((rd, k) => results[k] || { english: rd.word, right: false });
     const share = words.filter((w) => w.right).length / words.length;
     c.done({ right: share >= 0.66, share, timeout, hinted: hinted > 0, words, correct: "" });
   }
-  timers.push(setTimeout(round, 300));
+  timers.push(setTimeout(round, 280));
   return {
     hint() {
       if (over || hinted) return false;
       hinted++;
-      slow = 1.6;
-      sky.querySelectorAll(".pq-drop").forEach((x) => { x.style.animationDuration = `${parseFloat(x.style.animationDuration) * 1.6}s`; });
+      rate = 0.55;
+      anims.forEach((a) => { a.playbackRate = rate; });
       return true;
     },
     key(e) {
@@ -544,7 +630,7 @@ function rain(host, item, c) {
       return false;
     },
     stop() { if (!over) finish(true); },
-    destroy() { timers.forEach(clearTimeout); },
+    destroy() { timers.forEach(clearTimeout); anims.forEach((a) => a.cancel()); },
   };
 }
 
@@ -557,6 +643,7 @@ function speed(host, item, c) {
   let hinted = 0;
   const firstTry = new Map();
   let right = 0, answered = 0;
+  let nextTimer = null;
   host.innerHTML = `<div class="pq pq-speed">
     <div class="pq-speed-top"><span class="pq-speed-clock" data-clock>${left}</span><span class="pq-speed-score" data-score>0 right</span></div>
     <div class="pq-speed-card" data-card></div>
@@ -587,7 +674,8 @@ function speed(host, item, c) {
     i++;
     // After one pass, the same words come back with the other answer so it keeps going.
     if (i % rounds.length === 0) rounds.forEach((x) => { if (x.alt) { const t = x.show; x.show = x.alt; x.alt = t; x.truth = x.show === x.word; } });
-    setTimeout(show, 160);
+    clearTimeout(nextTimer);
+    nextTimer = setTimeout(() => { if (!over) show(); }, 160);
   };
   rounds.forEach((x, k) => { x.alt = x.truth ? rounds[(k + 1) % rounds.length].word : x.word; });
   host.querySelectorAll("[data-ans]").forEach((b) => b.addEventListener("click", () => answer(b.dataset.ans === "1")));
@@ -602,7 +690,9 @@ function speed(host, item, c) {
     if (over) return;
     over = true;
     clearInterval(tick);
+    clearTimeout(nextTimer);
     host.querySelectorAll("[data-ans]").forEach((b) => { b.disabled = true; });
+    card.classList.remove("ok", "bad");
     card.innerHTML = `<b>${right} of ${answered} right</b>`;
     const words = [...firstTry].map(([english, r]) => ({ english, right: r }));
     const share = answered ? right / answered : 0;
@@ -616,7 +706,7 @@ function speed(host, item, c) {
       return false;
     },
     stop: finish,
-    destroy() { clearInterval(tick); },
+    destroy() { clearInterval(tick); clearTimeout(nextTimer); },
   };
 }
 
@@ -629,7 +719,7 @@ function rescue(host, item, c) {
   let over = false;
   let hinted = 0;
   host.innerHTML = `<div class="pq pq-rescue">
-    <div class="pq-balloons" data-balloons>${Array.from({ length: lives }, (_, k) => `<span class="pq-balloon" style="--k:${k}"><i></i></span>`).join("")}</div>
+    <div class="pq-balloons" data-balloons>${Array.from({ length: lives }, (_, k) => `<span class="pq-balloon" style="--k:${k}">${balloonSvg(k)}</span>`).join("")}</div>
     ${clueHtml(item, c)}
     <div class="pq-slots" data-slots></div>
     ${keyboardHtml(false)}
