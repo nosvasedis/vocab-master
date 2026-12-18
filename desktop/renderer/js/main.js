@@ -196,6 +196,9 @@ function renderWsNavProgress(view) {
   if (idx >= 0) lastWsStep = idx;
   const unit = bookTitle() ? `${isCpp() ? `Primary Path ${state.cpp.bookId.slice(-1)}` : bookTitle()}${unitNumber() ? ` · Unit ${unitNumber()}` : ""}` : "";
   const words = state.inputMode === "freeform" ? (state.freeform.trim() ? "a description" : "") : filledWords().length ? plural(filledWords().length, "word") : "";
+  // Nothing being made (closed, or never started) and not in the steps: the sidebar shows just "Worksheets".
+  // The class and book a closed unit leaves behind are only defaults for the next one, not a unit in progress.
+  if (idx < 0 && !state.data && !words) { setNavProgress("worksheets", {}); return; }
   setNavProgress("worksheets", {
     count: FLOW.length,
     step: idx >= 0 ? idx : view !== "sheets" && (state.data || words) ? lastWsStep : -1,
