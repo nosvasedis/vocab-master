@@ -127,6 +127,7 @@ export function openArcade({ deck = [], title = "", prefs = {}, onPrefs, picture
       <div class="arc-crumb" id="arcCrumb"></div>
       <div class="arc-teams" id="arcTeams"></div>
       <div class="arc-tools">
+        <button type="button" class="arc-icon arc-score-open" data-adjust-scores aria-haspopup="dialog" aria-label="Adjust scores" title="Adjust scores" hidden><span aria-hidden="true">±</span></button>
         <button type="button" class="arc-icon arc-greek" data-greek-toggle aria-label="Show Greek" title="Greek (G)">ΕΛ</button>
         <button type="button" class="arc-icon" data-toggle="sfx" aria-label="Sound effects">${svg(audioSettings.sfx ? "volume" : "volume-off")}</button>
         <button type="button" class="arc-icon" data-toggle="tts" aria-label="Read words aloud">${svg("mic")}</button>
@@ -168,6 +169,7 @@ export function openArcade({ deck = [], title = "", prefs = {}, onPrefs, picture
     syncToggles();
     session.onPrefs?.({ sfx: audioSettings.sfx, tts: audioSettings.tts });
   }));
+  root.querySelector(".arc-score-open").addEventListener("click", () => openScoreEditor());
   root.querySelector("#arcTeams").addEventListener("click", onScoreboardClick);
   // A faint glass tick when the mouse moves onto a game card (not on touch boards).
   root.addEventListener("pointerover", (e) => {
@@ -271,6 +273,8 @@ function turnHtml() {
 
 /* ── Scoreboard (top bar) ─────────────────────────────────────────── */
 function renderTeams() {
+  syncScoreAction();
+  refreshScoreEditor();
   const wrap = session.root.querySelector("#arcTeams");
   const play = session.play;
   const spinBtn = play.mode !== "class" ? `<button type="button" class="arc-spin" data-spin title="Spin to pick who answers">🎲<span>Spin</span></button>` : "";
@@ -282,7 +286,6 @@ function renderTeams() {
         <span class="t-emoji">${player ? A.avatarDisc(player.emoji, player.color, { cls: "sm" }) : ""}</span>
         <span class="t-name">${esc(player?.name || "")}</span>
         <span class="t-score">${player?.score ?? 0}</span>
-        <span class="t-adj"><button type="button" data-adj="1" aria-label="Add a point">+</button><button type="button" data-adj="-1" aria-label="Remove a point">−</button></span>
       </div>
       ${spinBtn}
       <button type="button" class="arc-board-btn" data-board title="All players' scores">🏆<span>${top && top.score > 0 ? `${esc(top.name)} ${top.score}` : `${play.players.length} players`}</span></button>`;
@@ -293,31 +296,139 @@ function renderTeams() {
   const sides = P.sides(play);
   const maxScore = solo ? 0 : Math.max(0, ...sides.map((s) => s.score || 0));
   wrap.innerHTML = sides.map((t, i) => `
-    <div class="arc-team${!solo && i === play.team ? " active" : ""}${!solo && maxScore > 0 && t.score === maxScore ? " leading" : ""}" data-team="${i}" style="--team:${t.color}" title="${solo ? "Class score" : "Click to make it this team's turn"}">
+    <${solo ? "div" : "button type=\"button\""} class="arc-team${!solo && i === play.team ? " active" : ""}${!solo && maxScore > 0 && t.score === maxScore ? " leading" : ""}" data-team="${i}" style="--team:${t.color}" ${solo ? 'title="Class score"' : `aria-haspopup="dialog" aria-label="View members of ${esc(t.name)}, ${t.score} points" title="View team members"`}>
       ${!solo && maxScore > 0 && t.score === maxScore ? `<span class="t-crown" aria-hidden="true">👑</span>` : ""}
       <span class="t-emoji">${solo ? A.crestBadge({ ...t, shape: "star" }, { cls: "sm" }) : A.crestBadge(t, { cls: "sm" })}</span>
       <span class="t-name">${esc(t.name)}${!solo && i === play.team && player ? `<small class="t-who">${esc(player.name)}</small>` : ""}</span>
       <span class="t-score">${t.score}</span>
-      <span class="t-adj"><button type="button" data-adj="1" aria-label="Add a point">+</button><button type="button" data-adj="-1" aria-label="Remove a point">−</button></span>
-    </div>`).join("") + spinBtn + (play.mode === "teams" ? `<button type="button" class="arc-board-btn icon" data-board title="Players' points">🏅</button>` : "");
+    </${solo ? "div" : "button"}>`).join("") + spinBtn + (play.mode === "teams" ? `<button type="button" class="arc-board-btn icon" data-board title="Players' points">🏅</button>` : "");
 }
 
 function onScoreboardClick(e) {
   const play = session.play;
   if (e.target.closest("[data-spin]")) { openSpinner(); return; }
   if (e.target.closest("[data-board]")) { openBoard(); return; }
-  const adj = e.target.closest("[data-adj]");
-  const pill = e.target.closest(".arc-team");
-  if (!pill) return;
-  const side = play.mode === "players" ? P.activeSide(play) : P.sides(play)[Number(pill.dataset.team)];
-  if (adj) {
+  const pill = e.target.closest("button[data-team]");
+  if (!pill || play.mode !== "teams") return;
+  const index = Number(pill.dataset.team);
+  const team = play.teams[index];
+  if (!team) return;
+  const members = play.players.filter((p) => p.team === index);
+  const dialog = document.createElement("dialog");
+  dialog.className = "arc-roster";
+  dialog.setAttribute("aria-labelledby", "arcRosterTitle");
+  dialog.style.setProperty("--team", team.color);
+  const canChoose = session.game?.canChooseTurn?.() ?? false;
+  dialog.innerHTML = `<header>${sideBadge(team, { cls: "md" })}<div><small>Today's team · ${members.length} present</small><h2 id="arcRosterTitle">${esc(team.name)}</h2></div>
+    <button type="button" class="arc-icon" data-dismiss aria-label="Close team members">${svg("x")}</button></header>
+    <ul>${members.map((p) => `<li>${playerChip(p)}${p.id === play.player ? "<small>Up now</small>" : ""}</li>`).join("")}</ul>
+    <footer>${canChoose && index !== play.team ? '<button type="button" class="arc-btn ghost" data-turn>Give this team the turn</button>' : ""}
+    ${canEditScore() ? '<button type="button" class="arc-btn ghost" data-adjust-scores>Adjust team score</button>' : ""}</footer>`;
+  const game = session.game;
+  const root = session.root;
+  let openScores = false;
+  session.root.appendChild(dialog);
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    game?.onTeacherOverlay?.(false);
+    if (session?.root !== root || session.game !== game || session.play !== play) return;
+    if (openScores && canEditScore()) { openScoreEditor(index); return; }
+    session?.root?.querySelector(`button[data-team="${index}"]`)?.focus({ preventScroll: true });
+  }, { once: true });
+  dialog.addEventListener("click", (event) => {
+    if (event.target.closest("[data-adjust-scores]")) {
+      openScores = true;
+      dialog.close();
+    } else if (event.target.closest("[data-turn]") && session?.game?.canChooseTurn?.()) {
+      P.choose(play, { team: index }); sfx.tap(); afterTurnChange();
+      dialog.close();
+    } else if (event.target.closest("[data-dismiss]") || event.target === dialog) dialog.close();
+  });
+  dialog.showModal();
+  game?.onTeacherOverlay?.(true);
+}
+
+/** Score corrections affect the displayed/saved game total, never answer accuracy or whose turn it is. */
+function canEditScore() {
+  const { root, game, gameDef } = session || {};
+  return !!game && !!gameDef && gameDef.scored !== false &&
+    !root.querySelector(".arc-finish") && (game.canAdjustScore?.() ?? gameDef.id !== "live");
+}
+
+function syncScoreAction() {
+  const control = session?.root?.querySelector(".arc-score-open");
+  if (!control) return;
+  control.hidden = !canEditScore();
+  if (control.hidden) session.root.querySelector("dialog.arc-score-editor[open]")?.close();
+}
+
+export function correctedScore(points, delta) {
+  if (!Number.isSafeInteger(points) || !Number.isSafeInteger(delta)) return points;
+  return Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, points + delta));
+}
+
+/** Read fresh scores so a timed game can still finish a question while the editor is open. */
+function refreshScoreEditor() {
+  const modal = session?.root?.querySelector("dialog.arc-score-editor[open]");
+  if (!modal) return;
+  const sides = P.sides(session.play);
+  const allow = canEditScore();
+  modal.querySelectorAll("[data-score-side]").forEach((row) => {
+    const current = sides[Number(row.dataset.scoreSide)]?.score;
+    if (current == null) return;
+    row.querySelector("[data-score-value]").textContent = String(current);
+    const minus = row.querySelector('[data-adjust="-1"]');
+    const plus = row.querySelector('[data-adjust="1"]');
+    // Keep focus on the minus button when the last point is removed. Click handler checks the real limit.
+    minus.toggleAttribute("disabled", !allow);
+    minus.setAttribute("aria-disabled", String(!allow || current <= 0));
+    plus.disabled = !allow || current >= Number.MAX_SAFE_INTEGER;
+  });
+}
+
+function openScoreEditor(team = null) {
+  if (!canEditScore() || session.root.querySelector("dialog.arc-score-editor[open]")) return;
+  const { root, game, play } = session;
+  const modal = document.createElement("dialog");
+  modal.className = "arc-roster arc-score-editor";
+  modal.setAttribute("aria-labelledby", "arcScoreTitle");
+  const source = game.manualScoreStep?.();
+  const step = Number.isSafeInteger(source) && source > 0 ? source : 1;
+  modal.innerHTML = `<header><div><small>Teacher controls</small><h2 id="arcScoreTitle">Adjust scores</h2></div>
+    <button type="button" class="arc-icon" data-dismiss aria-label="Close score editor">${svg("x")}</button></header>
+    <p>Correct the game total without changing turns or correct answers.</p>
+    <ul>${P.sides(play).map((side, index) => team != null && team !== index ? "" : `<li data-score-side="${index}" style="--team:${side.color}">
+      <span class="arc-score-side">${sideBadge(side, { cls:"sm" })}<b>${esc(side.name)}</b></span>
+      <span class="arc-score-adjust">
+        <button type="button" class="arc-btn ghost" data-adjust="-1" aria-label="Remove ${step} ${step === 1 ? "point" : "points"} from ${esc(side.name)}">−${step}</button>
+        <output data-score-value aria-label="${esc(side.name)} points" aria-live="polite">${side.score}</output>
+        <button type="button" class="arc-btn ghost" data-adjust="1" aria-label="Add ${step} ${step === 1 ? "point" : "points"} to ${esc(side.name)}">+${step}</button>
+      </span></li>`).join("")}</ul>`;
+  root.appendChild(modal);
+  modal.addEventListener("close", () => {
+    modal.remove();
+    game.onTeacherOverlay?.(false);
+    if (session?.root !== root || session.play !== play) return;
+    root.querySelector(team == null ? ".arc-score-open" : `button[data-team="${team}"]`)?.focus({ preventScroll: true });
+  }, { once: true });
+  modal.addEventListener("click", (e) => {
+    if (e.target.closest("[data-dismiss]") || e.target === modal) { modal.close(); return; }
+    const button = e.target.closest("button[data-adjust]");
+    if (!button || !canEditScore() || session.play !== play || session.game !== game) return;
+    const index = Number(button.closest("[data-score-side]").dataset.scoreSide);
+    const side = P.sides(play)[index];
     if (!side) return;
-    side.score = Math.max(0, side.score + Number(adj.dataset.adj));
-    Number(adj.dataset.adj) > 0 ? sfx.points() : sfx.pointsDown();
+    const delta = Number(button.dataset.adjust) * step;
+    const next = correctedScore(side.score, delta);
+    if (next === side.score || (game.setManualScore && !game.setManualScore(index, next))) return;
+    side.score = next;
     renderTeams();
-    return;
-  }
-  if (play.mode === "teams") { P.choose(play, { team: Number(pill.dataset.team) }); sfx.tap(); afterTurnChange(); }
+    game.onScoreChange?.();
+    sfx.tap();
+  });
+  modal.showModal();
+  game.onTeacherOverlay?.(true);
+  refreshScoreEditor();
 }
 
 /** Tell the running game that the teacher changed whose turn it is. */
@@ -327,9 +438,14 @@ function afterTurnChange() {
 }
 
 /* ── Spinner: a random pick among those who haven't answered yet ─────── */
+function manualTurnAllowed() {
+  // For games with a locked answer, keep every route (roster, leaderboard and spinner) consistent.
+  return session?.game?.canChooseTurn ? session.game.canChooseTurn() : true;
+}
+
 function openSpinner() {
   const play = session.play;
-  if (play.mode === "class" || session.root.querySelector(".arc-spinner")) return;
+  if (play.mode === "class" || session.root.querySelector(".arc-spinner") || !manualTurnAllowed()) return;
   const { pick, pool } = P.spin(play);
   if (!pick) return;
   const ov = document.createElement("div");
@@ -374,12 +490,12 @@ function openBoard() {
   const teamOf = (p) => (play.mode === "teams" && play.teams[p.team] ? `<span class="bd-team">${A.crestBadge(play.teams[p.team], { cls: "sm" })}</span>` : "");
   ov.innerHTML = `<div class="bd-box">
     <header><h2>${play.mode === "teams" ? "🏅 Players' points" : "🏆 Scores"}</h2><button type="button" class="arc-btn ghost" data-close-board>${svg("x", "i-sm")}Close</button></header>
-    <ol class="bd-list">${ranked.map((p) => `<li style="--team:${p.color}" class="${p.id === play.player ? "up" : ""}"><span class="bd-rank">${p.rank}</span>${A.avatarDisc(p.emoji, p.color, { cls: "md" })}<b>${esc(p.name)}</b>${teamOf(p)}<span class="bd-turns">${p.right}/${p.turns} right</span><span class="bd-score">${p.score}</span><button type="button" data-pick="${p.id}" title="Make it ${esc(p.name)}'s turn">Their turn</button></li>`).join("")}</ol>
+    <ol class="bd-list">${ranked.map((p) => `<li style="--team:${p.color}" class="${p.id === play.player ? "up" : ""}"><span class="bd-rank">${p.rank}</span>${A.avatarDisc(p.emoji, p.color, { cls: "md" })}<b>${esc(p.name)}</b>${teamOf(p)}<span class="bd-turns">${p.right}/${p.turns} right</span><span class="bd-score">${p.score}</span>${manualTurnAllowed() ? `<button type="button" data-pick="${esc(p.id)}" title="Make it ${esc(p.name)}'s turn">Their turn</button>` : ""}</li>`).join("")}</ol>
   </div>`;
   session.root.appendChild(ov);
   ov.addEventListener("click", (e) => {
     const pick = e.target.closest("[data-pick]");
-    if (pick) { P.choose(play, { player: pick.dataset.pick }); sfx.tap(); ov.remove(); afterTurnChange(); return; }
+    if (pick && manualTurnAllowed()) { P.choose(play, { player: pick.dataset.pick }); sfx.tap(); ov.remove(); afterTurnChange(); return; }
     if (e.target === ov || e.target.closest("[data-close-board]")) ov.remove();
   });
 }
@@ -409,6 +525,7 @@ function teamApi() {
     active: core.active,
     activeIndex: core.activeIndex,
     player: core.player,
+    refreshScores: renderTeams,
     turnHtml,
     /** A side's badge (avatar disc, team crest or class star), for banners and round cards. */
     badge: (side, o) => sideBadge(side, o),
@@ -448,7 +565,7 @@ function firstPicture(emojis) {
 
 /* ── Hub ─────────────────────────────────────────────────────────── */
 function clearFx() {
-  session.root?.querySelectorAll(".arc-confetti, .arc-spinner, .arc-board, .avp").forEach((c) => c.remove());
+  session.root?.querySelectorAll(".arc-confetti, .arc-spinner, .arc-board, .avp, .arc-roster").forEach((c) => c.remove());
   document.querySelectorAll(".sx-sparks").forEach((c) => c.remove());
   session.intro?.destroy();
   session.intro = null;
@@ -914,6 +1031,7 @@ function startGame(id, { quick = false } = {}) {
   session.game = null;
   session.gameDef = def;
   buildPlay({ forGame: true, def }); // a fresh line-up and scores for every game
+  const className = currentClass()?.name || "";
   // Remember what the class played ("Choose your words" can hide this week's words).
   store("vm_arcade_played", logPlayed(safeJSON(localStorage.getItem("vm_arcade_played"), {}), session.deck));
   renderTeams();
@@ -940,12 +1058,13 @@ function startGame(id, { quick = false } = {}) {
       greek: () => session.greek,
       // The lesson's own questions only while its words are the deck; the class and words for saved results.
       checks: session.deck === session.baseDeck ? session.checks : null,
-      meta: { className: currentClass()?.name || "", title: session.title || "" },
-      setProgress(html) { const p = session.root.querySelector("#arcProgress"); if (p) p.innerHTML = html; },
-      onFinish: (o) => showFinish(def, o),
+      meta: { className, title: session.title || "" },
+      setProgress(html) { const p = session.root.querySelector("#arcProgress"); if (p) p.innerHTML = html; syncScoreAction(); refreshScoreEditor(); },
+      onFinish: (o) => showFinish(def, o, className),
       onRestart: () => startGame(id, { quick: true }),
       onHub: () => showHub(),
     });
+    syncScoreAction();
   };
   // Lingo Live has its own lobby; every other game opens on its title screen.
   if (def.id === "live") { mount(); return; }
@@ -958,9 +1077,10 @@ function startGame(id, { quick = false } = {}) {
  * The end screen: a drumroll, the podium rising from last place to first, the winner's crown, fanfare and confetti.
  * Class mode: the class's points count up under the trophy.
  */
-function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extraAction = null, results = null } = {}) {
+function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extraAction = null, results = null } = {}, className = "") {
   session.game?.destroy?.();
   session.game = { destroy() {} };
+  const hadTeacherModal = !!session.root.querySelector("dialog.arc-roster[open]");
   clearFx();
   const main = session.root.querySelector("#arcMain");
   const play = session.play;
@@ -972,6 +1092,11 @@ function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extr
   const tie = !solo && ranked.length > 1 && ranked[0].score === ranked[1].score;
   const winner = ranked[0];
   const heading = solo ? title : tie ? "It's a tie!" : play.mode === "players" ? `${winner.name} wins!` : `${winner.name} win!`;
+  const placeOf = (score) => ranked.findIndex((side) => side.score === score) + 1;
+  const gap = ranked.length > 1 ? winner.score - ranked[1].score : 0;
+  const recap = solo || ranked.length < 2 ? "" : tie
+    ? `${ranked.filter((s) => s.score === winner.score).length} share first place · ${winner.score} points each`
+    : `Won by ${gap} ${gap === 1 ? "point" : "points"}`;
   const podium = solo ? [] : ranked.slice(0, play.mode === "players" ? 3 : 4);
   const nextId = session.plan?.ids[session.plan.i + 1];
   const nextDef = nextId ? GAMES.find((g) => g.id === nextId) : null;
@@ -990,7 +1115,7 @@ function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extr
   const rec = results?.questions?.length ? newRecord({
     game: def.title,
     title: session.title || "",
-    className: currentClass()?.name || "",
+    className,
     mode: solo ? "Whole class" : play.mode === "players" ? `${ranked.length} players` : `${ranked.length} teams`,
     questions: results.questions,
     ...(solo ? { teams: [{ name: "Class", points: winner?.score || 0 }] } : play.mode === "players" ? { players: ranked.map((p) => ({ name: p.name, points: p.score })) } : { teams: ranked.map((t) => ({ name: t.name, points: t.score })) }),
@@ -1002,6 +1127,7 @@ function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extr
       <div class="fin-head">
         <div class="fin-kick">${def.emoji} ${esc(def.title)} · ${solo ? "well played!" : tie ? "what a game!" : "and the winner is…"}</div>
         <h1 class="fin-title" style="--d:${winAt}ms" aria-label="${esc(heading)}">${bouncy(heading, "fin-l")}</h1>
+        ${recap ? `<p class="fin-sub fin-margin" style="--d:${after}ms">${esc(recap)}</p>` : ""}
         ${subtitle ? `<p class="fin-sub" style="--d:${after}ms">${esc(subtitle)}</p>` : ""}
       </div>
       ${solo ? `<div class="fin-solo" style="--d:${winAt}ms"><div class="fin-trophy">🏆</div>${unscored ? "" : `<div class="fin-score"><b data-count="${winner.score}">0</b><span>class points</span></div>`}</div>`
@@ -1012,12 +1138,12 @@ function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extr
             <span class="pod-crown" aria-hidden="true">${first ? "👑" : ""}</span>
             <span class="pod-face">${sideBadge(t, { cls: first ? "xl" : "lg" })}</span>
             <span class="pod-name">${esc(t.name)}</span>
-            <span class="pod-bar"><b data-count="${t.score}" data-at="${at(i)}">0</b><i class="pod-place">${i + 1}</i></span>
+            <span class="pod-bar"><b data-count="${t.score}" data-at="${at(i)}">0</b><i class="pod-place">${placeOf(t.score)}</i></span>
           </div>`;
         }).join("")}</div>`}
       ${stats.length ? `<div class="fin-stats" style="--d:${after}ms">${stats.map((s) => `<div><b>${esc(s.value)}</b><span>${esc(s.label)}</span></div>`).join("")}</div>` : ""}
       ${stars.length ? `<div class="fin-stars" style="--d:${after + 150}ms"><span>⭐ Stars of the game</span>${stars.map((p) => `${playerChip(p)}<em>${p.score}</em>`).join("")}</div>` : ""}
-      ${rest.length ? `<ol class="fin-rest" start="4" style="--d:${after + 150}ms">${rest.map((p) => `<li>${A.avatarDisc(p.emoji, p.color, { cls: "sm" })}<b>${esc(p.name)}</b><em>${p.score}</em></li>`).join("")}</ol>` : ""}
+      ${rest.length ? `<ol class="fin-rest" start="4" style="--d:${after + 150}ms">${rest.map((p) => `<li value="${placeOf(p.score)}">${A.avatarDisc(p.emoji, p.color, { cls: "sm" })}<b>${esc(p.name)}</b><em>${p.score}</em></li>`).join("")}</ol>` : ""}
       <div class="fin-actions" style="--d:${after + 250}ms">
         ${extraAction ? `<button type="button" class="arc-btn ghost" data-extra>${esc(extraAction.label)}</button>` : ""}
         ${rec ? `<button type="button" class="arc-btn ghost" data-save-results title="A spreadsheet (CSV) with every question and the words to review">${svg("download", "i-sm")}Save results</button>` : ""}
@@ -1026,7 +1152,9 @@ function showFinish(def, { title = "Game over!", subtitle = "", stats = [], extr
         ${nextDef ? `<button type="button" class="arc-btn primary xl" data-next-plan>Next: ${nextDef.emoji} ${esc(nextDef.title)}${svg("arrow-right", "i-sm")}</button>` : session.plan ? `<span class="fin-plan-done">🎓 Lesson complete!</span>` : ""}
       </div>
     </div>`;
+  syncScoreAction();
   const fin = main.querySelector(".arc-finish");
+  if (hadTeacherModal) { const title = fin.querySelector("h1"); title.tabIndex = -1; title.focus({ preventScroll: true }); }
   const later = (fn, ms) => setTimeout(() => { if (session && fin.isConnected) fn(); }, ms);
   if (!solo && !still) sfx.drumroll();
   // Each score counts up as its bar rises.
@@ -1051,6 +1179,16 @@ function onKey(e) {
   if (!session) return;
   // Settings (Students & teams) open over the arcade: its keys are its own.
   if (document.querySelector(".dialog-backdrop")) return;
+  // Native dialog handles Tab and the button's Enter/Space. Neither should play the game underneath.
+  const roster = session.root.querySelector("dialog.arc-roster[open]");
+  if (roster) {
+    if (e.key === "Escape") { e.preventDefault(); roster.close(); }
+    else if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+    e.stopImmediatePropagation(); return;
+  }
+  if (e.target.closest?.("#arcTeams button, .arc-score-open") && (e.key === "Enter" || e.key === " ")) {
+    e.stopImmediatePropagation(); return;
+  }
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
   if (e.key === "Escape") {
     e.preventDefault();

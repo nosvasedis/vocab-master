@@ -54,6 +54,7 @@ export default {
     // Phones mode
     let net = null;            // room handle (arcade/live/net.js) when phones are on
     let netBusy = false;
+    let roomAttempt = 0;
     let netError = "";
     let players = {};          // uid → { name, avatar }
     let teamOf = {};           // uid → team index
@@ -80,6 +81,19 @@ export default {
     // Answer cards: teams answer together; individual players play as one class here (phones are per player).
     const solo = () => teams.groups.length < 2;
     const T = () => teams.groups;
+
+    const canAdjustScore = () => !!show && ["question", "reveal", "board"].includes(phase) && (!phones() || !solo());
+    function syncScores() {
+      if (!teams.refreshScores) return; // the lesson host stores its own points via awardTo
+      T().forEach((side, i) => { side.score = show.pts[i]; });
+      teams.refreshScores();
+    }
+    function setManualScore(index, next) {
+      if (!canAdjustScore() || !Number.isInteger(index) || !T()[index] || !Number.isSafeInteger(next) || next < 0) return false;
+      show.pts[index] = next;
+      if (phase === "board") teamBoard({ feedback: false });
+      return true;
+    }
 
     // Speak only with the recorded voice (the system voice sounds wrong in a show); "listen" questions need sound regardless.
     const say = (text, { must = false } = {}) => { if (text && (hasVoiceFor(text) || must)) ctx.speak(text, { force: must }); };
@@ -177,12 +191,18 @@ export default {
     }
 
     async function startPhones() {
+      const attempt = ++roomAttempt;
+      const isCurrent = () => attempt === roomAttempt && prefs.mode === "phones" && stage.isConnected;
       netBusy = true;
       netError = "";
       try {
         const { openRoom } = await import("../live/net.js");
-        net = await openRoom({ title: ctx.title || "Lingo Live", teams: T() });
+        if (!isCurrent()) return;
+        const room = await openRoom({ title: ctx.meta?.title || "Lingo Live", teams: T() });
+        if (!isCurrent()) { retireRoom(room); return; }
+        net = room;
         net.onPlayers((v) => {
+          if (!isCurrent()) return;
           players = {};
           for (const [uid, pl] of Object.entries(v)) { players[uid] = { name: String(pl.name || "?").slice(0, 16), avatar: String(pl.avatar || "🙂").slice(0, 16) }; known[uid] = { name: players[uid].name }; }
           if (!solo()) {
@@ -195,8 +215,10 @@ export default {
           if (start) start.disabled = !pids().length;
           if (phase === "lobby" && pids().length) sfx.pop();
         });
-        offConn = net.onConnection((on) => { online = on; showConnection(); });
-      } catch (e) {
+        offConn = net.onConnection((on) => { if (isCurrent()) { online = on; showConnection(); } });
+      } catch {
+        if (!isCurrent()) return;
+        if (net) retireRoom(net);
         net = null;
         netError = navigator.onLine === false ? "This computer is offline. Use cards & fingers, or connect to the internet." : "Couldn't open a room. Check the internet connection (some school networks block it), or use cards & fingers.";
       }
@@ -211,7 +233,13 @@ export default {
       canvas.insertAdjacentHTML("beforeend", `<div class="lv-offline" role="status">📶 Reconnecting to the phones… answers arrive when the internet is back.</div>`);
     }
 
+    function retireRoom(room) {
+      room.setPhase("ended").catch(() => {}).finally(() => setTimeout(() => room.close(), 1500));
+    }
+
     function closePhones() {
+      roomAttempt++; // a room that opens after leaving/retrying must close itself
+      netBusy = false;
       offAnswers?.();
       offAnswers = null;
       offConn?.();
@@ -223,7 +251,7 @@ export default {
       net = null;
       players = {};
       teamOf = {};
-      n.setPhase("ended").catch(() => {}).finally(() => setTimeout(() => n.close(), 1500));
+      retireRoom(n);
     }
 
     /* ── 3-2-1 ─────────────────────────────────────────────────────── */
@@ -232,6 +260,7 @@ export default {
       if (!questions.length) { set(`<div class="lv-empty">Lingo Live needs at least 4 words.</div>`); return; }
       if (prefs.mode === "phones" && (!net || !pids().length)) return;
       show = { pts: T().map(() => 0), streak: T().map(() => 0), right: T().map(() => 0), prevOrder: T().map((_, i) => i), prevPlayers: [] };
+      syncScores();
       qi = 0;
       showNo++;
       pstats = {};
@@ -257,10 +286,12 @@ export default {
       clearTimers();
       phase = "intro";
       const q = questions[qi];
-      ctx.setProgress(`Question <b>${qi + 1}</b> / ${questions.length}`);
+      const last = qi + 1 === questions.length;
+      const label = last ? "Final question" : qi + 2 === questions.length ? "Two questions left" : "";
+      ctx.setProgress(`${last ? "Final question" : "Question"} <b>${qi + 1}</b> / ${questions.length}`);
       set(`
         <div class="lv-intro">
-          <div class="lv-intro-num">Question ${qi + 1}<small> of ${questions.length}</small></div>
+          <div class="lv-intro-num">${label || `Question ${qi + 1}`}<small>${label ? `Question ${qi + 1} of ${questions.length}` : ` of ${questions.length}`}</small></div>
           <div class="lv-intro-kind"><span>${KIND_ICON[q.kind] || "❓"}</span>${esc(q.kindLabel)}</div>
           <div class="lv-intro-bar"><i></i></div>
         </div>`, "is-intro");
@@ -280,17 +311,19 @@ export default {
     function question() {
       clearTimers();
       phase = "question";
+      const final = qi + 1 === questions.length;
+      ctx.setProgress(`${final ? "Final question" : "Question"} <b>${qi + 1}</b> / ${questions.length}`);
       answers = new Map();
       selTeam = 0;
       const q = questions[qi];
       const listen = q.kind === "listen";
       const bigPic = q.picture && !q.prompt?.includes("_____");
       set(`
-        <div class="lv-q">
+        <div class="lv-q${final ? " lv-q-final" : ""}">
           <header class="lv-q-head">
-            <span class="lv-q-num">${qi + 1} / ${questions.length}</span>
+            <span class="lv-q-num">${final ? "Final question" : `${qi + 1} / ${questions.length}`}</span>
             <span class="lv-q-kind">${KIND_ICON[q.kind] || ""} ${esc(q.kindLabel)}</span>
-            <button type="button" class="lv-reveal-btn" data-reveal>Reveal <kbd>Space</kbd></button>
+            <button type="button" class="lv-reveal-btn" data-reveal>${final ? "Reveal final answer" : "Reveal answer"} <kbd>Space</kbd></button>
           </header>
           <h2 class="lv-q-prompt${q.promptLang === "el" ? " el" : ""}${(q.prompt || "").length > 70 ? " long" : ""}" ${q.promptLang ? `lang="${q.promptLang}"` : ""}>${esc(q.prompt || "").replace(/_____/g, '<span class="lv-gap"></span>')}</h2>
           <div class="lv-q-mid">
@@ -311,7 +344,7 @@ export default {
         startedAt = 0;
         const key = qkey();
         net.openQuestion({ qkey: key, qnum: qi + 1, total: questions.length, nOpts: q.options.length, limitMs: prefs.time * 1000, kindLabel: q.kindLabel })
-          .then((t) => { startedAt = t; })
+          .then((t) => { if (phase === "question" && key === qkey()) startedAt = t; })
           .catch(() => {});
         offAnswers?.();
         offAnswers = net.onAnswers(key, (v) => {
@@ -326,7 +359,8 @@ export default {
       playMusic("question", { variant: qi }); // each question its own key and groove
       updateClock();
       tick = setInterval(() => {
-        left--;
+        // The producer clock must not drift when the window was briefly backgrounded.
+        left = Math.max(0, Math.ceil(prefs.time - (performance.now() - shownAt) / 1000));
         updateClock();
         setBuildup(1 - left / prefs.time); // the music builds as the clock runs down
         if (left <= 5 && left > 0) { setTension(true); sfx.tick(); }
@@ -413,10 +447,12 @@ export default {
         return { i, t, a, correct, pts, streak: show.streak[i] };
       });
       const anyRight = results.some((r) => r.correct);
+      const final = qi + 1 === questions.length;
       anyRight ? sfx.correct() : sfx.wrong();
       screen.querySelectorAll("[data-opt-tile]").forEach((el) => {
         const k = Number(el.dataset.optTile);
         el.classList.add(k === q.answer ? "right" : "wrong");
+        if (k === q.answer) el.insertAdjacentHTML("beforeend", '<span class="lv-answer-label">Correct answer</span>');
         if (round) el.insertAdjacentHTML("beforeend", `<span class="lv-hist" style="--f:${round.dist[k] / Math.max(1, pids().length)}"><b>${round.dist[k]}</b></span>`);
       });
       screen.querySelector(".lv-reveal-btn")?.remove();
@@ -441,9 +477,10 @@ export default {
         ${round?.fastest && players[round.fastest] ? `<p class="lv-fastest">⚡ Fastest: <b>${avatarPic(players[round.fastest].avatar)} ${esc(players[round.fastest].name)}</b></p>` : ""}`;
       const lvq = screen.querySelector(".lv-q");
       lvq.appendChild(panel);
-      lvq.insertAdjacentHTML("beforeend", `<button type="button" class="lv-next" data-next>${qi + 1 < questions.length ? (solo() && !phones() ? "Next question" : "Leaderboard") : "Final results"} ${svg("arrow-right", "i-sm")}<kbd>Space</kbd></button>`);
+      lvq.insertAdjacentHTML("beforeend", `<button type="button" class="lv-next" data-next>${!final ? (solo() && !phones() ? "Next question" : "Leaderboard") : "Final results"} ${svg("arrow-right", "i-sm")}<kbd>Space</kbd></button>`);
       panel.querySelectorAll("[data-count]").forEach((el) => countUp(el, Number(el.dataset.count)));
-      results.forEach((r) => { if (r.pts) teams.awardTo(r.i, r.pts, { quiet: true }); });
+      if (teams.refreshScores) syncScores();
+      else results.forEach((r) => { if (r.pts) teams.awardTo(r.i, r.pts, { quiet: true }); });
       if (anyRight && results.every((r) => r.correct)) ctx.confetti({ count: 120, originY: 0.4 });
       later(() => say(q.sayAnswer), 450);
       if (ex) later(() => say(ex), 1700);
@@ -463,9 +500,13 @@ export default {
     function board() {
       clearTimers();
       phase = "board";
-      if (solo() && !phones()) { nextQuestion(); return; }
+      if (qi + 1 >= questions.length || (solo() && !phones())) { nextQuestion(); return; }
       net?.setPhase("board").catch(() => {});
       if (solo()) { playerBoard(); return; }
+      teamBoard();
+    }
+
+    function teamBoard({ feedback = true } = {}) {
       const ranked = rankTeams(show.pts);
       const top = Math.max(1, ranked[0].score);
       const rowH = ranked.length <= 2 ? 150 : 120;
@@ -484,7 +525,7 @@ export default {
           <button type="button" class="lv-next" data-next>Next question ${svg("arrow-right", "i-sm")}<kbd>Space</kbd></button>
         </div>`, "is-board");
       show.prevOrder = ranked.map((r) => r.index);
-      sfx.points();
+      if (feedback) sfx.points();
     }
 
     function topPlayers(n) {
@@ -588,7 +629,7 @@ export default {
       later(() => stings.drumroll(1.8), 2200);
       later(() => {
         screen.querySelector(".lv-pod.first")?.classList.add("up");
-        if (top[0]) screen.querySelector(".lv-final-title").textContent = `${players[top[0].uid]?.name || "Winner"} wins!`;
+        if (top[0]) screen.querySelector(".lv-final-title").textContent = top[1]?.score === top[0].score ? "It’s a tie!" : `${players[top[0].uid]?.name || "Winner"} wins!`;
         stings.fanfare();
         ctx.confetti({ count: 300, originY: 0.3 });
         screen.querySelector(".lv-final-actions")?.classList.add("show");
@@ -691,6 +732,9 @@ export default {
     lobby();
 
     return {
+      canAdjustScore,
+      manualScoreStep: () => 100,
+      setManualScore,
       onKey(e) {
         const k = e.key;
         if (k === " " || k === "Enter") {

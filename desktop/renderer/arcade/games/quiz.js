@@ -21,31 +21,42 @@ export default {
     let timerOn = localStorage.getItem("vm_quiz_timer") !== "off";
     let left = TIME;
     let tick = null;
-    let streak = 0;
+    const streaks = new Map(); // one team's miss should not erase another team's streak
+    // Lesson-hosted practice exposes fresh class objects; use a stable scoring key there.
+    const sideKey = () => teams.solo ? 0 : teams.teams.indexOf(teams.active());
+    const streakOf = () => streaks.get(sideKey()) || 0;
     let correct = 0;
     const log = []; // per question, for the saved results
     const lifelines = new Map(); // team index → used
-    const timers = [];
+    let audioTimer;
+    const displayed = () => {
+      const item = questions[q];
+      // A picture question with classroom pictures switched off has no visible prompt.
+      return item.bigClue && !picText(item.clue)
+        ? { ...item, bigClue: false, clue: "", kindLabel: "Listen & choose", speakOnly: true }
+        : item;
+    };
 
     function render() {
-      const item = questions[q];
+      const item = displayed();
+      clearTimeout(audioTimer);
       answered = false;
       left = TIME;
       const team = teams.active();
-      const teamIdx = teams.teams.indexOf(team);
-      ctx.setProgress(`Question <b>${q + 1}</b> / ${questions.length}${streak > 1 ? ` · 🔥 ${streak} streak` : ""}`);
+      const teamIdx = sideKey();
+      ctx.setProgress(`${q === questions.length - 1 ? "Final question" : "Question"} <b>${q + 1}</b> / ${questions.length}${streakOf() > 1 ? ` · 🔥 ${streakOf()} streak` : ""}`);
       stage.innerHTML = `
-        <div class="qz">
+        <div class="qz${q + 1 === questions.length ? " qz-final" : ""}">
           <div class="qz-top">
             ${teams.solo ? `<span></span>` : `<div class="turn-banner" style="--team:${team.color}"><span>Question for</span>${teams.turnHtml()}</div>`}
             <div class="qz-tools">
-              <button type="button" class="arc-btn ghost sm" data-fifty ${lifelines.get(teamIdx) ? "disabled" : ""}>${svg("scissors", "i-sm")}50 : 50</button>
+              <button type="button" class="arc-btn ghost sm" data-fifty ${lifelines.get(teamIdx) || item.options.length < 3 ? "disabled" : ""}>${svg("scissors", "i-sm")}50 : 50</button>
               <button type="button" class="arc-btn ghost sm" data-timer>${svg("timer", "i-sm")}${timerOn ? "Timer on" : "Timer off"}</button>
             </div>
           </div>
           <div class="qz-card">
             <div class="qz-ring${timerOn ? "" : " off"}" id="qzRing"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19"/><circle class="prog" cx="22" cy="22" r="19"/></svg><b id="qzLeft">${TIME}</b></div>
-            <span class="qz-kind">${esc(item.kindLabel)}</span>
+            <span class="qz-kind">${q + 1 === questions.length ? "Final question • " : ""}${esc(item.kindLabel)}</span>
             ${item.speakOnly
               ? `<button type="button" class="qz-listen" data-hear>${svg("volume", "i-lg")}<span>Play the word</span></button>`
               : `<div class="qz-prompt" ${item.promptLang ? `lang="${item.promptLang}"` : ""}>${esc(item.prompt)}</div>`}
@@ -55,9 +66,9 @@ export default {
           <div class="qz-options">
             ${item.options.map((o, k) => `<button type="button" class="qz-opt o${k}" data-opt="${esc(o)}" style="animation-delay:${80 + k * 60}ms"><span class="qz-letter">${LETTERS[k]}</span><span class="qz-text">${esc(o)}</span></button>`).join("")}
           </div>
-          <div class="qz-foot" id="qzFoot"></div>
+          <div class="qz-foot" id="qzFoot"><span class="qz-coach">Choose an answer, or press A–D.</span></div>
         </div>`;
-      if (item.speakOnly) timers.push(setTimeout(() => speak(item.answer, { force: true }), 400));
+      if (item.speakOnly) audioTimer = setTimeout(() => speak(item.answer, { force: true }), 400);
       startTimer();
     }
 
@@ -86,13 +97,16 @@ export default {
     function answer(choice) {
       if (answered) return;
       answered = true;
+      clearTimeout(audioTimer);
       clearInterval(tick);
-      const item = questions[q];
+      stage.querySelector("[data-fifty]").disabled = true;
+      const item = displayed();
       const right = choice != null && choice.toLowerCase() === item.answer.toLowerCase();
       stage.querySelectorAll(".qz-opt").forEach((b) => {
         const isAns = b.dataset.opt.toLowerCase() === item.answer.toLowerCase();
         b.disabled = true;
         b.classList.toggle("right", isAns);
+        if (isAns) b.insertAdjacentHTML("beforeend", '<span class="qz-answer-label">✓ Correct answer</span>');
         b.classList.toggle("wrong", !isAns && b.dataset.opt === choice);
         b.classList.toggle("dim", !isAns && b.dataset.opt !== choice);
       });
@@ -101,20 +115,21 @@ export default {
       log.push({ n: q + 1, kind: item.kindLabel, prompt: item.speakOnly ? `(listen) ${item.answer}` : item.prompt || "", answer: item.answer, word: w.english, right: right ? 1 : 0, answered: choice == null ? 0 : 1, of: 1, team: teams.solo ? "" : teams.active()?.name || "" });
       if (right) {
         correct++;
-        streak++;
+        const streak = streakOf() + 1;
+        streaks.set(sideKey(), streak);
         const pts = 10 + (timerOn ? Math.ceil(left / 4) : 0) + (streak >= 3 ? 5 : 0);
         sfx.correct();
         teams.award(pts, { from: stage.querySelector(".qz-opt.right") });
         ctx.fx.sparks(stage.querySelector(".qz-opt.right"), { count: 18 });
         if (streak >= 3) ctx.confetti({ count: 90, originY: 0.55 });
       } else {
-        streak = 0;
+        streaks.set(sideKey(), 0);
         choice == null ? sfx.buzzer() : sfx.wrong();
         ctx.fx.shake(stage.querySelector(".qz-opt.wrong") || stage.querySelector(".qz-card"));
       }
       speak(item.say || item.answer); // the dictionary word has a recording; "uncles" may not
       foot.innerHTML = `
-        <div class="qz-explain ${right ? "ok" : "no"}">
+        <div class="qz-explain ${right ? "ok" : "no"}" role="status">
           <span class="qz-verdict">${right ? "Correct!" : choice == null ? "Time's up!" : "Not quite!"}</span>
           <span><b>${esc(w.english)}</b>${w.type ? ` <i>${esc(typeName(w.type))}</i>` : ""}${w.greek ? `<span class="gk" lang="el"> — ${esc(w.greek)}</span>` : ""}${w.collocation && w.collocation.toLowerCase() !== w.english.toLowerCase() ? ` · “${esc(w.collocation)}”` : ""}</span>
         </div>
@@ -123,7 +138,8 @@ export default {
     }
 
     function next() {
-      teams.nextTurn();
+      if (!answered || q >= questions.length) return;
+      if (q + 1 < questions.length) teams.nextTurn(); else teams.done();
       q++;
       if (q >= questions.length) {
         ctx.finish({ title: "Quiz complete!", stats: [{ value: `${correct}/${questions.length}`, label: "correct" }], results: { questions: log } });
@@ -134,12 +150,12 @@ export default {
     }
 
     function fifty() {
-      const teamIdx = teams.teams.indexOf(teams.active());
-      if (answered || lifelines.get(teamIdx)) return;
+      const teamIdx = sideKey();
+      if (answered || lifelines.get(teamIdx) || questions[q].options.length < 3) return;
       lifelines.set(teamIdx, true);
       const item = questions[q];
       const wrong = [...stage.querySelectorAll(".qz-opt")].filter((b) => b.dataset.opt.toLowerCase() !== item.answer.toLowerCase());
-      wrong.sort(() => Math.random() - 0.5).slice(0, 2).forEach((b) => { b.disabled = true; b.classList.add("gone"); });
+      wrong.sort(() => Math.random() - 0.5).slice(0, Math.max(0, wrong.length - 1)).forEach((b) => { b.disabled = true; b.classList.add("gone"); });
       stage.querySelector("[data-fifty]").disabled = true;
       sfx.pop();
     }
@@ -168,9 +184,13 @@ export default {
 
     return {
       /** The teacher spun or picked someone else: show who answers now. */
+      canChooseTurn: () => !answered && !stage.querySelector(".qz-opt.gone"),
       onTurn() {
         const b = stage.querySelector(".turn-banner");
         if (b && !answered) { b.style.setProperty("--team", teams.active().color); b.innerHTML = `<span>Question for</span>${teams.turnHtml()}`; }
+        const fifty = stage.querySelector("[data-fifty]");
+        if (fifty && !answered) fifty.disabled = !!lifelines.get(sideKey()) || questions[q].options.length < 3 || !!stage.querySelector(".qz-opt.gone");
+        if (!answered) ctx.setProgress(`${q === questions.length - 1 ? "Final question" : "Question"} <b>${q + 1}</b> / ${questions.length}${streakOf() > 1 ? ` · 🔥 ${streakOf()} streak` : ""}`);
       },
       onKey(e) {
         const k = e.key.toLowerCase();
@@ -189,7 +209,7 @@ export default {
         const rest = buildDetectiveQuestions(ctx.deck, questions.length - q, { greek: on });
         if (rest.length) { questions = [...questions.slice(0, q), ...rest]; clearInterval(tick); render(); }
       },
-      destroy() { clearInterval(tick); timers.forEach(clearTimeout); },
+      destroy() { clearInterval(tick); clearTimeout(audioTimer); },
     };
   },
 };

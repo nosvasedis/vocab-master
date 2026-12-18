@@ -15,8 +15,11 @@ export default {
     let deck = ctx.deck;
     let i = 0;
     let flipped = false;
+    let clueFirst = false;
+    let passing = false;
+    let transition = null;
     // "english" = word first; "picture" = picture (and Greek, when it's on) first.
-    let front = localStorage.getItem("vm_fc_front") === "english" ? "english" : localStorage.getItem("vm_fc_front") ? "picture" : "english";
+    let front = localStorage.getItem("vm_fc_front") === "picture" ? "picture" : "english";
     const status = new Map(); // english → "know" | "learn"
 
     stage.innerHTML = `
@@ -24,7 +27,7 @@ export default {
         <div class="fc-bar">
           <div class="arc-seg sm" id="fcFront">
             <button type="button" data-front="english">English first</button>
-            <button type="button" data-front="picture" id="fcPicFirst">Picture first</button>
+            <button type="button" data-front="picture" id="fcPicFirst">Clue first</button>
           </div>
           <div class="fc-dots" id="fcDots"></div>
         </div>
@@ -33,6 +36,7 @@ export default {
           <div class="fc-stack" id="fcStack"></div>
           <button type="button" class="fc-nav next" data-nav="1" aria-label="Next card">${svg("chevron-right")}</button>
         </div>
+        <div id="fcCoach" class="fc-coach" role="status"></div>
         <div class="fc-actions">
           <button type="button" class="arc-btn learn" data-mark="learn">${svg("rotate", "i-sm")}Still learning <b class="fc-n" id="fcLearnN">0</b><kbd>1</kbd></button>
           <button type="button" class="arc-btn ghost" data-flip>${svg("refresh", "i-sm")}Flip <kbd>Space</kbd></button>
@@ -68,7 +72,7 @@ export default {
           <span class="fc-tap">What's the English word?</span>
         </div>`;
       // A picture-first card needs something to show: a picture, a gapped sentence, or Greek when it's on.
-      const canPicture = !!(emoji || gap || (ctx.greek() && w.greek));
+      clueFirst = front === "picture" && !!(emoji || gap || (ctx.greek() && w.greek));
       const fam = family(w);
       const back = `
         <div class="fc-face-inner back">
@@ -82,7 +86,7 @@ export default {
         </div>`;
       return `<div class="fc-card" tabindex="0" aria-label="Flashcard ${i + 1} of ${deck.length}">
         <div class="fc-inner">
-          <div class="fc-face fc-front">${front === "picture" && canPicture ? pictureFace : englishFace}</div>
+          <div class="fc-face fc-front">${clueFirst ? pictureFace : englishFace}</div>
           <div class="fc-face fc-back">${back}</div>
         </div>
         <div class="fc-stamp know">I KNOW IT</div>
@@ -93,7 +97,7 @@ export default {
     function renderDots() {
       stage.querySelector("#fcDots").innerHTML = deck.map((w, k) => `<span class="${status.get(w.english) || ""}${k === i ? " cur" : ""}"></span>`).join("");
       const known = [...status.values()].filter((s) => s === "know").length;
-      ctx.setProgress(`<b>${i + 1}</b> / ${deck.length} · ${known} known`);
+      ctx.setProgress(`${deck.length - status.size === 1 ? "Last unsorted card · " : ""}<b>${i + 1}</b> / ${deck.length} · ${known} known`);
       stage.querySelector("#fcKnowN").textContent = known;
       stage.querySelector("#fcLearnN").textContent = [...status.values()].filter((s) => s === "learn").length;
       // The deck under the card gets thinner as cards are sorted.
@@ -108,22 +112,39 @@ export default {
       if (dir) card.classList.add(dir > 0 ? "in-right" : "in-left");
       wireCard(card);
       renderDots();
+      stage.querySelector('[data-nav="-1"]').disabled = i === 0;
+      stage.querySelector('[data-nav="1"]').disabled = i === deck.length - 1;
       stage.querySelectorAll("[data-front]").forEach((b) => b.classList.toggle("on", b.dataset.front === front));
-      if (front === "english" || !stack.querySelector(".fc-greek, .fc-emoji.xl, .fc-gap")) speak(w.english);
+      updateFaces(card);
+      if (!clueFirst) speak(w.english);
+    }
+
+    function updateFaces(card) {
+      card.querySelector(".fc-front").inert = flipped;
+      card.querySelector(".fc-back").inert = !flipped;
+      stage.querySelector("[data-flip]").setAttribute("aria-pressed", String(flipped));
+      const prior = status.get(deck[i].english);
+      const n = deck.length - status.size;
+      const label = flipped ? "Say it in a sentence. Then sort the card."
+        : clueFirst ? "Say the English word, then flip to check." : "Say the meaning, then flip to check.";
+      stage.querySelector("#fcCoach").textContent = prior
+        ? `Already sorted: ${prior === "know" ? "I know it" : "Still learning"}. You can change your choice.`
+        : `${n === 1 ? "Last card! " : ""}${label}`;
     }
 
     function flip() {
       const card = stack.querySelector(".fc-card");
-      if (!card) return;
+      if (!card || passing) return;
       flipped = !flipped;
       card.classList.toggle("flipped", flipped);
+      updateFaces(card);
       sfx.flip();
-      if (flipped && front === "picture") speak(deck[i].english);
+      if (flipped && clueFirst) speak(deck[i].english);
     }
 
     function go(delta) {
       const n = i + delta;
-      if (n < 0 || n >= deck.length) return;
+      if (passing || n < 0 || n >= deck.length) return;
       i = n;
       sfx.whoosh();
       render(delta);
@@ -131,14 +152,16 @@ export default {
 
     function mark(kind) {
       const card = stack.querySelector(".fc-card");
-      if (!card || card.classList.contains("leaving")) return;
+      if (!card || passing) return;
+      passing = true;
       status.set(deck[i].english, kind);
       kind === "know" ? sfx.correct() : sfx.pop();
       renderDots();
       if (kind === "know") fx.sparks(card, { count: 24, color: "#34d399", spread: 1.4 });
       fx.pop(stage.querySelector(kind === "know" ? "#fcKnowN" : "#fcLearnN"), { scale: 1.6 });
       card.classList.add("leaving", kind === "know" ? "out-right" : "out-left");
-      setTimeout(() => {
+      transition = setTimeout(() => {
+        passing = false;
         const next = deck.findIndex((w, k) => k > i && !status.has(w.english));
         const wrap = deck.findIndex((w) => !status.has(w.english));
         if (next >= 0) { i = next; render(1); }
@@ -171,6 +194,7 @@ export default {
       let dragging = false;
       let moved = false;
       card.addEventListener("pointerdown", (e) => {
+        if (!e.isPrimary || e.button !== 0 || passing) return;
         if (e.target.closest("[data-say]")) return;
         dragging = true;
         moved = false;
@@ -197,7 +221,11 @@ export default {
         else if (!moved) flip();
       };
       card.addEventListener("pointerup", end);
-      card.addEventListener("pointercancel", end);
+      card.addEventListener("pointercancel", () => {
+        dragging = false; moved = false; dx = 0;
+        card.classList.remove("dragging", "hint-know", "hint-learn");
+        card.style.transform = "";
+      });
       card.querySelectorAll("[data-say]").forEach((b) => b.addEventListener("click", (e) => {
         e.stopPropagation();
         speak(deck[i].english, { force: true });
@@ -211,7 +239,7 @@ export default {
       if (m) mark(m.dataset.mark);
       if (e.target.closest("[data-flip]")) flip();
       const f = e.target.closest("[data-front]");
-      if (f && f.dataset.front !== front) {
+      if (f && !passing && f.dataset.front !== front) {
         front = f.dataset.front;
         localStorage.setItem("vm_fc_front", front);
         render();
@@ -233,6 +261,8 @@ export default {
 
     return {
       onKey(e) {
+        // Space/Enter on a focused control should activate that control, not also flip a card.
+        if ([" ", "Enter"].includes(e.key) && document.activeElement?.closest("button")) return;
         if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(); }
         else if (e.key === "ArrowRight") { e.preventDefault(); go(1); }
         else if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
@@ -240,8 +270,8 @@ export default {
         else if (e.key === "2") mark("know");
         else if (e.key.toLowerCase() === "s") speak(deck[i].english, { force: true });
       },
-      onGreek() { render(); },
-      destroy() {},
+      onGreek() { if (!passing) render(); },
+      destroy() { clearTimeout(transition); },
     };
   },
 };

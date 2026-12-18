@@ -171,12 +171,7 @@
 .arc-team .t-crown { position: absolute; top: -11px; left: 10px; font-size: 14px; line-height: 1; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5)); pointer-events: none; }
 .arc-team.bump .t-score { animation: bump 600ms var(--spring); }
 @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.55); color: var(--gold); } 100% { transform: scale(1); } }
-.arc-team .t-adj { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; opacity: 0; pointer-events: none; transition: opacity 150ms; z-index: 3; }
-.arc-team:hover .t-adj, .arc-team:focus-within .t-adj { opacity: 1; pointer-events: auto; }
-@media (hover: none) { .arc-team .t-adj { opacity: 1; pointer-events: auto; } }
 .arcade :where(button, input, select, [tabindex]):focus-visible { outline: 2px solid #5eead4; outline-offset: 2px; }
-.arc-team .t-adj button { width: 26px; height: 26px; border-radius: 8px; font-weight: 700; color: var(--ink); background: #1e293b; border: 1px solid var(--line); }
-.arc-team .t-adj button:hover { background: #334155; }
 
 .arc-tools { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .arcade[data-stage="game"] .arc-tools { margin-left: 0; }
@@ -535,10 +530,10 @@
 .ts-label { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; color: var(--ink-2); }
 .ts-play { --team: #7b6bff; display: grid; grid-template-columns: 220px 1fr; grid-template-rows: auto auto; align-content: center; gap: 20px 28px; max-width: 1180px; margin: 0 auto; width: 100%; }
 .ts-side { grid-row: 1 / 3; display: flex; flex-direction: column; align-items: center; gap: 18px; padding-top: 10px; }
-.ts-clock { position: relative; width: 190px; height: 190px; }
+.ts-clock { position: relative; width: 190px; height: 190px; border-radius: 50%; background: radial-gradient(circle, transparent 53%, color-mix(in srgb, var(--team) 12%, transparent) 61%, transparent 70%); }
 .ts-clock svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .ts-clock circle { fill: none; stroke-width: 9; stroke: rgba(255, 255, 255, 0.1); }
-.ts-clock circle.prog { stroke: var(--team); stroke-linecap: round; stroke-dasharray: 326.7; transition: stroke-dashoffset 1s linear, stroke 400ms; filter: drop-shadow(0 0 10px var(--team)); }
+.ts-clock circle.prog { stroke: var(--team); stroke-linecap: round; stroke-dasharray: 326.7; transition: stroke-dashoffset 1s linear, stroke 400ms; }
 .ts-clock b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 64px var(--font-play); padding-bottom: 14px; font-variant-numeric: tabular-nums; }
 .ts-clock small { position: absolute; left: 0; right: 0; bottom: 52px; text-align: center; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
 .ts-clock.warn circle.prog { stroke: #f59e0b; }
@@ -558,7 +553,7 @@
   text-align: center;
   transition: transform 220ms var(--ease), opacity 220ms;
 }
-.ts-card.in { animation: pop-in 380ms var(--spring) both; }
+.ts-card.in { animation: pop-in 380ms var(--spring) backwards; }
 .ts-card.out-up { transform: translateY(-40px) scale(0.95); opacity: 0; }
 .ts-card.out-left { transform: translateX(-60px) rotate(-4deg); opacity: 0; }
 .ts-describe { font-size: 13px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #a19dc4; }
@@ -1786,3 +1781,68 @@ button.fd-slot:has(.fd-hint) { gap: 18px; }
 .fin2 .pod.first .pod-place { border-color: #fff3b0; }
 .fin2 .pod-name { margin-bottom: 12px; }
 .ht-col .ht-name .ht-count { align-self: center; margin-top: 0; position: static; display: inline; }
+
+/* Team inspection is read-only unless the teacher deliberately chooses a turn. Native dialog provides focus containment. */
+.arcade .arc-roster { width:min(390px,calc(100vw - 32px)); max-height:min(65vh,520px); margin:auto; overflow:auto; border:1px solid color-mix(in srgb,var(--team) 55%,#283544); border-radius:20px; padding:20px; background:#142231; color:#f5f8fa; box-shadow:0 20px 70px #0007; font:500 16px var(--font-ui); }
+.arc-roster::backdrop { background:#09101ab8; }
+.arc-roster header,.arc-roster li { display:flex; align-items:center; gap:12px; }
+.arc-roster h2 { margin:2px 0; color:inherit; font:700 26px var(--font-play); }
+.arc-roster header>button { margin-left:auto; }
+.arc-roster ul { list-style:none; margin:16px 0 0; padding:0; }
+.arc-roster li { justify-content:space-between; padding:9px 0; border-top:1px solid #ffffff24; }
+.arc-roster [data-turn] { margin-top:12px; }
+.arc-roster small,.fin-margin { color:#b6e8df; }
+.arc-stakes { display:inline-block; font:700 14px var(--font-ui); letter-spacing:.04em; color:#a0f1df; }
+.arc-team { color:var(--ink); }
+@media(prefers-reduced-motion:reduce){ .ts-card,.ts-card.in,.ts-clock.danger b { animation:none!important; transition:none!important; } }
+
+.wb-endtools { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:10px; }
+.wb-endtools:empty,.fd-feedback:empty { display:none; }
+.wb-final { align-self:center; padding:6px 14px; border-radius:999px; background:#123e40; }
+.arcade .qz-opt.wb-locked { opacity:1; outline:3px solid #65e3ce; outline-offset:2px; }
+.wb-letters i.wb-anchor { color:#144d46; font-style:normal; }
+.fd-feedback { color:#b5eee2; text-align:center; font-size:15px; }
+.fd-slot.on.late { animation:fd-last-answer 400ms var(--reveal,0ms) cubic-bezier(.15,.7,.25,1) backwards; }
+@keyframes fd-last-answer { from { opacity:.15; transform:perspective(450px) rotateX(-76deg); } to { opacity:1; transform:none; } }
+@media(prefers-reduced-motion:reduce){ .fd-slot.on.late { animation:none!important; } }
+
+/* Teacher scoring stays separate from inspecting the roster. */
+.arcade .arc-score-open[hidden] { display:none; }
+.arc-score-open { flex:none; }
+.arc-roster footer { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.arcade .arc-score-editor { width:min(475px,calc(100vw - 24px)); --team:#2dd4bf; }
+.arc-score-editor p { color:#b8c5d6; margin:11px 0 0; font-size:14px; }
+.arc-score-side,.arc-score-adjust { display:flex; align-items:center; gap:9px; }
+.arc-score-side { min-width:0; }
+.arc-score-side b { overflow-wrap:anywhere; }
+.arc-score-adjust { flex:none; }
+.arc-score-adjust output { min-width:2ch; text-align:center; font:700 19px var(--font-play); font-variant-numeric:tabular-nums; }
+.arc-score-adjust button { min-width:44px; min-height:44px; padding:0 8px; }
+.arc-score-adjust button[aria-disabled=true] { opacity:.48; cursor:not-allowed; }
+
+/* Final-round context survives pauses and score corrections on the projector. */
+.ts-stakes,.fd-swing { align-self:center; padding:6px 12px; border-radius:999px; background:#123e40; text-align:center; }
+.ts-final>.ts-stakes { grid-column:1/-1; justify-self:center; }
+.ts-play { position:relative; }
+.ts-paused-label { display:none; position:absolute; z-index:2; left:50%; top:50%; transform:translate(-50%,-50%); border:1px solid #68cdb9; background:#142231; border-radius:999px; color:#d5f7ef; padding:9px 16px; pointer-events:none; }
+.ts-play.paused .ts-paused-label,.ts-play.teacher-paused .ts-paused-label { display:block; }
+.ts-play.teacher-paused .ts-card { filter:blur(14px); }
+.fd-swing:empty { display:none; }
+@media(max-width:600px){
+  .arcade[data-stage="game"] .arc-top { flex-wrap:wrap; }
+  .arcade[data-stage="game"] .arc-teams { order:1; flex-basis:100%; overflow-x:auto; padding:7px 6px; justify-content:safe center; }
+  .arcade[data-stage="game"] .arc-tools { margin-left:auto; }
+  .arcade[data-stage="game"] .arc-icon { width:32px; height:34px; }
+  .arcade[data-stage="game"] .arc-game-name,.arcade[data-stage="game"] .arc-progress,.arcade[data-stage="game"] .arc-back span,.arcade[data-stage="game"] .arc-brand-text { display:none; }
+  .ts-side { flex-wrap:wrap; }
+  .ts-tally { width:auto; min-width:110px; }
+  .wb-letters { gap:5px; }
+  .wb-letters i { width:clamp(20px,7vw,36px); height:42px; font-size:clamp(19px,6vw,32px); }
+}
+.arc-score-open:not([hidden]) { color:#b6e8df; font:750 22px/1 var(--font-ui); }
+.arcade[data-stage="game"] .arc-teams { overflow-x:auto; padding:7px 5px; justify-content:safe center; }
+.arcade[data-stage="game"] .arc-teams > * { flex-shrink:0; }
+@media (min-width:601px) and (max-width:1150px) {
+  .arcade[data-stage="game"] .arc-top { gap:9px; }
+  .arcade[data-stage="game"] .arc-brand-text { display:none; }
+}
