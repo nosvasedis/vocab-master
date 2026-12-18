@@ -27,7 +27,7 @@ import { priorityWords, gameEvidence } from "../../studio/daily-teaching.js";
 import { listResults, resultsCsv, resultsFileName } from "../../arcade/results.js";
 import { TYPES, GROUPS, PRESETS, presetTypes, fit, key, supportRules } from "../../studio/practice/catalog.js";
 import { buildRound, unplayable } from "../../studio/practice/build.js";
-import { practicePrompt, mergeAi, aiNeeds, AI_COST } from "../../studio/practice/ai.js";
+import { practicePrompt, mergeAi, aiNeeds, aiPlan, aiCost, joinAi, AI_PARALLEL } from "../../studio/practice/ai.js";
 import { levelOf, TROPHIES, masteredCount, weakWords, cleanRecord } from "../../studio/practice/score.js";
 import { loadClasses, updateClass, deleteClass, createClass, addNames as addNamesTo, removePlayer, onRosterChange, setCurrentClassId, classFor, allProgress, progressOf, classRecordId, history, removeHistory, practiceSets, findSet, saveSet, loadPrefs, savePrefs, SOURCE_KEY } from "./store.js";
 import { openPlayer, isPlayerOpen } from "./play.js";
@@ -447,8 +447,8 @@ function renderSide() {
   if (t) t.placeholder = autoTitle();
   const aiBlock = need ? `<div class="pr-ai${ps.useAi ? " on" : ""}">
       <label class="switch"><input type="checkbox" data-use-ai ${ps.useAi ? "checked" : ""} /><span class="track"></span><span class="sw-text">Fresh sentences by Lingo<small>${esc(types.filter((x) => TYPES[x].ai).map((x) => TYPES[x].name).join(", "))}</small></span></label>
-      ${ps.useAi ? (aiFresh ? `<p class="pr-ok">${icon("check", "i-xs")}Lingo’s sentences are ready for all ${words.length} words — saved with this set, so playing again is free.</p>`
-        : `<p class="pr-cost">${icon("sparkles", "i-xs")}About ${AI_COST.requests} Lingo request (an estimate) for ${plural(words.length, "word")}${ps.ai ? ` — Lingo wrote for ${aiFor} words before; the new ones need it again` : ""}. If the first reply fails it can take ${AI_COST.upTo}. Nothing is sent until you press the button.</p>`)
+      ${ps.useAi ? (aiFresh ? `<p class="pr-ok">${icon("check", "i-xs")}Lingo’s sentences are ready${aiFor && aiFor < words.length ? ` for ${aiFor} of the ${words.length} words` : ""} — saved with this set, so playing again is free.</p>`
+        : `<p class="pr-cost">${icon("sparkles", "i-xs")}${costLine(words, types)}${ps.ai ? ` Lingo wrote for ${aiFor} words before; a changed list needs it again.` : ""} Nothing is sent until you press the button.</p>`)
         : `<p class="pr-muted">Off: every question comes from the coursebook’s own sentences and data — free and instant.</p>`}
     </div>` : `<p class="pr-muted pr-free">${icon("check", "i-xs")}These exercises use the coursebook’s own data: free and instant.</p>`;
   const needWrite = writing;
@@ -718,20 +718,58 @@ async function play({ write }) {
   const set = saveCurrent();
   if (set) launch(set, set.words);
 }
+/** The class's tricky words go to Lingo first when the list is long. */
+const aiFocus = () => trickyWords(ps.who.classId, 16);
+/** "About N Lingo requests (an estimate) …" — honest about parts and retries. */
+function costLine(words, types) {
+  const c = aiCost(words, types, { focus: aiFocus() });
+  if (!c.about) return "";
+  const which = c.words < words.length ? `for ${c.words} of the ${words.length} words (a round asks at most 40 questions; the class’s tricky words first)` : `for ${plural(words.length, "word")}`;
+  return `About ${c.about} Lingo ${c.about === 1 ? "request" : "requests"} (an estimate) ${which}${c.about > 1 ? ", sent at the same time" : ""}. If a reply fails, Lingo tries once more on another model, so it can take up to about ${c.most}.`;
+}
 async function writeWithLingo(words, types) {
-  const prompt = practicePrompt(words, types, {
-    levelId: ps.levelId, levelBlock: profileBlock(ps.levelId, "test"), teaching: teachingBrief(ps.levelId, "practice"), memory: classMemoryBrief(ps.levelId, words),
-  });
-  if (!prompt) return true;
+  const plan = aiPlan(words, types, { focus: aiFocus() });
+  if (!plan?.parts.length) return true;
+  const base = { levelId: ps.levelId, levelBlock: profileBlock(ps.levelId, "test"), teaching: teachingBrief(ps.levelId, "practice") };
   ps.busy = true;
   renderSide();
-  const stop = busyOverlay(root.querySelector(".pr-setup") || root, { art: "lingo-listening", title: "Lingo is writing fresh sentences…", steps: [[0, `Sentences for ${plural(words.length, "word")}`], [10, "Checking every sentence"], [22, "Almost there"]], note: "One request. Anything that doesn’t pass the checks is replaced by the coursebook’s own sentences." });
+  const n = plan.words.length, parts = plan.parts.length;
+  const stop = busyOverlay(root.querySelector(".pr-setup") || root, {
+    art: "lingo-listening", title: "Lingo is writing fresh sentences…",
+    steps: [[0, parts > 1 ? `Sentences for ${n} words, in ${parts} parts at once` : `Sentences for ${plural(n, "word")}`], [8, "Checking every sentence"], [20, "Almost there"]],
+    note: `${parts === 1 ? "One request" : `${parts} small requests`}. Anything that doesn’t pass the checks is replaced by the coursebook’s own sentences.`,
+  });
+  let ready = 0, done = 0, firstError = null;
+  const perWord = plan.parts.filter((p) => p.sets !== "only").reduce((a, p) => a + p.words.length, 0);
+  const show = () => stop.progress?.(perWord ? `${ready} of ${perWord} words ready` : "", (done / parts) * 0.95 + 0.02);
+  show();
+  const runPart = async (part) => {
+    try {
+      const prompt = practicePrompt(part.words, types, { ...base, sets: part.sets, memory: classMemoryBrief(ps.levelId, part.words) });
+      if (!prompt) return null;
+      const merged = mergeAi(await askAi(prompt.system, prompt.user), part.words, { levelId: ps.levelId });
+      if (part.sets !== "only") ready += part.words.length;
+      return merged;
+    } catch (e) {
+      firstError = firstError || e;
+      return null;
+    } finally {
+      done++;
+      show();
+    }
+  };
+  // AI_PARALLEL parts at a time; a part that fails leaves its words to the coursebook, the rest still count.
+  const results = new Array(parts);
+  let next = 0;
+  const lane = async () => { while (next < parts) { const i = next++; results[i] = await runPart(plan.parts[i]); } };
   try {
-    const json = await askAi(prompt.system, prompt.user);
-    const merged = mergeAi(json, words, { levelId: ps.levelId });
+    await Promise.all(Array.from({ length: Math.min(AI_PARALLEL, parts) }, lane));
+    if (firstError && !results.some(Boolean)) throw firstError;
+    const merged = joinAi(results);
     if (!merged.kept) throw new Error("Lingo’s sentences didn’t pass the checks — try again, or play without them.");
     ps.ai = { byWord: { ...(ps.ai?.byWord || {}), ...merged.byWord }, sets: merged.sets, words: words.map(key), at: new Date().toISOString() };
-    toast(`Lingo wrote ${plural(merged.kept, "item")}${merged.dropped ? ` (${merged.dropped} didn’t pass the checks and were left out)` : ""}.`, "ok", { ms: 3200 });
+    const missed = results.filter((r) => !r).length;
+    toast(`Lingo wrote ${plural(merged.kept, "item")}${merged.dropped ? ` (${merged.dropped} didn’t pass the checks and were left out)` : ""}${missed ? `. ${missed === 1 ? "One part" : `${missed} parts`} didn’t come back; those words use the coursebook’s sentences` : ""}.`, missed ? "info" : "ok", { ms: 4200 });
     return true;
   } catch (e) {
     aiErrorToast(e);
