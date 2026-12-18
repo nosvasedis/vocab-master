@@ -6,6 +6,7 @@ import { esc, icon } from "../html.js";
 import { sfx, speak, stopSpeaking, configureAudio, audioSettings } from "../../arcade/audio.js";
 import { countdown, turnToast, announce } from "../../arcade/showtime.js";
 import { avatarDisc, crestBadge, playerLook } from "../../arcade/avatars.js";
+import * as R from "../roster.js";
 import * as P from "../../arcade/players.js";
 import { fxLayer, countUp } from "../views/projector-game.js";
 import { TYPES } from "../../studio/practice/catalog.js";
@@ -425,7 +426,10 @@ function buildWho(w = {}) {
     play = P.createPlay({ mode: "class" });
   } else {
     const absent = new Set((cls?.players || []).filter((p) => chosen.size && !chosen.has(p.id)).map((p) => p.id));
-    play = P.createPlay({ mode, cls, absent, teamCount: w.teamCount || cls?.teamCount || 2, teamNames: cls?.teamNames || [] });
+    // The same turn history as the Lingo Arcade: children who spoke least recently go first, and the starting team rotates.
+    const fair = cls?.id ? { history: R.turnHistory(cls.id), onTurn: (id, at) => R.recordTurn(cls.id, id, at), startTeam: mode === "teams" ? R.nextStartTeam(cls.id) : 0 } : {};
+    play = P.createPlay({ mode, cls, absent, teamCount: w.teamCount || cls?.teamCount || 2, teamNames: cls?.teamNames || [], ...fair });
+    if (mode === "teams" && cls?.id) R.advanceStartTeam(cls.id);
   }
   const stats = new Map();
   const statOf = (id) => { if (!stats.has(id)) stats.set(id, { answers: [], score: 0, streak: 0, bestStreak: 0 }); return stats.get(id); };

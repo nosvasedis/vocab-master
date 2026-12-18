@@ -17,7 +17,7 @@ import { registerMaker, holdMaker, deleteMade, findMade, rememberOpen, remembere
 import { createSourcePicker, askAi, aiErrorToast, profileBlock, classMemoryOn, classMemoryFor, classMemoryBrief, askClassMemory, busyOverlay } from "../views/studio-common.js";
 import { buildArcadeDeck } from "../../arcade/deck.js";
 import { wordsOnPages, pagesSummary } from "../../arcade/deck-source.js";
-import { parseNames, newClass, addPlayers, balanceTeams, fillTeams, TEAM_PRESETS } from "../../arcade/players.js";
+import { parseNames, balanceTeams, fillTeams, TEAM_PRESETS } from "../../arcade/players.js";
 import { avatarDisc, crestBadge, playerLook, teamCrest } from "../../arcade/avatars.js";
 import { openAvatarPicker, openCrestPicker } from "../../arcade/avatar-picker.js";
 import { sfx, play as playSound } from "../../arcade/audio.js";
@@ -29,7 +29,7 @@ import { TYPES, GROUPS, PRESETS, presetTypes, fit, key, supportRules } from "../
 import { buildRound, unplayable } from "../../studio/practice/build.js";
 import { practicePrompt, mergeAi, aiNeeds, AI_COST } from "../../studio/practice/ai.js";
 import { levelOf, TROPHIES, masteredCount, weakWords, cleanRecord } from "../../studio/practice/score.js";
-import { loadClasses, saveClass, deleteClass, classFor, allProgress, progressOf, classRecordId, history, removeHistory, practiceSets, findSet, saveSet, loadPrefs, savePrefs, SOURCE_KEY } from "./store.js";
+import { loadClasses, saveClass, deleteClass, createClass, addNames as addNamesTo, removePlayer, onRosterChange, setCurrentClassId, classFor, allProgress, progressOf, classRecordId, history, removeHistory, practiceSets, findSet, saveSet, loadPrefs, savePrefs, SOURCE_KEY } from "./store.js";
 import { openPlayer, isPlayerOpen } from "./play.js";
 import { trophyBadge, heroArt } from "./art.js";
 
@@ -130,6 +130,8 @@ function build() {
     levelHint: () => CLASS_PROFILES[ps.levelId]?.label || "",
     onChange: () => { if (ps.stage === "setup") renderSide(); },
   });
+  // One roster for the whole app: a class changed in Settings, the Arcade or by sync shows here at once.
+  onRosterChange(() => { if (state.view === "practice" && (ps.stage === "hub" || ps.stage === "setup") && !document.querySelector(".pr-pick-host") && !root.contains(document.activeElement?.closest?.("input, textarea"))) render(); });
   const saved = rememberedOpen("practice");
   if (saved && findSet(saved)) loadSet(findSet(saved), { stage: ps.stage });
 }
@@ -220,7 +222,8 @@ function studentsHtml() {
   const cls = classes.find((c) => c.id === ps.studentClass) || classes[0] || null;
   if (cls) ps.studentClass = cls.id;
   const tabs = `<div class="pr-classbar" role="tablist" aria-label="Classes">${classes.map((c) => `<button type="button" role="tab" class="pr-classtab${c.id === cls?.id ? " on" : ""}" data-student-class="${esc(c.id)}" style="--lvl:${LEVEL_COLORS[c.levelId] || "var(--brand)"}"><b>${esc(c.name)}</b><small>${c.levelId ? esc(CLASS_PROFILES[c.levelId]?.label || "") + " · " : ""}${plural(c.players.length, "child", "children")}</small></button>`).join("")}
-    <button type="button" class="btn btn-secondary btn-sm" data-act="new-class">${icon("plus", "i-sm")}New class</button></div>`;
+    <button type="button" class="btn btn-secondary btn-sm" data-act="new-class">${icon("plus", "i-sm")}New class</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-act="roster-settings" title="The same classes, children and teams the Lingo Arcade uses">${icon("settings", "i-sm")}Students &amp; teams in Settings</button></div>`;
   if (!cls) return `${tabs}<div class="pr-empty"><div class="pr-empty-art">${heroArt()}</div><h3>Add your first class</h3><p>Type the children’s first names once; each child gets an animal, a level and trophies. The Lingo Arcade uses the same classes.</p><button type="button" class="btn btn-primary" data-act="new-class">${icon("plus", "i-sm")}New class</button></div>`;
   const rec = progressOf(classRecordId(cls.id));
   const tricky = weakWords(rec, 10);
@@ -497,6 +500,7 @@ async function onClick(e) {
   if (act === "assistant") actions.go("assistant");
   if (act === "students") { ps.stage = "hub"; ps.tab = "students"; ps.studentClass = ps.who.classId; render(); }
   if (act === "new-class") newClassDialog();
+  if (act === "roster-settings") actions.openSettings?.({ tab: "students", focusKey: false });
   if (act === "delete-class") removeClass();
   if (act === "add-names") addNames();
   if (act === "mix-teams") mixTeams();
@@ -519,7 +523,7 @@ function onChange(e) {
   }
   if (t.matches("[data-use-ai]")) { ps.useAi = t.checked; remember(); renderSide(); }
   if (t.matches("[data-level]")) { setLevel(t.value); }
-  if (t.matches("[data-who-class]")) { ps.who.classId = t.value; ps.who.ids = []; ps.who.soloId = ""; remember(); renderWho(); renderQuick(); renderSide(); }
+  if (t.matches("[data-who-class]")) { ps.who.classId = t.value; if (t.value) setCurrentClassId(t.value); ps.who.ids = []; ps.who.soloId = ""; remember(); renderWho(); renderQuick(); renderSide(); }
   if (t.matches("[data-class-level]")) { const c = loadClasses().find((x) => x.id === ps.studentClass); if (c) { c.levelId = t.value || undefined; if (!t.value) delete c.levelId; saveClass(c); render(); } }
   if (t.matches("[data-class-name]")) { const c = loadClasses().find((x) => x.id === ps.studentClass); if (c && t.value.trim()) { c.name = t.value.trim().slice(0, 30); saveClass(c); render(); } }
   if (t.matches("[data-records-class]")) { ps.recordsClass = t.value; render(); }
@@ -786,10 +790,7 @@ function newClassDialog() {
       panel.querySelector("[data-nc-name]").focus();
       panel.querySelector("[data-nc-ok]").onclick = () => {
         const name = panel.querySelector("[data-nc-name]").value.trim() || `${CLASS_PROFILES[panel.querySelector("[data-nc-level]").value]?.label || "My"} class`;
-        const cls = newClass(name, parseNames(panel.querySelector("[data-nc-names]").value));
-        const lv = panel.querySelector("[data-nc-level]").value;
-        if (lv) cls.levelId = lv;
-        saveClass(cls);
+        const cls = createClass(name, { names: panel.querySelector("[data-nc-names]").value, levelId: panel.querySelector("[data-nc-level]").value });
         ps.studentClass = cls.id;
         if (!ps.who.classId) ps.who.classId = cls.id;
         close();
@@ -806,7 +807,7 @@ function addNames() {
   if (!cls || !input) return;
   const names = parseNames(input.value);
   if (!names.length) return;
-  const added = addPlayers(cls, names);
+  const added = addNamesTo(cls, input.value);
   saveClass(cls);
   input.value = "";
   playSound("add");
@@ -820,8 +821,7 @@ async function removeKid(id) {
   if (!p) return;
   const ok = await confirmDialog({ title: `Remove ${p.name}?`, body: "They leave this class in Practice and the Lingo Arcade. The rounds they already played stay in Records.", okLabel: "Remove" });
   if (!ok) return;
-  cls.players = cls.players.filter((x) => x.id !== id);
-  if (cls.assign) delete cls.assign[id];
+  removePlayer(cls, id);
   saveClass(cls);
   render();
 }

@@ -16,20 +16,9 @@ export const PREFS_KEY = "vm_practice_prefs_v1";
 export const SOURCE_KEY = "vm_practice_source_v1";
 const HISTORY_MAX = 200;
 
-/* ── Classes (shared with the Arcade) ── */
-export function loadClasses() {
-  const list = readJSON("vm_classes", []);
-  return Array.isArray(list) ? list.filter((c) => c && c.id && Array.isArray(c.players)) : [];
-}
-export function saveClasses(list) { writeJSON("vm_classes", list); }
-export function saveClass(cls) {
-  const list = loadClasses();
-  const i = list.findIndex((c) => c.id === cls.id);
-  if (i >= 0) list[i] = cls; else list.push(cls);
-  saveClasses(list);
-  return cls;
-}
-export function deleteClass(id) { saveClasses(loadClasses().filter((c) => c.id !== id)); }
+/* ── Classes: the one central roster (js/roster.js), shared with the Arcade and Settings ── */
+export { loadClasses, saveClass, deleteClass, getClass, createClass, addNames, removePlayer, onRosterChange, currentClassId, setCurrentClassId, recordTurn, turnHistory } from "../roster.js";
+import { loadClasses } from "../roster.js";
 /** The class to show first for a level: the one tied to it, else the one used last, else the first. */
 export function classFor(levelId, lastId = "") {
   const list = loadClasses();
