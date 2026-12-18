@@ -31,7 +31,7 @@ import { practicePrompt, mergeAi, aiNeeds, aiPlan, aiCost, joinAi, AI_PARALLEL }
 import { levelOf, TROPHIES, masteredCount, weakWords, cleanRecord } from "../../studio/practice/score.js";
 import { loadClasses, updateClass, deleteClass, createClass, addNames as addNamesTo, removePlayer, onRosterChange, setCurrentClassId, classFor, allProgress, progressOf, classRecordId, history, removeHistory, practiceSets, findSet, saveSet, loadPrefs, savePrefs, SOURCE_KEY } from "./store.js";
 import { openPlayer, isPlayerOpen } from "./play.js";
-import { trophyBadge, heroArt } from "./art.js";
+import { trophyBadge, heroArt, ukFlagSvg } from "./art.js";
 
 const LEVELS = Object.keys(BANDS);
 const COUNTS = [[10, "10"], [15, "15"], [20, "20"], [30, "30"], [0, "Every word"]];
@@ -44,10 +44,16 @@ const MODES = [
 const DEFAULT_OPTS = { count: 15, timer: true, lives: 3, hints: 2, greek: null, second: true, lenient: true, read: false, auto: true };
 
 const ps = {
-  built: false, stage: "hub", tab: "start", levelId: "B_SENIOR", setId: null, preset: "smart", types: [], opts: { ...DEFAULT_OPTS },
+  built: false, stage: "hub", tab: "start", step: 1, levelId: "B_SENIOR", setId: null, preset: "smart", types: [], opts: { ...DEFAULT_OPTS },
   who: { mode: "solo", classId: "", ids: [], soloId: "", teamCount: 2 }, useAi: false, ai: null, busy: false, title: "",
   studentClass: "", recordsClass: "", pages: "", pagesSrc: "sb",
 };
+const STEPS = [
+  { n: 1, id: "words", label: "Words", title: "Choose the words", sub: "Pick a unit, pages, review words, or add your own." },
+  { n: 2, id: "types", label: "Exercises", title: "Pick the exercises", sub: "Start with a ready mix or fine-tune any of the 22 types." },
+  { n: 3, id: "who", label: "Who plays", title: "Who is playing?", sub: "One child, taking turns, teams, or the whole class together." },
+  { n: 4, id: "opts", label: "Options", title: "Fine-tune & play", sub: "Adjust round length, timer, hints, Greek help, and reading aloud." },
+];
 let root = null;
 let picker = null;
 
@@ -281,28 +287,43 @@ function recordsHtml() {
   return `${filter}<div class="pr-rec-grid">${rounds}<div class="pr-rec-side">${board}${review}</div></div>${cabinet}`;
 }
 
-/* ══ The setup ═══════════════════════════════════════════════════════════════════ */
+/* ══ The setup (4-step animated wizard) ══════════════════════════════════════ */
 function renderSetup() {
   const p = CLASS_PROFILES[ps.levelId];
   const set = ps.setId ? findSet(ps.setId) : null;
+  const levelChips = LEVELS.map((l) => `<button type="button" class="pr-lvlchip${ps.levelId === l ? " on" : ""}" data-level-chip="${l}" style="--lvl:${LEVEL_COLORS[l]}" aria-pressed="${ps.levelId === l}"><i></i>${esc(CLASS_PROFILES[l].label)}</button>`).join("");
   root.innerHTML = `<header class="mk-top pr-top"><div class="mk-brand"><span class="mk-badge">${icon("target")}</span><div><b>Practice</b><span data-pr-sum>${esc(p?.label || "")}</span></div></div>
       <div class="pr-setup-title"><input class="input" data-title placeholder="${esc(autoTitle())}" value="${esc(ps.title)}" aria-label="Name of this practice set" maxlength="60" /></div>
       <div class="mk-acts">${makerActsHtml("practice", { open: !!set })}</div></header>
-    <div class="pr-setup">
-      <div class="pr-main">
-        <section class="pr-step" aria-labelledby="prWords"><header class="pr-step-h"><span class="pr-n">1</span><div><h2 id="prWords">The words</h2><p>A unit or several, some of their parts, pages, or single words — and any of your own.</p></div></header>
-          <div class="pr-quick" data-quick></div>
-          <div class="pr-pages"><label class="field"><span class="label">Or by page</span><span class="pr-pages-row"><input class="input" data-pages placeholder="e.g. 24–27, 31" value="${esc(ps.pages)}" aria-label="Pages" /><select class="select" data-pages-src aria-label="Which book">${[["sb", "Student’s Book"], ["wb", "Workbook"], ["both", "Both"]].map(([v, l]) => `<option value="${v}" ${ps.pagesSrc === v ? "selected" : ""}>${l}</option>`).join("")}</select><button type="button" class="btn btn-secondary" data-act="pages">Use these pages</button></span></label></div>
-          <div class="pr-picker" data-picker></div>
-        </section>
-        <section class="pr-step" aria-labelledby="prTypes"><header class="pr-step-h"><span class="pr-n">2</span><div><h2 id="prTypes">The exercises</h2><p>A ready mix, or choose the kinds yourself. Each round mixes them and never asks the same word twice in a row.</p></div></header>
-          <div data-types></div></section>
-        <section class="pr-step" aria-labelledby="prWho"><header class="pr-step-h"><span class="pr-n">3</span><div><h2 id="prWho">Who plays</h2><p>Your classes and their animals are the same as in the Lingo Arcade.</p></div></header>
-          <div data-who></div></section>
-        <section class="pr-step" aria-labelledby="prOpts"><header class="pr-step-h"><span class="pr-n">4</span><div><h2 id="prOpts">Options</h2><p>Set from the class’s settings in Settings → My classes; change them for this round.</p></div></header>
-          <div data-opts></div></section>
+    <div class="pr-wiz-wrap">
+      <nav class="pr-stepper" data-stepper aria-label="Practice setup steps"></nav>
+      <div class="pr-setup">
+        <div class="pr-main">
+          <div class="pr-step-panels">
+            <section class="pr-step pr-step-panel" data-step="1" aria-labelledby="prWords"${ps.step === 1 ? "" : " hidden"}>
+              <header class="pr-step-h"><span class="pr-n">1</span><div><h2 id="prWords">${STEPS[0].title}</h2><p>${STEPS[0].sub}</p></div></header>
+              <div class="pr-lvlbar" role="group" aria-label="Class level"><span class="pr-label">Level</span><div class="pr-lvlchips">${levelChips}</div></div>
+              <div class="pr-quick" data-quick></div>
+              <div class="pr-pages"><label class="field"><span class="label">Or pick by page</span><span class="pr-pages-row"><input class="input" data-pages placeholder="e.g. 24–27, 31" value="${esc(ps.pages)}" aria-label="Pages" /><select class="select" data-pages-src aria-label="Which book">${[["sb", "Student’s Book"], ["wb", "Workbook"], ["both", "Both"]].map(([v, l]) => `<option value="${v}" ${ps.pagesSrc === v ? "selected" : ""}>${l}</option>`).join("")}</select><button type="button" class="btn btn-secondary" data-act="pages">Use these pages</button></span></label></div>
+              <div class="pr-picker" data-picker></div>
+            </section>
+            <section class="pr-step pr-step-panel" data-step="2" aria-labelledby="prTypes"${ps.step === 2 ? "" : " hidden"}>
+              <header class="pr-step-h"><span class="pr-n">2</span><div><h2 id="prTypes">${STEPS[1].title}</h2><p>${STEPS[1].sub}</p></div></header>
+              <div data-types></div>
+            </section>
+            <section class="pr-step pr-step-panel" data-step="3" aria-labelledby="prWho"${ps.step === 3 ? "" : " hidden"}>
+              <header class="pr-step-h"><span class="pr-n">3</span><div><h2 id="prWho">${STEPS[2].title}</h2><p>${STEPS[2].sub}</p></div></header>
+              <div data-who></div>
+            </section>
+            <section class="pr-step pr-step-panel" data-step="4" aria-labelledby="prOpts"${ps.step === 4 ? "" : " hidden"}>
+              <header class="pr-step-h"><span class="pr-n">4</span><div><h2 id="prOpts">${STEPS[3].title}</h2><p>${STEPS[3].sub}</p></div></header>
+              <div data-opts></div>
+            </section>
+          </div>
+          <footer class="pr-wiz-nav" data-wiz-nav></footer>
+        </div>
+        <aside class="pr-side" data-side></aside>
       </div>
-      <aside class="pr-side" data-side></aside>
     </div>`;
   picker.mount(root.querySelector("[data-picker]"));
   renderQuick();
@@ -310,6 +331,82 @@ function renderSetup() {
   renderWho();
   renderOpts();
   renderSide();
+  renderStepper();
+  renderWizNav();
+}
+function renderStepper() {
+  const host = root?.querySelector("[data-stepper]");
+  if (!host) return;
+  const words = chosenWords();
+  const types = ps.types.filter((t) => TYPES[t]);
+  const cls = whoClass();
+  const mode = MODES.find((x) => x.id === ps.who.mode);
+  const count = ps.opts.count || Math.max(6, words.length);
+  const minutes = Math.max(2, Math.round(types.reduce((s, t) => s + (TYPES[t].seconds || 40), 0) / Math.max(1, types.length) * count / 60 * 0.8));
+  const naNow = unplayable(words, types, { greek: greekOn(), ai: ps.ai?.byWord || null });
+  const need = aiNeeds(types);
+  const aiFresh = ps.ai && words.every((w) => ps.ai.words?.includes(key(w)));
+  const na = ps.useAi && need && !aiFresh ? naNow.filter((u) => TYPES[u.type].ai !== "required") : naNow;
+  const playableCount = Math.max(0, types.length - na.length);
+  const subs = [
+    words.length ? plural(words.length, "word") : "Pick at least 4",
+    types.length ? (playableCount !== types.length ? `${playableCount} playable` : plural(types.length, "kind")) : "Pick at least 1",
+    mode ? `${mode.label}${cls && ps.who.mode !== "solo" ? ` · ${cls.name}` : ""}` : "",
+    `${count} q · ~${minutes} min`,
+  ];
+  const done = [words.length >= 4, types.length >= 1, !((ps.who.mode === "players" || ps.who.mode === "teams") && !(cls?.players?.length)), true];
+  const pct = ((ps.step - 1) / (STEPS.length - 1)) * 100;
+  host.innerHTML = `<div class="pr-stepper-track" aria-hidden="true"><i style="width:${pct}%"></i></div>
+    ${STEPS.map((st, idx) => {
+      const active = ps.step === st.n;
+      const past = st.n < ps.step && done[idx];
+      return `<button type="button" class="pr-st${active ? " on" : ""}${past ? " done" : ""}${!done[idx] && st.n < ps.step ? " warn" : ""}" data-go-step="${st.n}" aria-current="${active ? "step" : "false"}">
+        <span class="pr-st-n">${past ? icon("check", "i-xs") : st.n}</span>
+        <span class="pr-st-t"><b>${st.label}</b><small>${esc(subs[idx])}</small></span>
+      </button>`;
+    }).join("")}`;
+}
+function renderWizNav() {
+  const host = root?.querySelector("[data-wiz-nav]");
+  if (!host) return;
+  const words = chosenWords();
+  const types = ps.types.filter((t) => TYPES[t]);
+  const cls = whoClass();
+  const need = aiNeeds(types);
+  const aiFresh = ps.ai && words.every((w) => ps.ai.words?.includes(key(w)));
+  const needWrite = ps.useAi && need && !aiFresh;
+  const blocked = words.length < 4 || !types.length || ((ps.who.mode === "players" || ps.who.mode === "teams") && !(cls?.players?.length));
+  const nextStep = STEPS[ps.step];
+  host.innerHTML = `
+    <div class="pr-wiz-l">${ps.step > 1 ? `<button type="button" class="btn btn-secondary" data-go-step="${ps.step - 1}">${icon("arrow-left", "i-sm")}Back</button>` : `<span class="pr-muted">Step 1 of 4</span>`}</div>
+    <div class="pr-wiz-mid"><div class="pr-wiz-dots" aria-hidden="true">${STEPS.map((s) => `<i class="${s.n === ps.step ? "on" : s.n < ps.step ? "done" : ""}"></i>`).join("")}</div><small class="pr-muted">${ps.step > 1 ? `Step ${ps.step} of 4` : ""}</small></div>
+    <div class="pr-wiz-r">${nextStep
+      ? `<button type="button" class="btn btn-primary pr-wiz-next" data-go-step="${nextStep.n}">Next: ${nextStep.label}${icon("arrow-right", "i-sm")}</button>`
+      : `<button type="button" class="btn ${needWrite ? "btn-magic" : "btn-primary"} pr-wiz-next" data-act="play" ${blocked || ps.busy ? "disabled" : ""}>${needWrite ? `${icon("sparkles", "i-sm")}Write &amp; Play` : `${icon("play", "i-sm")}Play now`}</button>`}</div>`;
+}
+function goStep(n) {
+  const target = Math.max(1, Math.min(STEPS.length, Number(n) || 1));
+  if (target === ps.step || !root) return;
+  const dir = target > ps.step ? 1 : -1;
+  ps.step = target;
+  root.querySelectorAll(".pr-step-panel").forEach((el) => {
+    const show = Number(el.dataset.step) === ps.step;
+    el.hidden = !show;
+    if (show) {
+      el.animate?.([
+        { opacity: 0, transform: `translateX(${dir * 20}px) scale(.99)` },
+        { opacity: 1, transform: "none" },
+      ], { duration: 280, easing: "cubic-bezier(.16,1,.3,1)" });
+    }
+  });
+  if (ps.step === 2) renderTypes();
+  if (ps.step === 3) renderWho();
+  if (ps.step === 4) { renderOpts(); renderSide(); }
+  renderStepper();
+  renderWizNav();
+  playSound(dir > 0 ? "nav" : "navBack");
+  const scroller = root.closest(".view") || root;
+  scroller.scrollTo?.({ top: 0, behavior: "smooth" });
 }
 function autoTitle() {
   const v = picker?.value();
@@ -342,15 +439,19 @@ function renderTypes() {
   const presets = PRESETS.map((p) => `<button type="button" class="pr-preset${ps.preset === p.id ? " on" : ""}" data-preset="${p.id}" title="${esc(p.blurb)}"><span>${p.icon}</span><b>${esc(p.label)}</b></button>`).join("");
   const smartNote = ps.preset === "smart" ? `<p class="pr-note">${icon("sparkles", "i-xs")}Lingo’s mix for ${esc(CLASS_PROFILES[ps.levelId]?.label || "")} · Group ${info.group}: ${esc(OPTIONS.support[info.support])}${info.focus ? `, ${esc(OPTIONS.focus[info.focus])}` : ""}. <button type="button" class="link-btn" data-act="teaching">Change the class’s settings</button></p>` : "";
   host.innerHTML = `<div class="pr-presets" role="group" aria-label="Ready mixes">${presets}<button type="button" class="pr-preset${ps.preset === "custom" ? " on" : ""}" data-preset="custom"><span>🎛️</span><b>My own choice</b></button></div>${smartNote}
-    ${GROUPS.map((g) => `<div class="pr-group"><h4><span>${g.icon}</span>${esc(g.label)}<small>${esc(g.blurb)}</small></h4><div class="pr-type-grid">${Object.entries(TYPES).filter(([, t]) => t.group === g.id).map(([id, t]) => {
+    ${GROUPS.map((g) => {
+      const ids = Object.entries(TYPES).filter(([, t]) => t.group === g.id).map(([id]) => id);
+      const allOn = ids.every((id) => ps.types.includes(id));
+      return `<div class="pr-group"><div class="pr-group-h"><h4><span>${g.icon}</span>${esc(g.label)}<small>${esc(g.blurb)}</small></h4><button type="button" class="link-btn pr-group-tgl" data-group-toggle="${g.id}">${allOn ? "Clear group" : "Select all"}</button></div><div class="pr-type-grid">${Object.entries(TYPES).filter(([, t]) => t.group === g.id).map(([id, t]) => {
       const on = ps.types.includes(id);
       const why = na.get(id);
       const needsAi = t.ai === "required" && !ps.ai?.byWord;
       return `<button type="button" class="pr-type${on ? " on" : ""}${why ? " na" : ""}" data-type="${id}" aria-pressed="${on}" title="${esc(t.blurb)}${why ? ` — ${why}` : ""}">
-        <span class="pr-type-ico">${t.icon}</span><span class="pr-type-t"><b>${esc(t.name)}</b><small>${esc(t.blurb)}</small></span>
+        <span class="pr-type-ico">${t.icon === "🇬🇧" ? ukFlagSvg() : t.icon}</span><span class="pr-type-t"><b>${esc(t.name)}</b><small>${esc(t.blurb)}</small></span>
         <span class="pr-type-tags">${t.ai ? `<i class="ai${needsAi ? " need" : ""}">${t.ai === "required" ? "Needs Lingo" : "Better with Lingo"}</i>` : ""}${fit(id, ps.levelId) === "stretch" ? `<i class="st">A stretch</i>` : ""}${why && !needsAi ? `<i class="na">Not for these words</i>` : ""}</span>
         <span class="pr-type-check" aria-hidden="true">${icon("check", "i-xs")}</span></button>`;
-    }).join("")}</div></div>`).join("")}`;
+    }).join("")}</div></div>`;
+    }).join("")}`;
 }
 
 function whoClass() {
@@ -366,7 +467,7 @@ function renderWho() {
   const m = ps.who.mode;
   const modes = `<div class="pr-modes" role="radiogroup" aria-label="Who plays">${MODES.map((x) => `<button type="button" role="radio" aria-checked="${m === x.id}" class="pr-mode${m === x.id ? " on" : ""}" data-mode="${x.id}"><span class="pr-mode-ico">${x.icon}</span><b>${esc(x.label)}</b><small>${esc(x.sub)}</small></button>`).join("")}</div>`;
   const pickClass = `<div class="pr-who-class"><label class="field"><span class="label">Class</span><select class="select" data-who-class>${classes.map((c) => `<option value="${esc(c.id)}" ${c.id === cls?.id ? "selected" : ""}>${esc(c.name)}${c.levelId ? ` · ${esc(CLASS_PROFILES[c.levelId]?.label || "")}` : ""} (${c.players.length})</option>`).join("")}${classes.length ? "" : `<option value="">No classes yet</option>`}</select></label>
-    <button type="button" class="btn btn-ghost btn-sm" data-act="students">${icon("users", "i-sm")}${classes.length ? "Children and crests" : "Add a class"}</button></div>`;
+    <button type="button" class="btn btn-secondary btn-sm" data-act="students">${icon("users", "i-sm")}${classes.length ? "Children and crests" : "Add a class"}</button></div>`;
   let detail = "";
   if (m === "solo") {
     const kids = cls?.players || [];
@@ -460,13 +561,14 @@ function renderSide() {
       <li>${icon("users", "i-xs")}<b>${esc(mode.label)}</b>${cls && ps.who.mode !== "solo" ? ` · ${esc(cls.name)}` : ps.who.mode === "solo" ? ` · ${esc(cls?.players.find((p) => p.id === ps.who.soloId)?.name || "Guest")}` : ""}</li>
       <li class="pr-class-line" style="--lvl:${LEVEL_COLORS[ps.levelId]}">${icon("sliders", "i-xs")}<span><b>${esc(CLASS_PROFILES[ps.levelId]?.label || "")} · Group ${info.group}</b> · ${esc(OPTIONS.support[info.support])} · ${esc(OPTIONS.focus[info.focus])}</span></li>
     </ul>
-    <label class="field pr-level"><span class="label">Class level</span><select class="select" data-level>${LEVELS.map((l) => `<option value="${l}" ${ps.levelId === l ? "selected" : ""}>${esc(CLASS_PROFILES[l].label)}</option>`).join("")}</select></label>
     ${aiBlock}
     ${warn.length ? `<ul class="pr-warns">${warn.map((w) => `<li>${icon("alert", "i-xs")}${esc(w)}</li>`).join("")}</ul>` : ""}
     <button type="button" class="btn ${needWrite ? "btn-magic" : "btn-primary"} btn-lg pr-play" data-act="play" ${blocked || ps.busy ? "disabled" : ""}>${needWrite ? `${icon("sparkles", "i-sm")}Write with Lingo and play` : `${icon("play", "i-sm")}Play`}</button>
     ${needWrite ? `<button type="button" class="btn btn-ghost btn-sm pr-play-free" data-act="play-free" ${blocked || freeBlocked || ps.busy ? "disabled" : ""} ${freeBlocked ? `title="These exercises need Lingo’s sentences"` : ""}>Play now without Lingo (free)</button>` : ""}
     <button type="button" class="btn btn-secondary btn-sm" data-act="save" ${words.length < 4 || !types.length || ps.busy ? "disabled" : ""}>${icon("library", "i-sm")}${ps.setId ? "Save the changes" : "Save to the Library"}</button>
   </div>`;
+  renderStepper();
+  renderWizNav();
 }
 
 /* ── Events ── */
@@ -477,6 +579,19 @@ async function onClick(e) {
   if (!b || !root.contains(b)) return;
   const d = b.dataset;
   if (d.tab) { ps.tab = d.tab; playSound("select"); render(); return; }
+  if (d.goStep) { goStep(Number(d.goStep)); return; }
+  if (d.levelChip) { setLevel(d.levelChip); root.querySelectorAll("[data-level-chip]").forEach((x) => { const on = x.dataset.levelChip === ps.levelId; x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on)); }); playSound("select"); return; }
+  if (d.groupToggle) {
+    const ids = Object.entries(TYPES).filter(([, t]) => t.group === d.groupToggle).map(([id]) => id);
+    const allOn = ids.every((id) => ps.types.includes(id));
+    ps.types = allOn ? ps.types.filter((id) => !ids.includes(id)) : [...new Set([...ps.types, ...ids])];
+    ps.preset = "custom";
+    remember();
+    playSound(allOn ? "remove" : "add");
+    renderTypes();
+    renderSide();
+    return;
+  }
   if (d.new) { newSetup(d.new); return; }
   if (d.playSet) { quickPlay(d.playSet); return; }
   if (d.openSet) { actions.openMade?.("practice", d.openSet); return; }
@@ -558,6 +673,7 @@ function newSetup(levelId, { words = null, soloId = null, mode = null, classId =
   ps.setId = null;
   ps.ai = null;
   ps.title = "";
+  ps.step = 1;
   rememberOpen("practice", null);
   setLevel(levelId, { render: false });
   if (classId) ps.who.classId = classId;
@@ -580,7 +696,10 @@ function setLevel(levelId, { render: re = true } = {}) {
     if (c?.levelId === levelId) { ps.who.classId = c.id; ps.who.ids = []; ps.who.soloId = ""; }
   }
   remember();
-  if (re && ps.stage === "setup") { picker.render(); renderQuick(); renderTypes(); renderWho(); renderOpts(); renderSide(); }
+  if (re && ps.stage === "setup") {
+    root?.querySelectorAll("[data-level-chip]").forEach((x) => { const on = x.dataset.levelChip === ps.levelId; x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on)); });
+    picker.render(); renderQuick(); renderTypes(); renderWho(); renderOpts(); renderSide();
+  }
 }
 function setPreset(id) {
   ps.preset = id;
