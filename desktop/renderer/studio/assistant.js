@@ -44,21 +44,19 @@ export function findGrammar(text) {
 
 /** Book and units named in a request: "PP2 unit 4", "Primary Path 3 units 2-3", "ενότητα 5", "book 1". */
 export function findBookUnits(text) {
-  const t = norm(text);
+  const t = norm(text).normalize("NFD").replace(/\p{M}/gu, "");
   let bookId = "";
   const b = t.match(/\b(?:pp|cpp|primary paths?|book)\s*([123])\b/);
   if (b) bookId = `CPP${b[1]}`;
-  let units = [];
-  // Greek letters are not word characters for \b, so the unit word is anchored by hand.
-  const range = t.match(/(?:^|[^a-zα-ω])(?:units?|ενότητ(?:α|ες))\s*(\d)\s*(?:-|–|to|and|&|,|και)\s*(\d)\b/);
-  if (range) {
-    const [a, z] = [Number(range[1]), Number(range[2])].sort((x, y) => x - y);
-    units = Array.from({ length: z - a + 1 }, (_, i) => a + i);
-  } else {
-    const one = t.match(/(?:^|[^a-zα-ω])(?:units?|ενότητα)\s*(\d)\b/);
-    if (one) units = [Number(one[1])];
+  const units = new Set();
+  // Lists select individual units. Only explicit ranges include intervening units.
+  for (const match of t.matchAll(/(?:^|[^\p{L}])(?:units?|ενοτητ(?:α|ες)|κεφαλαι[οα])\s*([1-9]\b(?:\s*(?:[-–—,&]|to|and|και|εως|μεχρι)\s*[1-9]\b(?!\s*(?:versions?|questions?|sentences?|words?|minutes?|εκδοχ|λεξ|λεπτ|προτασ|ερωτησ)))*)/gu)) {
+    for (const part of match[1].split(/,|&|and|και/)) {
+      const [a, b = a] = part.trim().split(/\s*(?:[-–—]|to|εως|μεχρι)\s*/).map(Number);
+      for (let i = Math.min(a, b); i <= Math.max(a, b); i++) units.add(i);
+    }
   }
-  return { bookId, units: units.filter((u) => u >= 1 && u <= 9) };
+  return { bookId, units: [...units] };
 }
 
 /* Two things are called "dictation" here: the worksheet's Dictation sheet (a vocabulary exercise set that comes
@@ -116,7 +114,16 @@ export function parseRequest(text, context = {}) {
   text = choice.rest;
   const own = findOwnWords(text);
   text = own.rest;
-  const t = norm(text);
+  const t = norm(text).replace(/[\p{Script=Greek}]+/gu, (word) => {
+    const key = word.normalize("NFD").replace(/\p{M}/gu, "");
+    return ({
+      κουιζ: "quiz", διαγωνισμα: "test", υπαγορευση: "read aloud", ασκησεις: "worksheet",
+      λεπτα: "minutes", προτασεις: "sentences", ερωτησεις: "questions", χωρις: "χωρίς",
+      ακροαση: "listening", αναγνωση: "reading", λεξιλογιο: "vocabulary", γραμματικη: "grammar",
+      εικονες: "εικόνες", ευκολο: "easy", ευκολη: "easy", δυσκολο: "harder", δυσκολη: "harder",
+      επαναληψη: "επανάληψη", ελληνικα: "ελληνικά", εκδοχες: "versions", δυο: "two",
+    })[key] || word;
+  });
   const plan = {};
   const kind = findKind(t);
   if (kind) plan.kind = kind;
@@ -131,7 +138,7 @@ export function parseRequest(text, context = {}) {
     plan.source = { kind: "unit", bookId: book, units: units.length ? units : context.unit ? [context.unit] : [] };
     // The book the teacher named stays: a B class may still be on Primary Path 1 (never guessed from the class).
     if (bookId) plan.bookNamed = true;
-  } else if (/this unit|current unit|same unit|αυτή την ενότητα/.test(t) && context.bookId) {
+  } else if (/this unit|current unit|same unit|(?:αυτ[ηή]|[ιί]δια) (?:την )?εν[οό]τητα/.test(t) && context.bookId && context.unit) {
     plan.source = { kind: "unit", bookId: context.bookId, units: [context.unit] };
   } else if (grammar.length || /\babout\b|\bon\b|topic|θέμα/.test(t)) {
     const topic = text.replace(/\b(make|create|write|give me|i need|please|a|an|the|test|quiz|worksheet|dictation|for|class|senior|level|[a-e] class)\b/gi, " ").replace(/\s+/g, " ").trim();
@@ -169,7 +176,7 @@ export function parseRequest(text, context = {}) {
   if (/easier|easy|weak|πιο εύκολ/.test(t)) plan.difficulty = "easier";
   if (/harder|challeng|strong|πιο δύσκολ/.test(t)) plan.difficulty = "harder";
   if (/in greek|greek instructions|ελληνικ/.test(t)) plan.greek = true;
-  if (/no greek|without greek|english only/.test(t)) plan.greek = false;
+  if (/no greek|without greek|english only|χωρίς ελληνικ|μ[οό]νο αγγλικ/.test(t)) plan.greek = false;
   const n = t.match(/\b(\d{1,2})\s*(sentences|items|questions|προτάσεις|ερωτήσεις)\b/);
   if (n) plan.count = Number(n[1]);
   const style = /dictation|dictogloss/.test(t) && Object.keys(DICTATION_STYLES).find((s) => t.includes(s) || (s === "classic" && /normal dictation/.test(t)));
@@ -291,17 +298,18 @@ Teacher: ${text}`;
 
 /** Merge the AI's reading into a plan, ignoring invalid values. */
 export function mergeAiPlan(plan, ai = {}) {
+  if (!ai || typeof ai !== "object") return { ...plan };
   const p = { ...plan };
   if (KINDS[ai.kind]) p.kind = ai.kind;
   if (LEVEL_IDS.includes(ai.levelId)) p.levelId = ai.levelId;
   if (ai.source?.kind === "unit" && (CPP_BOOKS[ai.source.bookId] || p.source?.kind === "unit")) {
     // A book the teacher named (read locally) is never replaced by the AI's guess; units the teacher named stay too.
-    const units = (ai.source.units || []).map(Number).filter((u) => u >= 1 && u <= 9);
+    const units = [...new Set((Array.isArray(ai.source.units) ? ai.source.units : []).map(Number).filter((u) => Number.isInteger(u) && u >= 1 && u <= 9))];
     const bookId = p.bookNamed && p.source?.bookId ? p.source.bookId : CPP_BOOKS[ai.source.bookId] ? ai.source.bookId : p.source?.bookId || "";
     p.source = { kind: "unit", bookId, units: p.source?.kind === "unit" && p.source.units?.length && p.bookNamed ? p.source.units : units.length ? units : p.source?.units || [] };
   }
   else if (ai.source?.kind === "topic" && ai.source.topic) p.source = { kind: "topic", topic: grammarLabel(ai.source.topic) };
-  const skills = (ai.skills || []).filter((s) => SKILLS[s] && s !== "dictation");
+  const skills = (Array.isArray(ai.skills) ? ai.skills : []).filter((s) => Object.hasOwn(SKILLS, s) && s !== "dictation" && !plan.dropSkills?.includes(s));
   if (skills.length) p.skills = skills;
   if (Array.isArray(ai.grammar) && ai.grammar.length) p.grammar = [...new Set(ai.grammar.map(grammarLabel).filter(Boolean))].slice(0, 4);
   if (["quiz", "standard", "full"].includes(ai.length)) p.length = ai.length;
@@ -317,7 +325,7 @@ export function mergeAiPlan(plan, ai = {}) {
     const v = { ...(p.vocab || {}) };
     if (WORD_MODES[ai.vocab.mode]) v.mode = ai.vocab.mode;
     if (Number(ai.vocab.count) > 0) v.count = Number(ai.vocab.count);
-    const secs = (ai.vocab.sections || []).filter((x) => SECTION_KEYS.includes(x));
+    const secs = (Array.isArray(ai.vocab.sections) ? ai.vocab.sections : []).filter((x) => SECTION_KEYS.includes(x));
     if (secs.length) v.sections = secs;
     if (Array.isArray(ai.vocab.only) && ai.vocab.only.length) v.only = ai.vocab.only.map(String).slice(0, 60);
     if (Array.isArray(ai.vocab.except) && ai.vocab.except.length) v.except = ai.vocab.except.map(String).slice(0, 60);
@@ -326,6 +334,14 @@ export function mergeAiPlan(plan, ai = {}) {
   if (Array.isArray(ai.addWords) && ai.addWords.length) p.words = parseOwnWords([...(p.words || []).map((w) => w.english), ...ai.addWords.map(String)].join(", ")).slice(0, 40);
   if (ai.review === true) p.review = true;
   if (ai.note) p.note = String(ai.note).slice(0, 200);
+  // AI fills gaps. Explicit teacher choices take precedence over generated defaults.
+  for (const key of ["kind", "levelId", "skills", "grammar", "length", "difficulty", "versions", "style", "count", "items", "pictures", "title", "writer", "vocab"]) {
+    if (plan[key] !== undefined) p[key] = plan[key];
+  }
+  if (plan.source?.kind === "unit") {
+    if (p.source?.kind !== "unit") p.source = plan.source;
+    else p.source = { ...p.source, bookId: plan.source.bookId || p.source.bookId, units: plan.source.units?.length ? plan.source.units : p.source.units };
+  }
   return p;
 }
 

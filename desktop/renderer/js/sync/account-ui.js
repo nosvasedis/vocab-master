@@ -12,6 +12,7 @@ import { cancelGoogle } from "./google.js";
 const GOOGLE_G = `<svg class="i i-sm" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.2-13.5-10l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>`;
 
 const PHASES = {
+  restoring: ["info", "Checking sign-in…"],
   synced: ["success", "Synced"],
   syncing: ["info", "Syncing…"],
   offline: ["warning", "Offline"],
@@ -122,11 +123,11 @@ function backupBlock() {
 function render(body, ui) {
   const s = syncStatus();
   const p = s.profile;
-  const [tone, label] = PHASES[s.phase] || PHASES.local;
+  const [tone, label] = PHASES[s.phase === "synced" && s.pending ? "syncing" : s.phase] || PHASES.local;
   let html = "";
   if (s.emulator) html += `<div class="key-status info">${icon("info", "i-sm")}<span>Developer mode: using the local Firebase emulators.</span></div>`;
   if (!p) {
-    html += `<p class="hint">Sign in to keep your classes, worksheets and settings on every computer you use. Everything still works offline.</p>`;
+    html += `<p class="hint">On a second computer, use the same Google account or email sign-in to bring over your classes, saved work and settings. Connect ChatGPT separately on each computer.</p>`;
     html += signInForm();
   } else {
     html += `<div class="acct-card">
@@ -134,12 +135,15 @@ function render(body, ui) {
       <span class="acct-who"><strong>${who(p)}</strong><small>${esc(p.email || "")}${p.provider === "google" ? " · Google" : ""}</small></span>
       <span class="badge ${tone}"><span class="dot"></span>${label}</span>
     </div>`;
-    if (s.phase === "signed-out") {
+    if (s.phase === "restoring") {
+      html += `<p class="hint">You can keep working while we check your account.</p>`;
+    } else if (s.phase === "signed-out") {
       html += `<p class="hint">Your sign-in has ended on this computer. Your data is still here; sign in again to keep syncing.</p>`;
       html += signInForm({ email: p.email, again: p.provider !== "google" });
     } else {
       const line = statusLine(s);
       if (line) html += `<p class="hint">${esc(line)}</p>`;
+      if (s.phase === "synced" && !s.pending) html += `<p class="hint">Saved work is up to date. On another computer, sign in with this same account. Unsaved drafts stay here.</p>`;
       html += `<div class="acct-actions" data-area="main">
         <button type="button" class="btn btn-secondary btn-sm" data-ac="sync">${icon("refresh", "i-sm")}Sync now</button>
         <button type="button" class="btn btn-secondary btn-sm" data-ac="add">${icon("users", "i-sm")}Add another teacher</button>
@@ -162,7 +166,27 @@ export function mountAccount(root) {
   if (!body) return;
   const ui = { keysOpen: false, adding: false, busy: false, area: "" };
   const draw = () => { if (!ui.busy) render(body, ui); };
-  const onStatus = () => { if (!body.isConnected) { window.removeEventListener("vm-sync-status", onStatus); cancelGoogle(); return; } draw(); };
+  const onStatus = () => {
+    if (!body.isConnected) { window.removeEventListener("vm-sync-status", onStatus); cancelGoogle(); return; }
+    // Background updates must not erase a partially typed sign-in or vault passphrase.
+    if (ui.busy) return;
+    const fields = [...body.querySelectorAll("input[id]")].filter((el) => el.type !== "file");
+    const focused = document.activeElement;
+    draw();
+    for (const field of fields) {
+      const next = body.querySelector("#" + field.id);
+      if (!next || next.readOnly || next.type !== field.type) continue;
+      next.value = field.value;
+      if (field === focused) next.focus({ preventScroll: true });
+    }
+  };
+  body.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.isComposing || !e.target.closest(".acct-signin")) return;
+    if (!["acEmail", "acPass"].includes(e.target.id)) return;
+    e.preventDefault();
+    if (e.target.id === "acEmail") body.querySelector("#acPass")?.focus();
+    else body.querySelector('[data-ac="signin"]')?.click();
+  });
   window.addEventListener("vm-sync-status", onStatus);
   draw();
 

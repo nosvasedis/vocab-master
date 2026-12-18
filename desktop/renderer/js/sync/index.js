@@ -21,6 +21,7 @@ let user = null;
 let backend = null;
 let stopWatch = null;
 let connected = false;
+let restoring = false;
 let suspended = 0;
 let ui = { askMerge: async () => "merge" };
 const timers = new Map();
@@ -70,7 +71,7 @@ function publish(s = engine?.status || {}) {
   const p = activeProfile();
   lastStatus = {
     ...s,
-    phase: !p ? "local" : !user ? "signed-out" : !connected && s.phase !== "error" ? "offline" : s.phase,
+    phase: !p ? "local" : restoring ? "restoring" : !user ? "signed-out" : !connected && s.phase !== "error" ? "offline" : s.phase,
     profile: p, profiles: profiles.list, active: profiles.active, emulator: useEmulator(),
   };
   emit("vm-sync-status", lastStatus);
@@ -94,12 +95,27 @@ export async function initSync(hooks = {}) {
   installCapture();
   engine.captureAll();
   window.addEventListener("beforeunload", () => flushCaptures());
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) return;
+    flushCaptures();
+    if (connected && engine.status.pending) schedulePush(0);
+  });
   const p = activeProfile();
   if (!p) { publish(); return; }
-  handle = profileApp(p.slot);
-  const u = await Promise.race([restoredUser(handle), sleep(4000).then(() => undefined)]);
-  if (u && u.uid === p.uid) await Promise.race([connect(u), sleep(2500)]);
-  else publish();
+  const initial = handle = profileApp(p.slot);
+  restoring = true;
+  publish();
+  // Keep listening after the startup deadline. Never reattach a previous teacher.
+  const restored = restoredUser(initial).then(async (u) => {
+    if (handle !== initial || profiles.active !== p.uid || user) return;
+    restoring = false;
+    if (u && u.uid === p.uid) await connect(u);
+    else publish();
+  });
+  await Promise.race([restored, sleep(2500)]);
+  if (restoring) setTimeout(() => {
+    if (handle === initial && restoring) { restoring = false; publish(); }
+  }, 7500);
 }
 
 /** Attach the engine to the signed-in user; resolves after the first sync round (or never, offline). */
@@ -127,6 +143,9 @@ async function connect(u) {
 }
 
 function disconnect() {
+  restoring = false;
+  handle = null;
+  clearTimeout(pushTimer);
   stopWatch?.();
   stopWatch = null;
   backend = null;
@@ -227,6 +246,7 @@ async function pushNow(ms = 4000) {
 export async function switchProfile(pid) {
   await pushNow();
   flushCaptures();
+  disconnect();
   await stashCurrent(profiles.active, withSuspended);
   await restoreStash(pid, withSuspended);
   profiles.active = pid;
@@ -282,10 +302,13 @@ export async function sendPasswordReset(email) {
 export async function syncNow() {
   if (!backend) return { ok: false, error: "Not signed in." };
   flushCaptures();
+  if (!connected) return { ok: false, error: "Waiting for a connection. Changes stay on this computer and sync automatically when online." };
   try {
-    await engine.pull({ retryRefused: true });
+    const finished = await Promise.race([engine.pull({ retryRefused: true }).then(() => true), sleep(10000).then(() => false)]);
+    if (!finished) return { ok: false, error: "Still syncing in the background. Wait for Synced before changing computers." };
     const s = engine.status;
-    return s.phase === "error" ? { ok: false, error: s.error } : { ok: true };
+    if (s.phase === "error") return { ok: false, error: s.error };
+    return connected && !s.pending && s.phase === "synced" ? { ok: true } : { ok: false, error: "Sync is incomplete. Check the status before changing computers." };
   } catch (err) { return { ok: false, error: friendlySyncError(err) }; }
 }
 

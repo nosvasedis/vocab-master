@@ -42,12 +42,16 @@ function rememberPlan(p) {
 /** Starter ideas: [what the teacher would type, kind, short title]. */
 function suggestions() {
   const c = context();
-  const unit = c.bookId ? `Unit ${c.unit}` : "Unit 4";
+  const unit = c.bookId && c.unit ? `Unit ${c.unit}` : "Unit 4";
   const book = c.bookId ? `Primary Path ${c.bookId.slice(-1)} ` : "";
   return [
-    [`A test for ${book}${unit}`, "test", "Test Maker"],
+    c.bookId && c.unit
+      ? [`Τεστ για ${book}${unit}, δύο εκδοχές`, "test", "Last unit · A/B"]
+      : ["Τεστ για PP2 ενότητα 4, δύο εκδοχές", "test", "Test Maker · A/B"],
     [`A read-aloud dictation for ${unit}, 8 sentences`, "dictation", "Dictation"],
-    ["A Present Simple vs Present Continuous test for E class", "test", "Grammar test"],
+    c.bookId && c.unit && c.unit < 9
+      ? [`Quick vocabulary quiz for ${book}Unit ${c.unit + 1}`, "quiz", "Next unit"]
+      : ["A Present Simple vs Present Continuous test for E class", "test", "Grammar test"],
     [`A quick vocabulary quiz on ${unit}`, "quiz", "Quick quiz"],
     ["Worksheets on There is / there are for A class", "worksheet", "Worksheets"],
     [`Listening and reading test, ${book}Units 3–4, two versions`, "test", "Skills test"],

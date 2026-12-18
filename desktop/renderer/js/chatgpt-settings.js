@@ -1,10 +1,9 @@
-import { desktop, chatgptAction, refreshChatGPT, getChatGPT, chatgptReady } from "./bridge.js";
+import { desktop, chatgptAction, refreshChatGPT, getChatGPT, chatgptReady, CHATGPT_USAGE_URL as USAGE_URL } from "./bridge.js";
 import { esc, openDialog } from "./ui.js";
 
-const USAGE_URL = "https://chatgpt.com/settings/usage";
 export const chatgptSettingsHtml = () => `
   <div id="chatgptSettings" class="chatgpt-settings hidden">
-    <p class="hint">Use your eligible ChatGPT Plus or Pro plan. No API key is needed. Requests count towards your plan or available credits.</p>
+    <p class="hint">Connect your eligible ChatGPT plan on this computer. No API key is needed. Requests count towards your plan or available credits. <a href="https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites" target="_blank" rel="noopener">Plan access and app limits</a></p>
     <label class="label" for="chatgptAccount">ChatGPT account</label>
     <select class="select" id="chatgptAccount" aria-label="ChatGPT account"></select>
     <div class="chatgpt-buttons">
@@ -21,7 +20,7 @@ export const chatgptSettingsHtml = () => `
       </div>
       <button type="button" class="btn btn-secondary btn-sm" id="chatgptRefresh">Refresh models</button>
     </div>
-    <p class="hint" id="chatgptModelHint">Choose a lighter model, such as Luna, to conserve your plan's usage. Luna is selected first when available; your choice is remembered for each account.</p>
+    <p class="hint" id="chatgptModelHint">Available models come from your account. Your choice is remembered on this computer.</p>
     <p class="hint chatgpt-usage"><span id="chatgptPlanState"></span><a href="${USAGE_URL}" target="_blank" rel="noopener">Manage usage</a></p>
     ${desktop() ? `<p class="hint">Your connection is stored encrypted on this computer. Signing in does not give Vocab Master access to your ChatGPT conversations.</p>` : `<p class="hint">Your connection lasts while the local Vocab Master server is running. Sign in again after restarting it.</p>`}
   </div>`;
@@ -59,7 +58,7 @@ export function mountChatGPTSettings(root, onState) {
     if (!text) {
       if (s.pending) text = "Finish signing in and allow plan usage in your browser. This window updates automatically.";
       else if (s.connected && !s.sharing) { text = "Signed in, but ChatGPT plan usage is not enabled. Reconnect and allow plan usage to generate."; cls = "warn"; }
-      else if (s.ready) { text = "Connected. Your selected model will use your ChatGPT plan."; cls = "ok"; }
+      else if (s.ready) { text = "Connected. " + (s.models.find((m) => m.slug === s.model)?.name || s.model) + " is ready on this computer."; cls = "ok"; }
       else if (unlisted && chatgptReady(s)) { text = "Connected. Your saved model is used; press Refresh models to see the others."; cls = "ok"; }
       else if (s.sharing) { text = missing ? "Your previous model is unavailable. Choose an available model to continue." : "Connected. Refresh the models to choose one."; cls = "warn"; }
       else text = "Connect your ChatGPT account to get started.";

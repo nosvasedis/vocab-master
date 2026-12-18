@@ -509,3 +509,31 @@ test("engine: says which records changed, so a screen with one of them open show
   assert.deepEqual(seen.at(-1).ids, { vm_studio_docs_v1: ["t1"] });
   assert.equal(JSON.parse(storage.get("vm_studio_docs_v1")).find((d) => d.id === "t1").sections[0].items[0].answer, "fish");
 });
+
+test("late download cannot write into another teacher's profile", async () => {
+  const account = memoryAccount();
+  const { engine, storage } = laptop(account, clock());
+  let finish;
+  account.getItems = () => new Promise(resolve => { finish = resolve; });
+  const remote = engine.onRemoteIndex({ vm_ai_provider: { _: 123 } });
+  engine.detach();
+  storage.set("vm_ai_provider", "gemini");
+  storage.set("vm_sync_state", "new profile");
+  finish([{ key: "vm_ai_provider", id: "_", rec: { t: 123, by: "other", v: "chatgpt" } }]);
+  await remote;
+  assert.equal(storage.get("vm_ai_provider"), "gemini");
+  assert.equal(storage.get("vm_sync_state"), "new profile");
+});
+
+test("late upload acknowledgement cannot change the next profile's sync state", async () => {
+  const account = memoryAccount();
+  const { engine, storage } = laptop(account, clock(), { vm_ai_provider: "chatgpt" });
+  let finish;
+  account.putItems = () => new Promise(resolve => { finish = resolve; });
+  const upload = engine.push();
+  engine.detach();
+  storage.set("vm_sync_state", "new profile");
+  finish();
+  await upload;
+  assert.equal(storage.get("vm_sync_state"), "new profile");
+});

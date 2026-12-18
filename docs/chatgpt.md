@@ -1,10 +1,16 @@
 # ChatGPT connection
 
 Settings → ChatGPT → Continue with ChatGPT opens the system browser. Sign in with
-an eligible Plus or Pro account and allow ChatGPT plan usage. Select a model and
+an eligible account and allow ChatGPT plan usage. Select a model and
 Save to use ChatGPT for vocabulary, worksheets, and AI fixes. The model catalog is
 loaded from the selected account; Luna is preferred only for an initial choice.
 Model/account changes apply immediately. Refresh models if access changes.
+
+On another computer, first sign in to the same Vocab Master account to sync saved
+work and the preferred AI service. Connect ChatGPT separately on that computer.
+If a model becomes unavailable, Vocab Master requests the current catalog without
+repeating the generation. Choose a replacement in Settings before trying again.
+See [OpenAI's guide to plan sharing and app limits](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites).
 
 Use Add account for a different account/workspace. Saved connections remain
 separate, even when their email addresses match. Sign out clears local tokens
