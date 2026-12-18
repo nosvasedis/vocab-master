@@ -1,6 +1,7 @@
 /* Shared pieces of the Dictation, Test Maker and Assistant screens: the word source picker, the A4 paper
  * preview, print / PDF / Word export, the AI call wrapper and the list of recent documents. */
-import { groupFor } from "../../studio/teaching.js";
+import { supportSignal } from "../../studio/sentence-coach.js";
+import { groupFor, teachingFor } from "../../studio/teaching.js";
 import {
   CPP_BOOKS, CLASS_PROFILES, getProfilePromptBlock, callAi, autofillVocabulary, WORKSHEET_PRINT_CSS, downloadBlob, getAllSavedSessions,
 } from "../../app.js";
@@ -128,7 +129,7 @@ export async function askClassMemory() {
   if (classMemoryOn()) return true;
   const ok = await confirmDialog({
     title: "Let Lingo remember what each class studied?",
-    body: "Lingo will read the worksheets, dictations and tests you saved in your Library for this class — which words they met, when, and which were tested — to suggest words that are due for review and to reuse known words in new tests. It reads only your own saved work and you can turn it off any time.",
+    body: "Lingo will read the worksheets, dictations and tests you saved in your Library for this class — which words they met, when, and which were tested — to suggest words for review and reuse known words in new material. It can suggest your usual test format and use your difficulty feedback. It reads only your own saved work and you can turn it off any time.",
     okLabel: "Turn on", cancelLabel: "Not now", tone: "brand", iconName: "sparkles",
   });
   if (ok) setClassMemory(true);
@@ -152,7 +153,9 @@ export function classMemoryBrief(levelId, focus = []) {
   if (!classMemoryOn() || !levelId) return "";
   const mem = classMemoryFor(levelId);
   const review = mem.words.size ? reviewWords(mem, { n: 30 }).filter((r) => focus.some((w) => String(w.english).toLowerCase() === r.english.toLowerCase())) : [];
-  return memoryBrief(mem, review);
+  const guide=teachingFor(levelId).support==="balanced" && supportSignal(recentDocs(),levelId,groupFor(levelId),mem.since)
+    ? "Recent teacher feedback favours shorter sentences. Unless the task explicitly asks for a challenge, stay near the low end of the requested length range with clear cues." : "";
+  return [memoryBrief(mem,review),guide].filter(Boolean).join(" ");
 }
 
 /** A very small page number on a word chip (Student's Book, or WB for the Workbook). */

@@ -7,7 +7,7 @@ import { isAiReady, getProvider, PROVIDERS } from "../bridge.js";
 import { actions } from "../actions.js";
 import { $, esc, icon, plural } from "../ui.js";
 import { recentDocs } from "./studio-common.js";
-import { askAssistant } from "./assistant.js";
+import { askAssistant, dailyAssistant } from "./assistant.js";
 import { openMade } from "../made.js";
 import { projectorHasContent } from "./projector.js";
 
@@ -62,6 +62,7 @@ function build() {
     const b = e.target.closest("[data-hm]");
     if (!b) return;
     const [act, arg] = b.dataset.hm.split(":");
+    if (act === "daily") dailyAssistant();
     if (act === "idea") askAssistant(b.dataset.text);
     if (act === "go") actions.go(arg);
     if (act === "new-unit") hooks.newUnit();
@@ -210,7 +211,7 @@ export function renderHome() {
         </form>
       </div>
 
-      <div class="hm-ideas">${ideas().map((it) => `<button type="button" class="hm-idea" data-hm="idea" data-text="${esc(it.full)}">${icon(it.ico, "i-xs")}<span>${esc(it.label)}</span></button>`).join("")}</div>
+      <div class="hm-ideas"><button type="button" class="hm-idea" data-hm="daily"><img src="assets/teacher/feature-adaptive.svg" width="21" height="21" alt="">Today’s teaching</button>${ideas().slice(0,2).map((it) => `<button type="button" class="hm-idea" data-hm="idea" data-text="${esc(it.full)}">${icon(it.ico, "i-xs")}<span>${esc(it.label)}</span></button>`).join("")}</div>
     </div>
   </section>
 

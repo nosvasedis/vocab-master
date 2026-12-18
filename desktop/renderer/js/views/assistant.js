@@ -8,6 +8,8 @@ import { actions } from "../actions.js";
 import { segmented } from "../ui.js";
 import { $, esc, icon, plural, toast, askAi, aiErrorToast, segHtml, switchHtml, stepperHtml, owl, owlHead, loadLessonJson, pageTag, askClassMemory, classMemoryFor } from "./studio-common.js";
 import { greekDefault, OPTIONS, teachingFor, groupFor, classKey } from "../../studio/teaching.js";
+import { openDaily } from "./daily.js";
+import { timeBox, revisionTask } from "../../studio/daily-teaching.js";
 import { reviewWords } from "../../studio/class-memory.js";
 import { unitWords, SECTION_LABEL } from "../../studio/unit-context.js";
 import { chooseUnitWords, normalizeChoice, WORD_MODES, SECTION_KEYS } from "../../studio/word-choice.js";
@@ -106,6 +108,7 @@ function build() {
   $("asText").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send($("asText").value); } });
   $("asText").addEventListener("input", (e) => { autoGrow(e.target); $("asForm").classList.toggle("ready", !!e.target.value.trim()); });
   $("asMessages").addEventListener("click", (e) => {
+    if (e.target.closest("[data-open-daily]")) { dailyAssistant(); return; }
     const repeat = e.target.closest("[data-repeat]");
     if (repeat && !as.thinking) {
       const plan = savedFormat(repeat.dataset.repeat, repeat.dataset.next === "true");
@@ -160,6 +163,10 @@ async function send(text) {
   // A new kind of thing (or a dictation of either kind) starts a new plan; anything else refines the current one.
   const base = partial.kind || partial.dictationChoice || !as.plan ? {} : as.plan;
   let plan = { ...base, ...partial, ...(partial.grammar && base.grammar ? { grammar: [...new Set([...base.grammar, ...partial.grammar])] } : {}) };
+  if (partial.levelId || partial.skills || partial.dropSkills || partial.items || partial.length) {
+    delete plan.habit;
+    delete plan.minutes;
+  }
   if (needsAi(text, partial) && isAiReady()) {
     as.thinking = { understood: understoodBits(partial, here), provider: PROVIDERS[getProvider()]?.name || "the AI" };
     renderMessages();
@@ -224,7 +231,7 @@ function thinkingHtml() {
   const known = (t.understood || []).length
     ? `<li class="done">${icon("check", "i-xs")}<span>Understood: <b>${t.understood.map(esc).join(" · ")}</b></span></li>`
     : `<li class="done">${icon("check", "i-xs")}<span>Read your request</span></li>`;
-  return `<div class="as-msg assistant as-thinking" role="status" aria-live="polite"><span class="as-avatar is-busy">${owlHead()}</span>
+  return `<div class="as-msg assistant as-thinking" role="status" aria-live="polite"><span class="as-avatar is-busy"><img src="assets/teacher/motion-thinking.svg" width="34" height="34" alt=""></span>
     <div class="as-bubble"><span class="as-name">Lingo</span><ol class="as-steps">${known}
       <li class="now"><span class="as-spin" aria-hidden="true"></span><span>Asking ${esc(t.provider || "the AI")} to fill in the rest of the plan…</span></li>
       <li><span class="as-step-dot" aria-hidden="true"></span><span>Show you the plan to check</span></li></ol></div></div>`;
@@ -261,6 +268,7 @@ function renderMessages() {
         <div class="as-hero-id"><span class="as-mark">${owlHead()}</span><span><small>Lingo · Teacher assistant</small><b>${greeting()}.</b></span></div>
         <h2>What shall we prepare today?</h2>
         <p class="as-hero-ctx">${lastLine}</p>
+        <button type="button" class="as-daily" data-open-daily><img src="assets/teacher/feature-revision.svg" width="44" height="44" alt=""><span><small>Today’s teaching</small><b>Seven ready shortcuts</b><span>Lesson plan, 10-minute revision, continue, easier, A/B test, homework, difficult words</span></span>${icon("arrow-right", "i-sm")}</button>
         ${repeats ? `<section class="as-block" aria-label="Pick up where you left off"><h3 class="as-block-h">${icon("undo", "i-xs")}Pick up where you left off</h3><div class="as-repeats">${repeats}</div></section>` : ""}
         <section class="as-block" aria-label="Ideas"><h3 class="as-block-h">${icon("sparkles", "i-xs")}${repeats ? "Or start something new" : "Start with an idea"}</h3>
         <div class="as-starters">${suggestions().map(([text, kind, title], i) => `<button type="button" class="as-starter" data-suggest="${esc(text)}" data-kind="${kind}" style="--i:${i}"><span class="as-starter-ico">${icon(KIND_ICON[kind], "i-sm")}</span><span class="as-starter-text"><small>${esc(title)}</small>${esc(text)}</span>${icon("arrow-right", "i-sm as-starter-go")}</button>`).join("")}</div></section>
@@ -441,6 +449,10 @@ function onPlanClick(e) {
   const b = e.target.closest("button");
   if (!b) return;
   if (b.hasAttribute("data-teach-edit")) { actions.openSettings({ tab: "teaching", levelId: p.levelId }); return; }
+  if (b.dataset.kind || b.dataset.level || b.dataset.skill) {
+    delete p.habit;
+    delete p.minutes;
+  }
   if (b.dataset.kind) p.kind = b.dataset.kind;
   if (b.dataset.level) { p.levelId = b.dataset.level; p.greek = greekDefault(p.levelId); }
   if (b.dataset.src) p.source = b.dataset.src === "unit" ? { kind: "unit", bookId: p.source?.bookId || context().bookId || "CPP1", units: p.source?.units?.length ? p.source.units : [context().unit || 1] } : { kind: "topic", topic: p.grammar?.join(", ") || "" };
@@ -464,6 +476,7 @@ function onPlanClick(e) {
     const d = Number(b.dataset.step);
     if (name === "count") p.count = Math.max(3, Math.min(15, (p.count || dictationDefaults(p.levelId || "B_SENIOR").count) + d));
     // Auto ↔ 3 … 12 questions in each part.
+    if (name === "items") delete p.minutes;
     if (name === "items") p.items = !p.items ? (d > 0 ? 3 : undefined) : p.items + d < 3 ? undefined : Math.min(12, p.items + d);
     if (name === "wcount") { const c = planChoice(p); p.vocab = { ...c, count: Math.max(3, Math.min(60, c.count + d)) }; }
   }
@@ -545,7 +558,14 @@ export function planToTestSpec(p) {
   const spec = testDefaults(levelId, length);
   if (p.skills?.length) {
     const seen = {};
-    spec.parts = p.skills.map((s) => {
+    spec.parts = p.skills.map((s, i) => {
+      if (p.minutes && s==="vocabulary") return makePart(s, revisionTask(levelId,i),levelId);
+      if (p.habit?.tasks[i]) {
+        const part = makePart(s, p.habit.tasks[i], levelId);
+        const n = p.habit.items[i];
+        if (part.items > 1 && Number.isInteger(n) && n >= 3 && n <= 12) part.items = n;
+        return part;
+      }
       seen[s] = (seen[s] || 0) + 1;
       const preset = presetParts("full", levelId).filter((x) => x.skill === s);
       return makePart(s, (preset[seen[s] - 1] || preset[0])?.task || defaultTask(s, levelId), levelId);
@@ -553,6 +573,7 @@ export function planToTestSpec(p) {
   }
   // "5 questions each": every part with questions gets that many.
   if (p.items) spec.parts.forEach((part) => { if (part.items > 1) part.items = p.items; });
+  if (p.minutes) timeBox(spec,p.minutes);
   return { ...spec, difficulty: p.difficulty || "level", grammar: p.grammar || [], versions: p.versions || 1, greek: p.greek !== false, topic: p.note || "", title: p.title || "", pictures: p.pictures !== false };
 }
 
@@ -642,7 +663,20 @@ export function renderAssistantView() {
 }
 
 /** From the Home screen: open the assistant and send the teacher's request. */
+export function dailyAssistant() {
+  if (as.thinking) return;
+  openDaily(context(), (plan, label) => {
+    if (!built) build();
+    actions.go("assistant");
+    as.plan=completePlan(plan);
+    as.messages.push({role:"teacher", text:label});
+    respond();
+    refreshKeyWords();
+  }, level=>savedFormat(level));
+}
+
 export function askAssistant(text) {
+  if (!built) build();
   actions.go("assistant");
   if (String(text || "").trim()) send(text);
 }

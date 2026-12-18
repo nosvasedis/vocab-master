@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320"><style>@media(prefers-reduced-motion:no-preference){
+.lg-blink{visibility:visible;transform-origin:center;transform-box:fill-box;animation:blink 4.2s ease-in-out infinite}
+@keyframes blink{0%,43%,49%,100%{transform:scaleY(0)}46%{transform:scaleY(1)}}
+.lg-head-idle{transform-origin:120px 165px;animation:nod 3s ease-in-out infinite}
+@keyframes nod{50%{transform:rotate(-4deg) translateY(3px)}}
+.trace{stroke-dasharray:1;animation:draw 2.4s ease-in-out infinite}
+@keyframes draw{0%,65%,100%{stroke-dashoffset:0}70%{stroke-dashoffset:1}}
+.turn{transform-origin:80px 80px;animation:spin 4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.leaf{transform-origin:80px 95px;animation:open 3s ease-in-out infinite}
+@keyframes open{0%,100%{transform:scaleX(1)}48%{transform:scaleX(.04) skewY(-12deg)}68%{transform:scaleX(-1)}}
+.nib{animation:write 2.4s linear infinite}
+@keyframes write{0%,65%,100%{transform:translate(0,0)}70%{transform:translate(-61px,-78px)}78%{transform:translate(-3px,-78px)}80%{transform:translate(-61px,-56px)}88%{transform:translate(-3px,-56px)}90%{transform:translate(-61px,-34px)}96%{transform:translate(-9px,-34px)}}
+}</style><g fill="none" stroke="#302361" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><circle cx="160" cy="158" r="127" fill="#ffcc50" opacity=".21" stroke="none"/><ellipse cx="160" cy="286" rx="90" ry="10" fill="#302361" opacity=".1" stroke="none"/><g transform="translate(45 76) scale(1.2)" class=""><path d="M0 -16 Q2 -2 14 0 Q2 2 0 16 Q-2 2 -14 0 Q-2 -2 0 -16Z" fill="#ffcc50" stroke="#302361" stroke-width="2.7"/></g><g transform="translate(270 238) scale(0.9)" class=""><path d="M0 -16 Q2 -2 14 0 Q2 2 0 16 Q-2 2 -14 0 Q-2 -2 0 -16Z" fill="#ffcc50" stroke="#302361" stroke-width="2.7"/></g><g transform="translate(28 25) scale(1.65)" class=""><path d="M10 44 Q44 34 80 54 Q116 34 150 44V129Q109 121 80 141 Q51 121 10 129Z" fill="#39d7b4" stroke="#302361" stroke-width="4"/><path d="M18 30Q54 26 80 45Q106 26 142 30V116Q108 112 80 130Q52 112 18 116Z" fill="#fffaf1" stroke="#302361" stroke-width="4"/><path d="M80 45V130 M31 54L62 61 M31 70L57 76 M99 83L126 76 M99 98L119 93" fill="none" stroke="#302361" stroke-width="4"/><path d="M105 34V67L114 59L123 63V31" fill="#ff8589" stroke="#302361" stroke-width="4"/><g transform="" class="leaf"><path d="M80 45Q106 26 142 30V116Q108 112 80 130Z" fill="#fffaf1" stroke="#302361" stroke-width="4"/><path d="M97 60L124 53M97 80L116 75" fill="none" stroke="#302361" stroke-width="4"/></g></g></g></svg>

@@ -1,6 +1,7 @@
 /* Vocab Master — dictation maker (pure): settings, prompt, offline book sentences and the printable doc.
  * Styles: classic, gapped, running, dictogloss, picture (docs/research/exercise-design.md).
  * Defaults follow the class level (studio/levels.js); every target is a word from the teacher's list. */
+import { auditSentence } from "./sentence-coach.js";
 import { greekDefault, groupFor } from "./teaching.js";
 import { DICTATION_DEFAULTS, DIFFICULTY, sentenceRange } from "./levels.js";
 import { DICTATION_STYLES } from "./tasks.js";
@@ -204,6 +205,12 @@ export function buildDictationDoc(spec, raw, words, ctx = {}, rand = Math.random
     }).slice(0, spec.count);
   }
   const problems = checkSentences(spec, sentences, words);
+  const advice = [];
+  const ceiling = sentenceRange(spec.levelId,spec.length,spec.difficulty)[1]+3;
+  if (spec.source !== "book") sentences.forEach((s,i)=>{
+    const flags=auditSentence(s.text,{levelId:spec.levelId, max:ceiling, seen:ctx.seen});
+    for (const f of flags) if(f.kind!=="length") advice.push("sentence "+(i+1)+": "+f.tip);
+  });
 
   sentences = sentences.map((s, i) => {
     const { gapped, answers } = maskTargets(s.text, s.targets, spec.gapsPerSentence || 1);
@@ -264,7 +271,8 @@ export function buildDictationDoc(spec, raw, words, ctx = {}, rand = Math.random
       repeats: spec.repeats,
       punctuationAloud: !!spec.punctuationAloud,
       points,
-      problems,
+      advice,
+      problems: [...problems,...advice],
     }],
   };
 }
