@@ -342,20 +342,41 @@ kbd {
 
 .btn-primary {
   color: #fff;
-  background: var(--brand-grad);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.2) inset, var(--shadow-xs);
+  background: linear-gradient(180deg, #14b8a6 0%, #0d9488 58%, #0b7d73 100%);
+  border-color: rgba(4, 47, 46, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -2px 0 rgba(4, 47, 46, 0.22),
+    0 3px 10px rgba(13, 148, 136, 0.24),
+    0 1px 2px rgba(13, 148, 136, 0.16);
 }
-.btn-primary:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.06); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.2) inset, var(--shadow-brand); }
+.btn-primary:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  filter: brightness(1.05);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -2px 0 rgba(4, 47, 46, 0.22),
+    0 8px 22px rgba(13, 148, 136, 0.34),
+    0 2px 5px rgba(13, 148, 136, 0.2);
+}
+.btn-primary:active:not(:disabled) {
+  transform: translateY(1px) scale(0.98);
+  box-shadow: inset 0 2px 4px rgba(4, 47, 46, 0.28);
+}
 
 .btn-magic {
   color: #fff;
   background: var(--ai-grad);
   background-size: 160% 160%;
   background-position: 0% 50%;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, var(--shadow-ai);
+  border-color: rgba(67, 54, 214, 0.25);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -2px 0 rgba(30, 20, 110, 0.24),
+    var(--shadow-ai);
   transition: background-position 600ms var(--ease), box-shadow var(--dur), transform var(--dur-fast) var(--spring);
 }
-.btn-magic:hover:not(:disabled) { transform: translateY(-1px); background-position: 100% 50%; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 10px 28px rgba(124, 92, 246, 0.42); }
+.btn-magic:hover:not(:disabled) { transform: translateY(-1.5px); background-position: 100% 50%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), inset 0 -2px 0 rgba(30, 20, 110, 0.24), 0 12px 30px rgba(124, 92, 246, 0.44); }
 .btn-magic::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.35) 50%, transparent 70%);
@@ -365,11 +386,31 @@ kbd {
 
 .btn-secondary {
   color: var(--text);
-  background: var(--surface);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 100%);
   border-color: var(--border-strong);
-  box-shadow: var(--shadow-xs);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -1.5px 0 rgba(20, 23, 38, 0.05),
+    0 2px 5px rgba(20, 23, 38, 0.05);
 }
-.btn-secondary:hover:not(:disabled) { background: var(--surface-2); border-color: var(--text-3); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+:root[data-theme="dark"] .btn-secondary {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1.5px 0 rgba(0, 0, 0, 0.35),
+    0 2px 8px rgba(0, 0, 0, 0.28);
+}
+.btn-secondary:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: color-mix(in oklab, var(--brand) 48%, var(--border-strong));
+  color: var(--text);
+  transform: translateY(-1.5px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 6px 16px rgba(20, 23, 38, 0.08);
+}
+:root[data-theme="dark"] .btn-secondary:hover:not(:disabled) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 20px rgba(0, 0, 0, 0.4);
+}
 
 .btn-soft { color: var(--brand-ink); background: var(--brand-soft); }
 .btn-soft:hover:not(:disabled) { background: var(--brand-soft-2); transform: translateY(-1px); }
@@ -443,12 +484,16 @@ kbd {
 .select {
   appearance: none; -webkit-appearance: none; -moz-appearance: none;
   padding-right: 34px; cursor: pointer;
-  line-height: 40px; font-weight: 600;
-  background-color: var(--surface-2);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23858aa5' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 10px center; background-size: 15px;
+  line-height: 40px; font-weight: 650;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d9488' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") no-repeat right 10px center / 15px,
+    linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 2px 5px rgba(20, 23, 38, 0.04);
 }
-.select:hover { background-color: var(--surface); border-color: color-mix(in oklab, var(--brand) 48%, var(--border-strong)); }
+:root[data-theme="dark"] .select {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+.select:hover { border-color: color-mix(in oklab, var(--brand) 52%, var(--border-strong)); transform: translateY(-0.5px); }
 .select::picker-icon { display: none; }
 .select::-ms-expand { display: none; }
 .select.sm { height: 34px; line-height: 32px; padding: 0 30px 0 12px; background-position: right 9px center; background-size: 14px; }

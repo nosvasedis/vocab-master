@@ -121,6 +121,17 @@ export function kit(c, out, t0) {
     wood({ f = 1800, at = 0, dur = 0.025, gain = 0.08, q = 6 }) {
       this.noise({ at, dur, gain, type: "bandpass", f, q, attack: 0.0008 });
     },
+    /** A warm rosewood marimba bar: sine body, wooden 4th overtone, and a soft felt transient. */
+    marimba({ f, at = 0, dur = 0.36, gain = 0.14 }) {
+      this.tone({ f, at, dur, type: "sine", gain, attack: 0.0018 });
+      this.tone({ f: f * 3.98, at, dur: Math.min(0.055, dur * 0.4), type: "sine", gain: gain * 0.26, attack: 0.001 });
+      this.tone({ f: f * 2, at, dur: dur * 0.45, type: "triangle", gain: gain * 0.16, attack: 0.002 });
+    },
+    /** A studio brass horn: detuned warm sawtooth through a bright-to-warm low-pass filter. */
+    brass({ f, at = 0, dur = 0.3, gain = 0.05, lp = 2400 }) {
+      this.tone({ f, at, dur, type: "sawtooth", gain, lp, attack: 0.014, detune: -4 });
+      this.tone({ f, at, dur, type: "triangle", gain: gain * 0.85, lp: lp * 0.85, attack: 0.012, detune: 5 });
+    },
     /** Paper fluttering: a few grains of noise whose band moves from f to `to` (a page turn, a riffle). */
     flutter({ at = 0, dur = 0.14, gain = 0.04, f = 1500, to = 4500, grains = 4 }) {
       const step = dur / grains;
@@ -281,7 +292,9 @@ export const SOUNDS = {
     k.tine({ f: hz(N.D6), at: 0.3, dur: 0.11, gain: 0.035 });
   } },
 
-  /* ── Games & lessons ───────────────────────────────────────── */
+  /* ── Games & lessons (D Lydian / D Major studio palette) ─────────
+     Harmonized with the "Paper & Tine" interface voice (D – A – F♯, with G♯ sparkle):
+     rosewood marimba, kalimba tines, glassy bells, warm wood knocks and studio brass. */
   tap: { bus: "sfx", dur: 0.1, wet: 0.08, gap: 35, vary: 50, play(k) {
     // The interface press, a size up for the projector: wood and the fifth.
     k.wood({ f: 1900, dur: 0.02, gain: 0.1, q: 5 });
@@ -296,119 +309,139 @@ export const SOUNDS = {
     k.wood({ f: 1300, at: 0.07, dur: 0.025, gain: 0.12, q: 4 });
   } },
   pop: { bus: "sfx", dur: 0.12, wet: 0.12, gap: 45, vary: 70, play(k) {
-    k.tone({ f: 700, slide: 1300, dur: 0.06, type: "sine", gain: 0.1 });
-    k.noise({ dur: 0.012, gain: 0.03, f: 5000 });
+    k.tone({ f: hz(N.D6), slide: hz(N.A6), dur: 0.065, type: "sine", gain: 0.095 });
+    k.wood({ f: 3400, dur: 0.014, gain: 0.045, q: 5 });
   } },
-  wordPop: { bus: "sfx", dur: 0.2, wet: 0.25, gap: 140, vary: 90, play(k) {
-    k.tone({ f: 620, slide: 1050, dur: 0.05, type: "sine", gain: 0.035 });
-    k.bell({ f: hz(N.E7), at: 0.03, dur: 0.14, gain: 0.012, index: 0.5 });
+  wordPop: { bus: "sfx", dur: 0.22, wet: 0.26, gap: 140, vary: 90, play(k) {
+    k.tone({ f: hz(N.Fs6), slide: hz(N.D7), dur: 0.055, type: "sine", gain: 0.036 });
+    k.tine({ f: hz(N.A6), at: 0.025, dur: 0.16, gain: 0.022, bright: 0.8 });
   } },
-  correct: { bus: "sfx", dur: 0.9, wet: 0.3, gap: 120, play(k) {
-    arp(k, [N.C6, N.E6, N.G6], { step: 0.07, dur: 0.4, gain: 0.11, bell: false });
-    k.bell({ f: hz(N.C7), at: 0.21, dur: 0.6, gain: 0.08 });
-    k.noise({ at: 0.2, dur: 0.3, gain: 0.012, type: "highpass", f: 7000, attack: 0.05 });
+  correct: { bus: "sfx", dur: 0.92, wet: 0.32, gap: 120, play(k) {
+    // Joyful D major / Lydian marimba lift + crystalline D7 chime.
+    [N.D6, N.Fs6, N.A6].forEach((m, i) => k.marimba({ f: hz(m), at: i * 0.065, dur: 0.36, gain: 0.11 }));
+    k.bell({ f: hz(N.D7), at: 0.2, dur: 0.65, gain: 0.08, ratio: 3.01, index: 1.3 });
+    k.tine({ f: hz(N.Fs7), at: 0.24, dur: 0.45, gain: 0.025, bright: 0.6 });
+    k.noise({ at: 0.2, dur: 0.26, gain: 0.011, type: "highpass", f: 7200, attack: 0.04 });
   } },
-  wrong: { bus: "sfx", dur: 0.5, wet: 0.12, gap: 150, play(k) {
-    k.tone({ f: hz(N.Ds4), slide: hz(N.D4), dur: 0.16, type: "triangle", gain: 0.1, lp: 1600 });
-    k.tone({ f: hz(N.As3), slide: hz(N.A3), at: 0.14, dur: 0.3, type: "triangle", gain: 0.1, lp: 1200 });
-    k.thump({ f: 150, to: 70, at: 0.14, dur: 0.15, gain: 0.08 });
+  wrong: { bus: "sfx", dur: 0.48, wet: 0.12, gap: 150, play(k) {
+    // Gentle wooden double-knock + soft minor step (clear, never harsh for children).
+    k.wood({ f: 950, dur: 0.028, gain: 0.09, q: 4 });
+    k.tone({ f: hz(N.F4), slide: hz(N.E4), dur: 0.15, type: "triangle", gain: 0.095, lp: 1500 });
+    k.tone({ f: hz(N.C4), slide: hz(N.B3), at: 0.13, dur: 0.3, type: "triangle", gain: 0.095, lp: 1150 });
+    k.thump({ f: 145, to: 68, at: 0.13, dur: 0.16, gain: 0.085 });
   } },
-  match: { bus: "sfx", dur: 0.7, wet: 0.3, gap: 120, play(k) {
-    k.bell({ f: hz(N.E6), dur: 0.4, gain: 0.1 });
-    k.bell({ f: hz(N.B6), at: 0.08, dur: 0.5, gain: 0.09 });
-    k.noise({ at: 0.08, dur: 0.25, gain: 0.01, type: "highpass", f: 8000, attack: 0.04 });
+  match: { bus: "sfx", dur: 0.72, wet: 0.32, gap: 120, play(k) {
+    k.bell({ f: hz(N.A5), dur: 0.38, gain: 0.095, index: 1.3 });
+    k.bell({ f: hz(N.E6), at: 0.075, dur: 0.45, gain: 0.09, index: 1.3 });
+    k.tine({ f: hz(N.D7), at: 0.15, dur: 0.5, gain: 0.045 });
+    k.noise({ at: 0.1, dur: 0.22, gain: 0.01, type: "highpass", f: 8000, attack: 0.03 });
   } },
   tick: { bus: "sfx", dur: 0.06, wet: 0.05, gap: 50, play(k) {
-    k.noise({ dur: 0.02, gain: 0.05, f: 2200, q: 4 });
-    k.tone({ f: 1050, dur: 0.03, type: "sine", gain: 0.05 });
+    k.wood({ f: 2200, dur: 0.018, gain: 0.07, q: 6 });
+    k.tone({ f: hz(N.A5), dur: 0.03, type: "sine", gain: 0.045 });
   } },
-  urgent: { bus: "sfx", dur: 0.1, wet: 0.05, gap: 50, play(k) {
-    k.noise({ dur: 0.025, gain: 0.07, f: 2800, q: 4 });
-    k.tone({ f: 1480, dur: 0.05, type: "triangle", gain: 0.07 });
+  urgent: { bus: "sfx", dur: 0.11, wet: 0.06, gap: 50, play(k) {
+    k.wood({ f: 2900, dur: 0.022, gain: 0.09, q: 5 });
+    k.tone({ f: hz(N.D6), dur: 0.055, type: "triangle", gain: 0.075 });
+    k.tine({ f: hz(N.A6), at: 0.015, dur: 0.07, gain: 0.035, bright: 0.7 });
   } },
   whoosh: { bus: "sfx", dur: 0.32, wet: 0.2, gap: 90, vary: 40, play(k) {
-    k.noise({ dur: 0.28, gain: 0.13, f: 500, sweep: 3000, q: 0.8, attack: 0.08 });
+    k.noise({ dur: 0.27, gain: 0.12, f: 480, sweep: 3200, q: 0.85, attack: 0.07 });
+    k.tine({ f: hz(N.A6), at: 0.1, dur: 0.18, gain: 0.022, bright: 0.4 });
   } },
-  back: { bus: "sfx", dur: 0.28, wet: 0.2, gap: 90, vary: 40, play(k) {
-    k.noise({ dur: 0.24, gain: 0.11, f: 3000, sweep: 500, q: 0.8, attack: 0.06 });
+  back: { bus: "sfx", dur: 0.28, wet: 0.18, gap: 90, vary: 40, play(k) {
+    k.noise({ dur: 0.24, gain: 0.1, f: 3000, sweep: 480, q: 0.85, attack: 0.05 });
+    k.tine({ f: hz(N.D6), at: 0.08, dur: 0.16, gain: 0.02, bright: 0.3 });
   } },
-  buzzer: { bus: "sfx", dur: 0.7, wet: 0.1, gap: 300, play(k) {
-    k.tone({ f: 150, dur: 0.55, type: "sawtooth", gain: 0.06, lp: 900, hold: 0.35 });
-    k.tone({ f: 151.5, dur: 0.55, type: "square", gain: 0.035, lp: 700, hold: 0.35 });
-    k.thump({ f: 120, to: 50, dur: 0.25, gain: 0.12 });
+  buzzer: { bus: "sfx", dur: 0.68, wet: 0.1, gap: 300, play(k) {
+    // Firm game-show buzzer with warm low-passed body instead of harsh buzz.
+    k.brass({ f: 146.8, dur: 0.54, gain: 0.065, lp: 820 });
+    k.tone({ f: 148.5, dur: 0.52, type: "square", gain: 0.028, lp: 640, hold: 0.32 });
+    k.thump({ f: 125, to: 52, dur: 0.26, gain: 0.13 });
   } },
-  win: { bus: "sfx", dur: 1.8, wet: 0.35, gap: 500, play(k) {
-    const seq = [[N.C5, 0], [N.E5, 0.1], [N.G5, 0.2], [N.C6, 0.3], [N.G5, 0.45], [N.C6, 0.55], [N.E6, 0.68]];
-    seq.forEach(([m, at], i) => k.mallet({ f: hz(m), at, dur: i === seq.length - 1 ? 0.8 : 0.25, gain: 0.12 }));
-    [N.C4, N.G4, N.E5].forEach((m) => k.tone({ f: hz(m), at: 0.68, dur: 1, type: "triangle", gain: 0.05, lp: 2200, attack: 0.02 }));
-    [N.C7, N.E7, N.G7].forEach((m, i) => k.bell({ f: hz(m), at: 0.72 + i * 0.06, dur: 0.6, gain: 0.04 }));
+  win: { bus: "sfx", dur: 1.85, wet: 0.36, gap: 500, play(k) {
+    // Triumphant D Major marimba cascade + warm studio pad + shimmering upper chimes.
+    const seq = [[N.D5, 0], [N.Fs5, 0.09], [N.A5, 0.18], [N.D6, 0.28], [N.A5, 0.42], [N.D6, 0.52], [N.Fs6, 0.64]];
+    seq.forEach(([m, at], i) => k.marimba({ f: hz(m), at, dur: i === seq.length - 1 ? 0.85 : 0.26, gain: 0.115 }));
+    [N.D4, N.A4, N.Fs5].forEach((m) => k.tone({ f: hz(m), at: 0.64, dur: 1.05, type: "triangle", gain: 0.048, lp: 2300, attack: 0.025 }));
+    [N.D7, N.Fs7, N.A7].forEach((m, i) => k.bell({ f: hz(m), at: 0.7 + i * 0.06, dur: 0.68, gain: 0.038, index: 1.1 }));
+    k.thump({ f: 135, to: 52, at: 0.64, dur: 0.28, gain: 0.14 });
   } },
-  points: { bus: "sfx", dur: 0.45, wet: 0.2, gap: 70, play(k) {
-    k.bell({ f: hz(N.B5), dur: 0.12, gain: 0.08, index: 1.2, ratio: 2 });
-    k.bell({ f: hz(N.E6), at: 0.07, dur: 0.35, gain: 0.08, index: 1.2, ratio: 2 });
+  points: { bus: "sfx", dur: 0.45, wet: 0.22, gap: 70, play(k) {
+    k.bell({ f: hz(N.A5), dur: 0.13, gain: 0.075, index: 1.1, ratio: 2 });
+    k.bell({ f: hz(N.E6), at: 0.065, dur: 0.34, gain: 0.08, index: 1.1, ratio: 2 });
+    k.tine({ f: hz(N.D7), at: 0.11, dur: 0.26, gain: 0.026, bright: 0.6 });
   } },
   pointsDown: { bus: "sfx", dur: 0.3, wet: 0.12, gap: 70, play(k) {
-    k.mallet({ f: hz(N.E5), dur: 0.1, gain: 0.07 });
-    k.mallet({ f: hz(N.B4), at: 0.07, dur: 0.18, gain: 0.06 });
+    k.marimba({ f: hz(N.E5), dur: 0.1, gain: 0.07 });
+    k.marimba({ f: hz(N.A4), at: 0.07, dur: 0.18, gain: 0.06 });
   } },
-  star: { bus: "sfx", dur: 0.7, wet: 0.35, gap: 120, play(k) {
-    arp(k, [N.G6, N.C7, N.E7], { step: 0.05, dur: 0.45, gain: 0.05 });
-    k.noise({ dur: 0.35, gain: 0.012, type: "highpass", f: 8000, attack: 0.03 });
+  star: { bus: "sfx", dur: 0.72, wet: 0.36, gap: 120, play(k) {
+    [N.A6, N.Cs7, N.D7, N.Fs7].forEach((m, i) => k.tine({ f: hz(m), at: i * 0.045, dur: 0.42, gain: 0.042 }));
+    k.bell({ f: hz(N.D7), at: 0.14, dur: 0.48, gain: 0.04, index: 0.9 });
+    k.noise({ dur: 0.32, gain: 0.011, type: "highpass", f: 8200, attack: 0.03 });
   } },
-  enter: { bus: "sfx", dur: 0.8, wet: 0.3, gap: 300, play(k) {
-    k.noise({ dur: 0.3, gain: 0.04, f: 400, sweep: 3500, attack: 0.1 });
-    arp(k, [N.G4, N.C5, N.E5, N.G5], { at: 0.12, step: 0.06, dur: 0.4, gain: 0.07, bell: false });
+  enter: { bus: "sfx", dur: 0.85, wet: 0.32, gap: 300, play(k) {
+    // Velvet portal bloom into Lingo Arcade: warm paper riffle + D Lydian chime rise.
+    k.flutter({ dur: 0.24, gain: 0.045, f: 700, to: 4200, grains: 5 });
+    [N.D5, N.A5, N.Fs6, N.Gs6, N.A6].forEach((m, i) => k.tine({ f: hz(m), at: 0.1 + i * 0.055, dur: 0.45, gain: 0.05 }));
+    k.bell({ f: hz(N.D7), at: 0.38, dur: 0.42, gain: 0.035, index: 0.9 });
   } },
   /* ── Showtime (arcade/showtime.js): title screens, round cards, countdowns, end screens ── */
-  intro: { bus: "sfx", dur: 1.8, wet: 0.35, gap: 600, play(k) {
-    k.noise({ dur: 0.55, gain: 0.07, f: 300, sweep: 5000, q: 0.7, attack: 0.4 });
-    k.thump({ f: 120, to: 45, at: 0.5, dur: 0.4, gain: 0.22 });
-    [[N.C5, 0.5], [N.G5, 0.62], [N.C6, 0.74], [N.E6, 0.86]].forEach(([m, at]) => k.mallet({ f: hz(m), at, dur: 0.3, gain: 0.1 }));
-    [N.C4, N.G4, N.E5, N.C6].forEach((m) => k.tone({ f: hz(m), at: 0.98, dur: 0.7, type: "triangle", gain: 0.045, lp: 2600, attack: 0.02 }));
-    [N.G6, N.C7, N.E7].forEach((m, i) => k.bell({ f: hz(m), at: 1.0 + i * 0.07, dur: 0.6, gain: 0.04 }));
+  intro: { bus: "sfx", dur: 1.85, wet: 0.36, gap: 600, play(k) {
+    // Cinematic game-show title reveal in D Lydian.
+    k.noise({ dur: 0.5, gain: 0.065, f: 320, sweep: 5200, q: 0.75, attack: 0.36 });
+    k.thump({ f: 130, to: 46, at: 0.48, dur: 0.42, gain: 0.22 });
+    [[N.D5, 0.48], [N.A5, 0.6], [N.D6, 0.72], [N.Fs6, 0.84]].forEach(([m, at]) => k.marimba({ f: hz(m), at, dur: 0.32, gain: 0.1 }));
+    [N.D4, N.A4, N.Fs5, N.D6].forEach((m) => k.tone({ f: hz(m), at: 0.96, dur: 0.78, type: "triangle", gain: 0.042, lp: 2600, attack: 0.025 }));
+    [N.A6, N.D7, N.Fs7].forEach((m, i) => k.bell({ f: hz(m), at: 0.98 + i * 0.065, dur: 0.65, gain: 0.038, index: 1 }));
   } },
-  swoosh: { bus: "sfx", dur: 0.6, wet: 0.25, gap: 200, play(k) {
-    k.noise({ dur: 0.5, gain: 0.12, f: 350, sweep: 4200, q: 0.9, attack: 0.18 });
-    k.thump({ f: 95, to: 50, at: 0.3, dur: 0.22, gain: 0.12 });
-    k.bell({ f: hz(N.G6), at: 0.32, dur: 0.25, gain: 0.03 });
+  swoosh: { bus: "sfx", dur: 0.6, wet: 0.26, gap: 200, play(k) {
+    k.noise({ dur: 0.46, gain: 0.11, f: 360, sweep: 4400, q: 0.9, attack: 0.16 });
+    k.thump({ f: 105, to: 48, at: 0.28, dur: 0.22, gain: 0.13 });
+    k.tine({ f: hz(N.A6), at: 0.3, dur: 0.26, gain: 0.04 });
   } },
-  count: { bus: "sfx", dur: 0.3, wet: 0.15, gap: 200, play(k) {
-    k.tone({ f: hz(N.A5), dur: 0.2, type: "triangle", gain: 0.12 });
-    k.thump({ f: 140, to: 60, dur: 0.14, gain: 0.1 });
+  count: { bus: "sfx", dur: 0.3, wet: 0.16, gap: 200, play(k) {
+    k.marimba({ f: hz(N.A5), dur: 0.22, gain: 0.11 });
+    k.thump({ f: 145, to: 62, dur: 0.14, gain: 0.11 });
   } },
-  go: { bus: "sfx", dur: 0.7, wet: 0.3, gap: 300, play(k) {
-    k.tone({ f: hz(N.A6), dur: 0.5, type: "triangle", gain: 0.11, hold: 0.15 });
-    k.tone({ f: hz(N.E6), dur: 0.5, type: "sine", gain: 0.08, hold: 0.15 });
-    k.noise({ dur: 0.35, gain: 0.05, f: 900, sweep: 6000, attack: 0.02 });
-    k.thump({ f: 160, to: 50, dur: 0.22, gain: 0.16 });
+  go: { bus: "sfx", dur: 0.72, wet: 0.32, gap: 300, play(k) {
+    k.marimba({ f: hz(N.D6), dur: 0.52, gain: 0.11 });
+    k.bell({ f: hz(N.A6), dur: 0.56, gain: 0.07, index: 1.1 });
+    k.noise({ dur: 0.34, gain: 0.048, f: 900, sweep: 6400, attack: 0.02 });
+    k.thump({ f: 165, to: 50, dur: 0.24, gain: 0.17 });
   } },
-  turn: { bus: "sfx", dur: 0.5, wet: 0.3, gap: 250, play(k) {
-    k.bell({ f: hz(N.E6), dur: 0.3, gain: 0.06, index: 1 });
-    k.bell({ f: hz(N.A6), at: 0.09, dur: 0.4, gain: 0.06, index: 1 });
+  turn: { bus: "sfx", dur: 0.48, wet: 0.3, gap: 250, play(k) {
+    k.tine({ f: hz(N.Fs6), dur: 0.28, gain: 0.055 });
+    k.tine({ f: hz(N.A6), at: 0.085, dur: 0.36, gain: 0.06 });
   } },
   drumroll: { bus: "sfx", dur: 1.9, wet: 0.2, gap: 900, play(k) {
-    for (let i = 0; i < 26; i++) k.noise({ at: i * 0.055, dur: 0.05, gain: 0.03 + i * 0.002, f: 1400, q: 1.1 });
-    k.thump({ f: 110, to: 45, at: 1.45, dur: 0.35, gain: 0.22 });
-    k.noise({ at: 1.45, dur: 0.4, gain: 0.07, type: "highpass", f: 5000, attack: 0.005 });
+    for (let i = 0; i < 24; i++) {
+      const p = i / 23;
+      k.noise({ at: i * 0.058, dur: 0.048, gain: 0.028 + p * 0.055, f: 1350 + p * 450, q: 1.2 });
+    }
+    k.thump({ f: 118, to: 45, at: 1.44, dur: 0.38, gain: 0.23 });
+    k.noise({ at: 1.44, dur: 0.42, gain: 0.065, type: "highpass", f: 5200, attack: 0.005 });
   } },
-  fanfare: { bus: "sfx", dur: 2, wet: 0.35, gap: 900, play(k) {
-    const seq = [[N.G4, 0, 0.14], [N.C5, 0.15, 0.14], [N.E5, 0.3, 0.14], [N.G5, 0.45, 0.38], [N.E5, 0.86, 0.14], [N.G5, 1.0, 0.85]];
-    seq.forEach(([m, at, d]) => { k.tone({ f: hz(m), at, dur: d, type: "sawtooth", gain: 0.035, lp: 2400, attack: 0.012 }); k.tone({ f: hz(m + 12), at, dur: d, type: "square", gain: 0.012, lp: 3000, attack: 0.012 }); });
-    [N.C4, N.G4, N.E5].forEach((m) => k.tone({ f: hz(m), at: 1.0, dur: 0.9, type: "triangle", gain: 0.05, lp: 2000, attack: 0.03 }));
-    [N.C7, N.E7, N.G7].forEach((m, i) => k.bell({ f: hz(m), at: 1.05 + i * 0.07, dur: 0.7, gain: 0.035 }));
-    k.thump({ f: 130, to: 50, at: 1.0, dur: 0.3, gain: 0.16 });
+  fanfare: { bus: "sfx", dur: 2, wet: 0.36, gap: 900, play(k) {
+    // Grand studio brass + chord bed + sparkling bell victory fanfare in D Major.
+    const seq = [[N.A4, 0, 0.14], [N.D5, 0.15, 0.14], [N.Fs5, 0.3, 0.14], [N.A5, 0.45, 0.36], [N.Fs5, 0.85, 0.14], [N.A5, 1.0, 0.88]];
+    seq.forEach(([m, at, d]) => k.brass({ f: hz(m), at, dur: d, gain: 0.042, lp: 2600 }));
+    [N.D4, N.A4, N.Fs5].forEach((m) => k.tone({ f: hz(m), at: 1.0, dur: 0.92, type: "triangle", gain: 0.048, lp: 2100, attack: 0.03 }));
+    [N.D7, N.Fs7, N.A7].forEach((m, i) => k.bell({ f: hz(m), at: 1.04 + i * 0.065, dur: 0.72, gain: 0.036, index: 1 }));
+    k.thump({ f: 135, to: 50, at: 1.0, dur: 0.3, gain: 0.17 });
   } },
   reveal: { bus: "sfx", dur: 0.6, wet: 0.3, gap: 150, play(k) {
-    k.noise({ dur: 0.25, gain: 0.05, f: 600, sweep: 3500, attack: 0.05 });
-    k.mallet({ f: hz(N.G5), at: 0.18, dur: 0.35, gain: 0.11 });
-    k.bell({ f: hz(N.D7), at: 0.2, dur: 0.35, gain: 0.03 });
+    k.noise({ dur: 0.24, gain: 0.048, f: 620, sweep: 3600, attack: 0.04 });
+    k.marimba({ f: hz(N.A5), at: 0.17, dur: 0.36, gain: 0.11 });
+    k.bell({ f: hz(N.Fs7), at: 0.19, dur: 0.36, gain: 0.032, index: 0.9 });
   } },
-  sparkle: { bus: "sfx", dur: 0.6, wet: 0.35, gap: 120, vary: 50, play(k) {
-    [N.E7, N.G7, N.B7, N.E8].forEach((m, i) => k.bell({ f: hz(m), at: i * 0.045, dur: 0.3, gain: 0.025, index: 0.8 }));
+  sparkle: { bus: "sfx", dur: 0.6, wet: 0.36, gap: 120, vary: 50, play(k) {
+    [N.Fs7, N.Gs7, N.A7, N.D8].forEach((m, i) => k.tine({ f: hz(m), at: i * 0.045, dur: 0.32, gain: 0.028, bright: 0.7 }));
   } },
   exit: { bus: "sfx", dur: 0.5, wet: 0.2, gap: 300, play(k) {
-    k.noise({ dur: 0.25, gain: 0.035, f: 3000, sweep: 400, attack: 0.04 });
-    arp(k, [N.G5, N.E5, N.C5], { step: 0.06, dur: 0.25, gain: 0.05, bell: false });
+    k.noise({ dur: 0.24, gain: 0.032, f: 3000, sweep: 420, attack: 0.04 });
+    [N.A5, N.Fs5, N.D5].forEach((m, i) => k.marimba({ f: hz(m), at: i * 0.06, dur: 0.26, gain: 0.055 }));
   } },
 };
 
