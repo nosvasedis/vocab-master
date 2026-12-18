@@ -7,6 +7,8 @@ import { actions } from "../actions.js";
 import { segmented } from "../ui.js";
 import { $, esc, icon, plural, toast, askAi, aiErrorToast, segHtml, switchHtml, stepperHtml, owl, owlHead, loadLessonJson, pageTag, askClassMemory, classMemoryFor } from "./studio-common.js";
 import { greekDefault, OPTIONS, teachingFor, groupFor, classKey } from "../../studio/teaching.js";
+import { openDaily } from "./daily.js";
+import { timeBox, revisionTask } from "../../studio/daily-teaching.js";
 import { reviewWords } from "../../studio/class-memory.js";
 import { unitWords, SECTION_LABEL } from "../../studio/unit-context.js";
 import { chooseUnitWords, normalizeChoice, WORD_MODES, SECTION_KEYS } from "../../studio/word-choice.js";
@@ -105,6 +107,7 @@ function build() {
   $("asText").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send($("asText").value); } });
   $("asText").addEventListener("input", (e) => { autoGrow(e.target); $("asForm").classList.toggle("ready", !!e.target.value.trim()); });
   $("asMessages").addEventListener("click", (e) => {
+    if (e.target.closest("[data-open-daily]")) { dailyAssistant(); return; }
     const repeat = e.target.closest("[data-repeat]");
     if (repeat && !as.thinking) {
       const plan = savedFormat(repeat.dataset.repeat, repeat.dataset.next === "true");
@@ -159,6 +162,10 @@ async function send(text) {
   // A new kind of thing (or a dictation of either kind) starts a new plan; anything else refines the current one.
   const base = partial.kind || partial.dictationChoice || !as.plan ? {} : as.plan;
   let plan = { ...base, ...partial, ...(partial.grammar && base.grammar ? { grammar: [...new Set([...base.grammar, ...partial.grammar])] } : {}) };
+  if (partial.levelId || partial.skills || partial.dropSkills || partial.items || partial.length) {
+    delete plan.habit;
+    delete plan.minutes;
+  }
   if (needsAi(text, partial) && isAiReady()) {
     as.thinking = true;
     renderMessages();
@@ -220,10 +227,11 @@ function renderMessages() {
           const title = level[0] + " · Group " + groupFor(level) + " · " + KINDS[saved.kind].label;
           return `<button type="button" class="chip" data-repeat="${level}" data-next="${!!next}">${esc(title)} · ${next ? "Same format for Unit " + next.source.units[0] : "Repeat format"}</button>`;
         }).join("")}</div>
+        <button type="button" class="chip" data-open-daily>Today’s teaching · 7 shortcuts</button>
         <p class="as-hero-el" lang="el">Γράψτε μου στα αγγλικά ή στα ελληνικά.</p>
       </div>`
     : "";
-  $("asMessages").innerHTML = hero + as.messages.map(bubble).join("") + (as.thinking ? `<div class="as-msg assistant"><span class="as-avatar">${owlHead()}</span><div class="as-bubble as-typing"><span class="as-name">Lingo is thinking</span><span class="as-dots"><i></i><i></i><i></i></span></div></div>` : "");
+  $("asMessages").innerHTML = hero + as.messages.map(bubble).join("") + (as.thinking ? `<div class="as-msg assistant"><span class="as-avatar"><img src="assets/teacher/motion-thinking.svg" width="38" height="38" alt=""></span><div class="as-bubble as-typing"><span class="as-name">Lingo is thinking</span><span class="as-dots"><i></i><i></i><i></i></span></div></div>` : "");
   $("asMessages").scrollTop = $("asMessages").scrollHeight;
   $("asSuggest").innerHTML = intro ? "" : suggestions().slice(0, 3).map(([s]) => `<button type="button" class="chip" data-suggest="${esc(s)}">${icon("sparkles", "i-xs")}${esc(s)}</button>`).join("");
 }
@@ -396,6 +404,10 @@ function onPlanClick(e) {
   const b = e.target.closest("button");
   if (!b) return;
   if (b.hasAttribute("data-teach-edit")) { actions.openSettings({ tab: "teaching", levelId: p.levelId }); return; }
+  if (b.dataset.kind || b.dataset.level || b.dataset.skill) {
+    delete p.habit;
+    delete p.minutes;
+  }
   if (b.dataset.kind) p.kind = b.dataset.kind;
   if (b.dataset.level) { p.levelId = b.dataset.level; p.greek = greekDefault(p.levelId); }
   if (b.dataset.src) p.source = b.dataset.src === "unit" ? { kind: "unit", bookId: p.source?.bookId || context().bookId || "CPP1", units: p.source?.units?.length ? p.source.units : [context().unit || 1] } : { kind: "topic", topic: p.grammar?.join(", ") || "" };
@@ -419,6 +431,7 @@ function onPlanClick(e) {
     const d = Number(b.dataset.step);
     if (name === "count") p.count = Math.max(3, Math.min(15, (p.count || dictationDefaults(p.levelId || "B_SENIOR").count) + d));
     // Auto ↔ 3 … 12 questions in each part.
+    if (name === "items") delete p.minutes;
     if (name === "items") p.items = !p.items ? (d > 0 ? 3 : undefined) : p.items + d < 3 ? undefined : Math.min(12, p.items + d);
     if (name === "wcount") { const c = planChoice(p); p.vocab = { ...c, count: Math.max(3, Math.min(60, c.count + d)) }; }
   }
@@ -500,7 +513,14 @@ export function planToTestSpec(p) {
   const spec = testDefaults(levelId, length);
   if (p.skills?.length) {
     const seen = {};
-    spec.parts = p.skills.map((s) => {
+    spec.parts = p.skills.map((s, i) => {
+      if (p.minutes && s==="vocabulary") return makePart(s, revisionTask(levelId,i),levelId);
+      if (p.habit?.tasks[i]) {
+        const part = makePart(s, p.habit.tasks[i], levelId);
+        const n = p.habit.items[i];
+        if (part.items > 1 && Number.isInteger(n) && n >= 3 && n <= 12) part.items = n;
+        return part;
+      }
       seen[s] = (seen[s] || 0) + 1;
       const preset = presetParts("full", levelId).filter((x) => x.skill === s);
       return makePart(s, (preset[seen[s] - 1] || preset[0])?.task || defaultTask(s, levelId), levelId);
@@ -508,6 +528,7 @@ export function planToTestSpec(p) {
   }
   // "5 questions each": every part with questions gets that many.
   if (p.items) spec.parts.forEach((part) => { if (part.items > 1) part.items = p.items; });
+  if (p.minutes) timeBox(spec,p.minutes);
   return { ...spec, difficulty: p.difficulty || "level", grammar: p.grammar || [], versions: p.versions || 1, greek: p.greek !== false, topic: p.note || "", title: p.title || "", pictures: p.pictures !== false };
 }
 
@@ -597,7 +618,20 @@ export function renderAssistantView() {
 }
 
 /** From the Home screen: open the assistant and send the teacher's request. */
+export function dailyAssistant() {
+  if (as.thinking) return;
+  openDaily(context(), (plan, label) => {
+    if (!built) build();
+    actions.go("assistant");
+    as.plan=completePlan(plan);
+    as.messages.push({role:"teacher", text:label});
+    respond();
+    refreshKeyWords();
+  }, level=>savedFormat(level));
+}
+
 export function askAssistant(text) {
+  if (!built) build();
   actions.go("assistant");
   if (String(text || "").trim()) send(text);
 }

@@ -1,3 +1,4 @@
+import { sentenceGuidance } from "./sentence-coach.js";
 /* Enumerated preferences only: no names, pupil records or free-form notes in model instructions. */
 export const TEACHING_KEY = "vm_teaching_v1";
 export const BANDS = {
@@ -75,6 +76,7 @@ export function teachingBrief(level, kind = "worksheet", store = readTeaching())
   };
   return [
     "TEACHING GUIDE (" + band + "). Use only where compatible with explicit teacher choices, task rules, supplied sources, language restrictions and output schema.",
+    sentenceGuidance(level),
     goal, SUPPORT[p.support], FOCUS[p.focus], specific[kind] || specific.worksheet,
     kind === "vocabulary" ? "" : examGoal(level, p.goal),
     p.theme === "varied" ? "" : "For otherwise unspecified contexts prefer " + OPTIONS.theme[p.theme] + ".",

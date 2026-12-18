@@ -1,6 +1,8 @@
 /* Read-aloud dictation — a step-by-step maker (like the Test Maker, in its own green): the words, the style, the
  * class and the sentences, then who writes them and how they are read; the last step is the paper with the
  * read-aloud player, print / PDF / Word for the student sheet, the teacher copy and the wall strips. */
+import { recentSentences } from "../../studio/sentence-coach.js";
+import { schoolYearStart } from "../../studio/class-memory.js";
 import { groupFor } from "../../studio/teaching.js";
 import { CLASS_PROFILES, lookupCoursebookWord, downloadBlob } from "../../app.js";
 import { state, prefs, LEVEL_COLORS, on } from "../state.js";
@@ -9,7 +11,7 @@ import { productFileName } from "../../studio/file-names.js";
 import {
   $, esc, icon, plural, toast, createSourcePicker, createPaper, fitPaper, askAi, aiErrorToast, profileBlock, levelLabel,
   makePicFor, safePaperHtml, pageControlsHtml, wirePageControls, printHtml, exportPdf, exportWord, packPdf, packWord, packBytes, savePack, recentDocs, saveDoc, segHtml, switchHtml, stepperHtml, owl, busyOverlay,
-  wizardNav, createWizard, classMemoryBrief,
+  wizardNav, createWizard, classMemoryBrief, classMemoryOn,
 } from "./studio-common.js";
 import { segmented, withBusy, setNavProgress } from "../ui.js";
 import { dictationDefaults, dictationPrompt, bookSentences, buildDictationDoc, readAloudLines, dictationScore } from "../../studio/dictation.js";
@@ -244,6 +246,14 @@ function build() {
   });
   $("dcReady").addEventListener("click", (e) => { const b = e.target.closest("#dcGenerate"); if (b) generate(b); });
   $("dcOutline").addEventListener("click", (e) => {
+    const rating=e.target.closest("[data-sentence-feedback]")?.dataset.sentenceFeedback;
+    if (rating && dc.doc && classMemoryOn()) {
+      if (dc.doc.meta.sentenceFeedback===rating) delete dc.doc.meta.sentenceFeedback;
+      else dc.doc.meta.sentenceFeedback=rating;
+      saveDoc(dc.doc);
+      renderOutline();
+      return;
+    }
     const again = e.target.closest("[data-again]");
     if (again) { generate(again); return; }
   });
@@ -434,6 +444,7 @@ function renderOutline() {
     </div>
     <ol class="mk-outline-parts">${(sec.sentences || []).map((x, i) => `<li><div class="mk-op-row"><span class="mk-op-ico">${i + 1}</span><span class="mk-op-t"><b>${dc.sheet === "teacher" ? esc(x.text || "") : "Sentence " + (i + 1)}</b></span><span></span></div></li>`).join("")}</ol>
     <div class="mk-outline-acts">
+      ${classMemoryOn() ? `<div><small>Sentence difficulty · tap again to clear</small><div class="kind-chips">${[["hard","Too hard"],["right","Just right"]].map(([value,label])=>`<button type="button" data-sentence-feedback="${value}" class="chip${d.meta?.sentenceFeedback===value?" active":""}" aria-pressed="${d.meta?.sentenceFeedback===value}">${label}</button>`).join("")}</div></div>` : ""}
       <button type="button" class="btn btn-secondary btn-sm" data-again>${icon("refresh", "i-sm")}Make it again</button>
       <button type="button" class="btn btn-ghost btn-sm" data-mk-go="1">${icon("layers", "i-sm")}Another style</button>
     </div>`;
@@ -498,7 +509,8 @@ async function generate(btn) {
   const pictureWords = words.filter((w) => picFor(w.english)).map((w) => w.english);
   if (s.style === "picture" && pictureWords.length < 3) { toast("Picture dictation needs 3+ words that have word-bank pictures.", "warn"); return; }
   const spec = { ...s, grammar: [...s.grammar, ...(s.grammarOwn?.trim() ? [grammarLabel(s.grammarOwn)] : [])] };
-  const ctx = { meta: { ...sel.meta, label: sel.label, classLabel: levelLabel(s.levelId) }, picFor };
+  const ctx = { meta: { ...sel.meta, label: sel.label, classLabel: levelLabel(s.levelId) }, picFor,
+    seen: classMemoryOn() && s.source==="ai" ? recentSentences(recentDocs("dictation"),s.levelId,groupFor(s.levelId),schoolYearStart()) : new Set() };
   // "Make it again" replaces the open dictation in the Library; "Make my dictation" adds a new one.
   const sameClass = dc.doc?.meta?.classProfile === s.levelId && (dc.doc.meta.teachingGroup || 1) === groupFor(s.levelId);
   const againId = sameClass && btn?.dataset?.again !== undefined ? dc.doc.id : null;
@@ -516,14 +528,15 @@ async function generate(btn) {
         if (!raw.sentences.length) { toast("These words have no book sentences — try AI-written sentences.", "warn"); return; }
         if (s.style === "dictogloss" || s.style === "running") raw.text = raw.sentences.map((x) => x.text).join(" ");
       } else {
-        const { system, user } = dictationPrompt(spec, words, { profileBlock: [profileBlock(s.levelId, "dictation"), classMemoryBrief(s.levelId, words)].filter(Boolean).join("\n"), pictureWords, avoid: btn?.dataset?.again !== undefined ? (dc.doc?.sections?.[0]?.sentences || []).map((x) => x.text).filter(Boolean).slice(0, 15) : [] });
+        const { system, user } = dictationPrompt(spec, words, { profileBlock: [profileBlock(s.levelId, "dictation"), classMemoryBrief(s.levelId, words)].filter(Boolean).join("\n"), pictureWords, avoid: againId ? (dc.doc?.sections?.[0]?.sentences || []).map((x) => x.text).filter(Boolean).slice(0, 15) : [] });
         raw = await askAi(system, user);
         const first = buildDictationDoc(spec, raw, words, ctx);
-        const bad = first.sections[0].problems;
+        // Editorial advice can rank existing drafts, but never start an extra provider call.
+        const bad = first.sections[0].problems.filter(p=>!first.sections[0].advice.includes(p));
         const short = !connectedStyle() && first.sections[0].sentences.length < spec.count;
         // One retry when sentences are missing or many miss the brief; the better of the two is kept.
         if (short || !first.sections[0].sentences.length || bad.length >= Math.max(2, Math.ceil(first.sections[0].sentences.length / 3))) {
-          const hint = [short ? `Write EXACTLY ${spec.count} sentences — last time there were only ${first.sections[0].sentences.length}.` : "", bad.length ? `Fix these problems:\n${bad.join("\n")}` : ""].filter(Boolean).join("\n");
+          const hint = [short ? `Write EXACTLY ${spec.count} sentences — last time there were only ${first.sections[0].sentences.length}.` : "", bad.length ? `Fix these problems:\n${first.sections[0].problems.join("\n")}` : ""].filter(Boolean).join("\n");
           const again = await askAi(system, user, { retryHint: hint });
           const second = buildDictationDoc(spec, again, words, ctx);
           if (dictationScore(second) > dictationScore(first)) raw = again;

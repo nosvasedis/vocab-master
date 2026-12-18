@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320"><g fill="none" stroke="#302361" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(22 17)" class="">
+<svg width="240" height="280" overflow="visible" fill="black" stroke="none" class="lingo-svg" viewBox="0 0 240 280" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="lgHead7" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="#a48bff"/><stop offset=".55" stop-color="#7457f5"/><stop offset="1" stop-color="#5236d6"/></radialGradient>
+    <radialGradient id="lgBody7" cx=".4" cy=".25" r=".9"><stop offset="0" stop-color="#a48bff"/><stop offset=".5" stop-color="#7457f5"/><stop offset="1" stop-color="#5236d6"/></radialGradient>
+    <linearGradient id="lgWing7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a4cf0"/><stop offset="1" stop-color="#4329c4"/></linearGradient>
+    <linearGradient id="lgBelly7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7e6"/><stop offset="1" stop-color="#ffe2b3"/></linearGradient>
+    <linearGradient id="lgBeak7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc24a"/><stop offset="1" stop-color="#f08a12"/></linearGradient>
+    <radialGradient id="lgIris7" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ffd66b"/><stop offset="1" stop-color="#f39a1e"/></radialGradient>
+  </defs>
+  <ellipse class="lg-shadow" cx="120" cy="270" rx="64" ry="8" fill="#1d1640" opacity=".14"/>
+  <g class="lg-root"><g class="lg-breath">
+    <g fill="url(#lgBeak7)" stroke="#a14f08" stroke-width="2.2">
+    <ellipse cx="91" cy="262" rx="6" ry="7.5"/><ellipse cx="109" cy="262" rx="6" ry="7.5"/><ellipse cx="100" cy="264" rx="6.5" ry="8"/></g><g fill="url(#lgBeak7)" stroke="#a14f08" stroke-width="2.2">
+    <ellipse cx="131" cy="262" rx="6" ry="7.5"/><ellipse cx="149" cy="262" rx="6" ry="7.5"/><ellipse cx="140" cy="264" rx="6.5" ry="8"/></g>
+    <path d="M120 128 C170 128 194 168 192 206 C190 244 160 266 120 266 C80 266 50 244 48 206 C46 168 70 128 120 128Z" fill="url(#lgBody7)" stroke="#2e1c6b" stroke-width="3"/>
+    <ellipse cx="120" cy="170" rx="66" ry="18" fill="#5236d6" opacity=".55"/>
+    <ellipse cx="120" cy="214" rx="48" ry="44" fill="url(#lgBelly7)"/>
+    <path d="M93 198 q7 7 14 0 M113 198 q7 7 14 0 M133 198 q7 7 14 0 M83 216 q7 7 14 0 M103 216 q7 7 14 0 M123 216 q7 7 14 0 M143 216 q7 7 14 0 M93 234 q7 7 14 0 M113 234 q7 7 14 0 M133 234 q7 7 14 0" stroke="#e9bd84" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+    <g class="lg-wing lg-wing-l" transform="rotate(55 60 185)"><g class="lg-wing-in lg-wing-l-in">
+  <path d="M66 156 C40 164 27 194 31 226 C33 242 41 252 50 256 C52 248 56 245 61 247 C61 240 64 237 69 237
+           C72 222 76 200 76 180 C76 167 72 159 66 156Z" fill="url(#lgWing7)" stroke="#2e1c6b" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M60 176 C50 192 46 212 49 234 M68 184 C62 200 60 216 62 232" stroke="#8f78ff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/></g></g>
+    <g class="lg-wing lg-wing-r"><g class="lg-wing-in lg-wing-r-in"><g transform="matrix(-1 0 0 1 240 0)">
+  <path d="M66 156 C40 164 27 194 31 226 C33 242 41 252 50 256 C52 248 56 245 61 247 C61 240 64 237 69 237
+           C72 222 76 200 76 180 C76 167 72 159 66 156Z" fill="url(#lgWing7)" stroke="#2e1c6b" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M60 176 C50 192 46 212 49 234 M68 184 C62 200 60 216 62 232" stroke="#8f78ff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/></g></g></g>
+    <g class="lg-head-idle" transform="rotate(-9 120 165)"><g class="lg-head-talk"><g class="lg-head">
+      <g class="lg-tuft lg-tuft-l"><path d="M54 62 C44 46 40 30 42 16 C56 26 70 38 82 50Z" fill="#5236d6" stroke="#2e1c6b" stroke-width="3" stroke-linejoin="round"/></g>
+      <g class="lg-tuft lg-tuft-r"><path d="M186 62 C196 46 200 30 198 16 C184 26 170 38 158 50Z" fill="#5236d6" stroke="#2e1c6b" stroke-width="3" stroke-linejoin="round"/></g>
+      <path d="M120 26 C176 26 212 58 212 104 C212 150 172 180 120 180 C68 180 28 150 28 104 C28 58 64 26 120 26Z" fill="url(#lgHead7)" stroke="#2e1c6b" stroke-width="3"/>
+      <ellipse cx="88" cy="50" rx="28" ry="12" fill="#fff" opacity=".16" transform="rotate(-18 88 50)"/>
+      <path d="M38 118 q6 4 10 0 M40 132 q6 4 10 0 M202 118 q-6 4 -10 0 M200 132 q-6 4 -10 0" stroke="#5236d6" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/>
+      <path d="M120 74 C104 62 72 62 56 76 C38 92 40 128 58 144 C74 158 100 156 112 160 Q120 166 128 160 C140 156 166 158 182 144 C200 128 202 92 184 76 C168 62 136 62 120 74Z" fill="#f1eaff"/>
+
+  <g class="lg-eye lg-eye-l">
+    <clipPath id="lgEyel7"><circle cx="86" cy="110" r="30"/></clipPath>
+    <g class="lg-eye-open" visibility="hidden">
+    <circle cx="86" cy="110" r="33" fill="#ddd0ff"/>
+    <circle cx="86" cy="110" r="30" fill="#fff" stroke="#2e1c6b" stroke-width="2.5"/>
+    <g clip-path="url(#lgEyel7)">
+      <g class="lg-look" transform="translate(4 3)"><g class="lg-iris" data-cx="86" data-cy="110">
+        <circle cx="86" cy="112" r="18" fill="url(#lgIris7)"/>
+        <circle cx="86" cy="112" r="11.5" fill="#22143f"/>
+        <circle cx="80" cy="105" r="5.5" fill="#fff"/>
+        <circle cx="91" cy="117" r="2.4" fill="#fff" opacity=".9"/>
+      </g></g>
+      <g class="lg-lid-low" visibility="hidden" data-ox="86" data-oy="142">
+        <path d="M52 144 V112 Q86 76 120 112 V144Z" fill="#ddd0ff"/>
+      </g>
+      <g class="lg-lid" visibility="hidden" data-ox="86" data-oy="78">
+        <path d="M52 78 H120 V138 Q86 150 52 138Z" fill="#8a70ff"/>
+        <path d="M55 139 Q86 148 117 139" stroke="#3a2490" stroke-width="3" fill="none" stroke-linecap="round"/>
+      </g>
+      <g class="lg-blink" visibility="hidden" data-ox="86" data-oy="78">
+        <path d="M52 78 H120 V138 Q86 150 52 138Z" fill="#8a70ff"/>
+        <path d="M55 139 Q86 148 117 139" stroke="#3a2490" stroke-width="3" fill="none" stroke-linecap="round"/>
+      </g>
+    </g>
+    </g>
+    <path class="lg-eye-happy" d="M65 118 Q86 88 107 118" stroke="#2e1c6b" stroke-width="7" fill="none" stroke-linecap="round" opacity="1"/>
+  </g>
+  <g class="lg-eye lg-eye-r">
+    <clipPath id="lgEyer7"><circle cx="154" cy="110" r="30"/></clipPath>
+    <g class="lg-eye-open" visibility="hidden">
+    <circle cx="154" cy="110" r="33" fill="#ddd0ff"/>
+    <circle cx="154" cy="110" r="30" fill="#fff" stroke="#2e1c6b" stroke-width="2.5"/>
+    <g clip-path="url(#lgEyer7)">
+      <g class="lg-look" transform="translate(4 3)"><g class="lg-iris" data-cx="154" data-cy="110">
+        <circle cx="154" cy="112" r="18" fill="url(#lgIris7)"/>
+        <circle cx="154" cy="112" r="11.5" fill="#22143f"/>
+        <circle cx="148" cy="105" r="5.5" fill="#fff"/>
+        <circle cx="159" cy="117" r="2.4" fill="#fff" opacity=".9"/>
+      </g></g>
+      <g class="lg-lid-low" visibility="hidden" data-ox="154" data-oy="142">
+        <path d="M120 144 V112 Q154 76 188 112 V144Z" fill="#ddd0ff"/>
+      </g>
+      <g class="lg-lid" visibility="hidden" data-ox="154" data-oy="78">
+        <path d="M120 78 H188 V138 Q154 150 120 138Z" fill="#8a70ff"/>
+        <path d="M123 139 Q154 148 185 139" stroke="#3a2490" stroke-width="3" fill="none" stroke-linecap="round"/>
+      </g>
+      <g class="lg-blink" visibility="hidden" data-ox="154" data-oy="78">
+        <path d="M120 78 H188 V138 Q154 150 120 138Z" fill="#8a70ff"/>
+        <path d="M123 139 Q154 148 185 139" stroke="#3a2490" stroke-width="3" fill="none" stroke-linecap="round"/>
+      </g>
+    </g>
+    </g>
+    <path class="lg-eye-happy" d="M133 118 Q154 88 175 118" stroke="#2e1c6b" stroke-width="7" fill="none" stroke-linecap="round" opacity="1"/>
+  </g>
+      <g class="lg-brow lg-brow-l"><path d="M64 76 Q84 66 104 74" stroke="#3a2490" stroke-width="7" fill="none" stroke-linecap="round"/></g>
+      <g class="lg-brow lg-brow-r"><path d="M136 74 Q156 66 176 76" stroke="#3a2490" stroke-width="7" fill="none" stroke-linecap="round"/></g>
+      <g class="lg-cheeks"><ellipse cx="58" cy="146" rx="13" ry="8" fill="#ff8fb8" opacity=".6"/><ellipse cx="182" cy="146" rx="13" ry="8" fill="#ff8fb8" opacity=".6"/></g>
+      <g class="lg-mouth"><path d="M104 146 Q120 142 136 146 Q136 172 120 174 Q104 172 104 146Z" fill="#5c1838" stroke="#2e1c6b" stroke-width="2"/><ellipse cx="120" cy="167" rx="9" ry="5" fill="#ff7d9c"/></g>
+      <g class="lg-beak-low"><path d="M109 148 Q120 166 131 148 Q120 154 109 148Z" fill="#f08a12" stroke="#a14f08" stroke-width="2.2" stroke-linejoin="round"/></g>
+      <path class="lg-beak-top" d="M105 134 Q120 126 135 134 Q132 148 120 158 Q108 148 105 134Z" fill="url(#lgBeak7)" stroke="#a14f08" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M111 135 Q120 131 129 135" stroke="#fff3c4" stroke-width="2.6" fill="none" stroke-linecap="round" opacity=".8"/>
+      <g class="lg-cap" transform="rotate(-7 120 36)">
+        <path d="M94 38 Q120 48 146 38 V52 Q120 62 94 52Z" fill="#1f1a4d" stroke="#2e1c6b" stroke-width="2.4"/>
+        <path d="M62 34 L120 12 L178 34 L120 56Z" fill="#1f1a4d" stroke="#2e1c6b" stroke-width="2.4" stroke-linejoin="round"/>
+        <path d="M76 34 L120 17 L164 34" stroke="#3a3380" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <g class="lg-tassel">
+          <path d="M120 33 Q150 32 172 36 L173 60" stroke="#ffd23f" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+          <path d="M167 58 L179 58 L182 78 L164 78Z" fill="#ffd23f" stroke="#e8a911" stroke-width="2" stroke-linejoin="round"/>
+        </g>
+        <circle cx="120" cy="33" r="5" fill="#ffd23f" stroke="#e8a911" stroke-width="2"/>
+      </g>
+    </g></g></g>
+  </g></g>
+</svg></g><g transform="translate(272 75) scale(1.15)" class=""><path d="M0 -16 Q2 -2 14 0 Q2 2 0 16 Q-2 2 -14 0 Q-2 -2 0 -16Z" fill="#ffcc50" stroke="#302361" stroke-width="2.7"/></g><g transform="translate(251 109) scale(0.62)" class=""><path d="M0 -16 Q2 -2 14 0 Q2 2 0 16 Q-2 2 -14 0 Q-2 -2 0 -16Z" fill="#39d7b4" stroke="#302361" stroke-width="2.7"/></g><g transform="translate(168 163) scale(.89)" class=""><path d="M51 47H16Q15 89 58 89 M109 47H144Q145 89 102 89" fill="none" stroke="#302361" stroke-width="9"/><path d="M40 26H120Q120 97 88 101V119H106V135H54V119H72V101Q40 97 40 26Z" fill="#ffcc50" stroke="#302361" stroke-width="4"/><g transform="translate(80 62) scale(1.3)" class=""><path d="M0 -16 Q2 -2 14 0 Q2 2 0 16 Q-2 2 -14 0 Q-2 -2 0 -16Z" fill="#fffaf1" stroke="#302361" stroke-width="2.7"/></g></g></g></svg>

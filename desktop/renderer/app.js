@@ -1,4 +1,5 @@
 /* Vocab Master — core worksheet engine */
+import { auditSentence } from "./studio/sentence-coach.js";
 import { teachingBrief, greekDefault, groupFor } from "./studio/teaching.js";
 import {
   CPP_BOOKS,
@@ -2684,6 +2685,16 @@ function validateWorksheet(data) {
     ok: hasDictation ? dictCoverage.ok : true,
   };
 
+  // Editorial suggestions remain advisory. Never "correct" a deliberately wrong exercise.
+  if (profile) for (const ex of data.lingoLauncher?.practice || []) {
+    if (ex.typeId !== "L01") continue;
+    for (const line of ex.items || []) {
+      const flags=auditSentence(String(line.prompt||"").replace(/_{2,}/,()=>line.answer||""), {
+        levelId:data.meta.classProfile, max:profile.maxSentenceWords+2, gap:line.prompt, answer:line.answer
+      });
+      if(flags.length) notes.push("Lingo "+ex.number+", item "+line.number+" — "+flags[0].tip);
+    }
+  }
   return { issues, notes, planMismatch, coverage, valid: issues.length === 0 };
 }
 

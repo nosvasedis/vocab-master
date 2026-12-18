@@ -2,6 +2,8 @@
  * items, points). One AI request writes the test from the whole unit (words by section, Big Question, readings,
  * lesson stories); any part can be rewritten alone. Version B, a teacher's pack, listening read by the app's
  * voices, click-to-edit items, and print / PDF / Word. */
+import { testAdvice } from "../../studio/sentence-coach.js";
+import { classMemoryOn } from "./studio-common.js";
 import { groupFor } from "../../studio/teaching.js";
 import { CLASS_PROFILES, CPP_BOOKS, downloadBlob, resolveCoursebookId } from "../../app.js";
 import { state, prefs, LEVEL_COLORS, on } from "../state.js";
@@ -1556,6 +1558,8 @@ function renderPaper() {
   fitPaper($("tsStage"), $("tsPaper"));
   const byPart = ts.doc.sections.filter((s) => s.problems?.length);
   $("tsProblems").innerHTML = byPart.length ? `<div class="callout warning st-problems">${icon("alert")}<div><b>Worth a quick look before printing</b>${byPart.map((s) => `<div class="prob-row"><span>Part ${ts.doc.sections.indexOf(s) + 1} · ${esc(TASKS[s.task]?.label || "")}: ${esc(s.problems.slice(0, 2).map(friendlyProblem).join("; "))}</span>${fixButton(s)}</div>`).join("")}</div></div>` : "";
+  const advice=testAdvice(ts.doc,classMemoryOn()?recentDocs("test").slice(0,12):[]);
+  if(advice.length) $("tsProblems").insertAdjacentHTML("beforeend",`<details class="hint"><summary>Language suggestions (${advice.length})</summary>${advice.map(note=>`<p>${esc(note)}</p>`).join("")}</details>`);
   renderListen();
 }
 
