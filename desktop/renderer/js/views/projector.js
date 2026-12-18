@@ -11,6 +11,8 @@ import { state, prefs } from "../state.js";
 import { readJSON, writeJSON } from "../bridge.js";
 import { openItem, recentDocs } from "../made.js";
 import { play } from "../../arcade/audio.js";
+import { solveLine, unsolveLine, placeLinks, resetLinks } from "./projector-solve.js";
+import { classGame, fxLayer, countUp } from "./projector-game.js";
 import { PROJECTOR_KINDS, projectorSheets, projectorCss, projectorTitle, firstSheet } from "../../studio/projector-model.js";
 
 const PREFS_KEY = "vm_projector_v1";
@@ -19,45 +21,120 @@ const MAKER_OF = { tests: "test", dictation: "dictation", setup: "unit", words: 
 /* Inside the paper (shadow root): answers hidden until tapped, parts that can be focused, pictures that open large. */
 const PJ_CSS = `
 :host { all: initial; display: block; }
-.worksheet { display: flow-root; max-width: none; width: 210mm; margin: 0 auto; zoom: var(--pj-zoom, 1); }
+.worksheet { position: relative; display: flow-root; max-width: none; width: 210mm; margin: 0 auto; zoom: var(--pj-zoom, 1); }
 .pj-focus > .pj-slide-on:last-child, .pj-focus .pj-slide-on { margin-bottom: 0; }
 .pj-focus .st-strip { font-size: 1.5em; }
 .pj-focus .key-grid { grid-template-columns: 1fr; }
 .pj-focus .key-block .ex-item { font-size: 1.15em; }
 .worksheet .ws-reuse { display: none; }
-.pj:not(.revealed) .teacher-ans-pill,
+.pj:not(.revealed) .teacher-ans-pill, .pj.pj-solved .teacher-ans-pill,
 .pj-mask-en:not(.revealed) .v-word, .pj-mask-el:not(.revealed) .v-greek,
 .pj-mask-en:not(.revealed) > :not(.v-top), .pj-mask-el:not(.revealed) > :not(.v-top) {
   visibility: hidden;
 }
+.pj.pj-solved .teacher-ans-pill { display: none; }
 .pj-mask-en:not(.revealed) .v-top, .pj-mask-el:not(.revealed) .v-top { background: #f3f1ff; }
+.pj-mask-en.revealed .v-word, .pj-mask-el.revealed .v-greek { animation: pj-letter 420ms cubic-bezier(.34,1.56,.64,1) both; color: #4f3bd9; }
 .teacher-ans-pill {
   display: inline-flex; align-items: center; margin-left: 8px; padding: 0 10px; min-height: 1.6em;
   border-radius: 99px; font: 700 0.95em/1.6 "Segoe UI", system-ui, sans-serif; color: #057a55; background: #d9f7ea;
   opacity: 0; transform: scale(0.6); transition: opacity 220ms, transform 320ms cubic-bezier(.34,1.56,.64,1);
   vertical-align: 1px; white-space: normal;
 }
-.pj { cursor: pointer; border-radius: 8px; transition: background 140ms, box-shadow 140ms; }
-.ex-item.pj { margin-left: -8px; margin-right: -8px; padding-left: 8px; padding-right: 8px; }
-.pj:hover { background: #f3f1ff; }
 .pj.revealed .teacher-ans-pill { opacity: 1; transform: none; }
-.pj.next { box-shadow: inset 4px 0 0 #5b4cf5; }
-td.pj.next, .pic-card.pj.next { box-shadow: inset 0 0 0 3px #5b4cf5; }
+
+/* A line to tap: the next one breathes; a solved one glows once. */
+.pj { position: relative; cursor: pointer; border-radius: 10px; transition: background 180ms, box-shadow 180ms; }
+.ex-item.pj { margin-left: -8px; margin-right: -8px; padding-left: 8px; padding-right: 8px; }
+.pj:hover { background: #f5f3ff; }
+.pj.next { box-shadow: inset 4px 0 0 #7c5cff; background: linear-gradient(90deg, #f1edff, rgba(241, 237, 255, 0) 70%); }
+td.pj.next, .pic-card.pj.next { box-shadow: inset 0 0 0 3px #7c5cff; background: #f7f5ff; }
+.pj.next::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 4px; background: #7c5cff; animation: pj-breathe 1.8s ease-in-out infinite; }
+td.pj.next::before, .pic-card.pj.next::before { display: none; }
+.pj.revealed.pj-solved { animation: pj-glow 1.1s ease-out; }
+@keyframes pj-breathe { 50% { box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.25), 0 0 16px rgba(124, 92, 255, 0.6); } }
+@keyframes pj-glow { 0% { background: #ede9fe; } 100% { background: transparent; } }
+
+/* The answer, written in by hand (a felt pen, letter by letter). */
+.pj-ink { font-family: "Fredoka", "Segoe Print", "Comic Sans MS", cursive; font-weight: 600; color: #4f3bd9; letter-spacing: 0.01em; white-space: pre-wrap; }
+.pj-ink i, .pj-cell-ink { font-style: normal; display: inline-block; opacity: 0; transform: translateY(0.3em) scale(0.5) rotate(-10deg); animation: pj-letter 300ms cubic-bezier(.34,1.56,.64,1) var(--d, 0ms) forwards; }
+@keyframes pj-letter { to { opacity: 1; transform: none; } }
+.st-line:has(> .pj-ink) { width: auto; height: auto; padding: 0 0.35em 0.05em; line-height: 1.2; vertical-align: baseline; text-align: center; border-bottom: 2px solid #8b7dff; white-space: nowrap; }
+.st-line.full:has(> .pj-ink), .st-line.grow:has(> .pj-ink) { text-align: left; white-space: normal; height: auto; min-height: 8mm; }
+.st-line.full > .pj-ink { display: block; padding-top: 1.5mm; font-size: 1.05em; }
+.pj-free { display: inline-block; margin: 0 0.3em; padding: 0 0.3em; border-bottom: 2px solid #8b7dff; }
+td > .pj-free, .pic-line > .pj-free { margin: 0; }
+
+/* A letter or a mark stamped into its box */
+.pj-stamp { display: inline-block; animation: pj-stamp 440ms cubic-bezier(.2,1.5,.4,1) var(--d0, 0ms) both; }
+.pj-stamp i { animation-duration: 1ms; }
+@keyframes pj-stamp { 0% { opacity: 0; transform: scale(2.4) rotate(-18deg); } 60% { opacity: 1; transform: scale(0.9) rotate(4deg); } 100% { transform: none; } }
+.st-tf-box:has(.pj-ink), .st-order-box:has(.pj-ink), .st-box:has(.pj-ink) { --pj-c: var(--pj-pair, #7c5cff); border-color: var(--pj-c); background: color-mix(in srgb, var(--pj-c) 10%, #fff); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pj-c) 22%, transparent); transition: box-shadow 300ms; }
+.st-tf-box .pj-ink, .st-order-box .pj-ink, .st-box .pj-ink { font-size: 1.15em; line-height: inherit; }
+.pj-paired .pj-ink, .pj-paired.pj-ink { color: var(--pj-pair); }
+
+/* The right option circled, the others faded */
+.st-opt, .st-pic-opt { position: relative; transition: opacity 420ms, color 300ms; }
+.pj-dim { opacity: 0.34; }
+.st-opt.pj-right { color: #3b2ab3; font-weight: 700; }
+.st-options.stack .st-opt.pj-right { align-self: flex-start; }
+.st-opt.pj-right b { background: #6d4aff; border-color: #6d4aff; color: #fff; transition: background 300ms; }
+.pj-ring { position: absolute; inset: -0.5em -0.7em; pointer-events: none; color: #e0368a; }
+.st-pic-opt .pj-ring { inset: -6px; }
+.pj-ring svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pj-ring path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; stroke-dasharray: 1; stroke-dashoffset: 1; animation: pj-draw 560ms cubic-bezier(.6,0,.3,1) forwards; filter: drop-shadow(0 1px 2px rgba(224, 54, 138, 0.35)); }
+@keyframes pj-draw { to { stroke-dashoffset: 0; } }
+
+/* Letter boxes filled */
+.st-cell.pj-filled { background: #f1edff; border-color: #a78bfa; }
+.pj-cell-ink { font-family: "Fredoka", "Segoe Print", cursive; font-weight: 600; color: #4f3bd9; }
+
+/* Matching: a line across the columns; the matched meaning lit in the pair's colour; the letter flying over. */
+.pj-links { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; overflow: visible; }
+.pj-links path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0.85; animation: pj-draw 620ms cubic-bezier(.6,0,.3,1) 120ms forwards; }
+.pj-linked { background: color-mix(in srgb, var(--pj-pair) 12%, transparent); box-shadow: inset 3px 0 0 var(--pj-pair); border-radius: 6px; transition: background 300ms; }
+.pj-linked > b { color: #fff; background: var(--pj-pair); border-radius: 5px; padding: 0 0.3em; }
+.pj-fly { position: absolute; z-index: 5; pointer-events: none; padding: 2px 9px; border-radius: 99px; font: 700 15px/1.3 "Fredoka", system-ui, sans-serif; color: #fff; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25); }
+
+/* The class game on the paper: whose turn the next line is, ✓ ✗ on the line just shown, the marks given */
+.pj-turn { position: absolute; top: -11px; right: 6px; z-index: 3; display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px 2px 3px; border-radius: 99px; font: 700 12px/18px "Fredoka", system-ui, sans-serif; color: #fff; background: var(--c); box-shadow: 0 4px 12px -2px var(--c); animation: pj-tag-in 360ms cubic-bezier(.34,1.56,.64,1) both, pj-tag 2s ease-in-out 400ms infinite; pointer-events: none; }
+.pj-turn i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-style: normal; font-size: 12px; background: #fff; }
+@keyframes pj-tag-in { from { opacity: 0; transform: scale(0.4) translateY(6px); } }
+@keyframes pj-tag { 50% { transform: translateY(-2px); } }
+.pj-judge { position: absolute; right: 6px; top: 50%; z-index: 4; display: inline-flex; align-items: center; gap: 6px; padding: 4px; border-radius: 99px; background: #fff; box-shadow: 0 8px 24px rgba(40, 20, 120, 0.2), 0 0 0 2px var(--c, #7c5cff); transform: translateY(-50%); animation: pj-judge-in 360ms cubic-bezier(.34,1.56,.64,1) 200ms both; cursor: default; }
+td > .pj-judge, .pic-card > .pj-judge { top: 6px; transform: none; }
+.pj-judge-who { display: grid; place-items: center; width: 30px; height: 30px; font-style: normal; font-size: 17px; }
+.pj-judge button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; font: 800 18px/1 system-ui, sans-serif; color: #fff; cursor: pointer; transition: transform 140ms cubic-bezier(.34,1.56,.64,1), filter 140ms; }
+.pj-judge button:hover { transform: scale(1.12); filter: brightness(1.08); }
+.pj-judge button:active { transform: scale(0.92); }
+.pj-judge .ok { background: linear-gradient(180deg, #34d399, #059669); box-shadow: 0 4px 10px -2px rgba(5, 150, 105, 0.6); }
+.pj-judge .no { background: linear-gradient(180deg, #fb7185, #e11d48); box-shadow: 0 4px 10px -2px rgba(225, 29, 72, 0.6); }
+@keyframes pj-judge-in { from { opacity: 0; transform: translateY(-50%) scale(0.5); } }
+td > .pj-judge, .pic-card > .pj-judge { animation-name: pj-judge-in-top; }
+@keyframes pj-judge-in-top { from { opacity: 0; transform: scale(0.5); } }
+.pj-verdict { position: absolute; left: -26px; top: 0.25em; z-index: 3; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: 800 13px/1 system-ui, sans-serif; color: #fff; animation: pj-stamp 420ms cubic-bezier(.2,1.5,.4,1) both; pointer-events: none; }
+td > .pj-verdict, .pic-card > .pj-verdict { left: 4px; top: 4px; }
+.pj-verdict.ok { background: #10b981; box-shadow: 0 0 0 3px #d1fae5; }
+.pj-verdict.no { background: #f43f5e; box-shadow: 0 0 0 3px #ffe4e6; }
+
 img.pj-pic { cursor: zoom-in; transition: transform 160ms; }
 img.pj-pic:hover { transform: scale(1.04); }
 .pj-off { display: none !important; }
 .pj-focus .ex-block, .pj-focus .key-block { break-inside: auto; margin-top: 0; }
-.pj-slide-on { animation: pj-in 260ms cubic-bezier(.2,.8,.2,1) both; }
-@keyframes pj-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.pj-slide-on { animation: pj-in 300ms cubic-bezier(.2,.8,.2,1) both; }
+@keyframes pj-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 .st-strip { break-inside: avoid; }
 .pj-split { display: flex; align-items: center; gap: 12px; margin: 14mm 0 6mm; font: 800 13pt/1 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #5b4cf5; }
 .pj-split::before, .pj-split::after { content: ""; flex: 1; height: 2px; background: #d9d4ff; }
+@media (prefers-reduced-motion: reduce) {
+  .pj.next::before, .pj-turn, .pj-ring path, .pj-links path { animation: none; stroke-dashoffset: 0; }
+}
 `;
 
 let open = null;
 
 /* ── What there is to show ─────────────────────────────────────────────────────────────────────────────── */
-const loadPrefs = () => ({ mode: "paper", zoom: { paper: 1, focus: 1 }, ...(readJSON(PREFS_KEY, {}) || {}) });
+const loadPrefs = () => ({ mode: "paper", zoom: { paper: 1, focus: 1 }, game: { on: false, teams: 1, names: [] }, ...(readJSON(PREFS_KEY, {}) || {}) });
 const unitDoc = (data) => normalizeWorksheetExercises(JSON.parse(JSON.stringify(data)));
 
 /** The open worksheet unit, test and dictation: [{ kind, id, doc, title, sub, open: true }]. */
@@ -124,7 +201,7 @@ function build(initial) {
   const st = {
     src: null, doc: null, sheets: [], sheet: "", mode: saved.mode === "focus" ? "focus" : "paper",
     zoom: { paper: Number(saved.zoom?.paper) || 1, focus: Number(saved.zoom?.focus) || 1 },
-    slides: [], slide: 0, pics: [], pic: -1, blank: false,
+    slides: [], slide: 0, pics: [], pic: -1, blank: false, gamePrefs: saved.game,
   };
   const root = el(`<div class="projector" role="dialog" aria-modal="true" aria-label="Projector mode">
     <div class="pj-bar">
@@ -133,41 +210,50 @@ function build(initial) {
         <span class="pj-title"><small>Projector</small><strong></strong></span>
         ${icon("chevron-down", "i-sm")}
       </button>
-      <div class="pj-tabs" role="tablist"></div>
-      <select class="pj-vocab hidden" aria-label="Vocabulary recall">
-        <option value="">Both languages</option>
-        <option value="en">Hide English</option>
-        <option value="el">Hide Greek</option>
-      </select>
+      <div class="pj-tabs" role="tablist" aria-label="Sheet"></div>
+      <div class="pj-tools">
+        <select class="pj-vocab hidden" aria-label="Words to learn: what to hide">
+          <option value="">Both languages</option>
+          <option value="en">Hide English</option>
+          <option value="el">Hide Greek</option>
+        </select>
+        <div class="pj-seg" role="group" aria-label="How to show it">
+          <button type="button" data-mode="paper" data-tip="The whole sheet" data-tip-pos="bottom">${icon("file", "i-sm")}<span>Paper</span></button>
+          <button type="button" data-mode="focus" data-tip="One part at a time, as large as the screen allows" data-tip-pos="bottom">${icon("target", "i-sm")}<span>Focus</span></button>
+        </div>
+        <button type="button" class="pj-game-btn" data-game aria-haspopup="dialog" aria-pressed="false" data-tip="Class game: teams, points and streaks (G)" data-tip-pos="bottom">${icon("trophy", "i-sm")}<span>Game</span></button>
+        <button type="button" class="pj-btn" data-reveal>${icon("eye", "i-sm")}<span>Reveal all</span></button>
+        <button type="button" class="pj-exit" data-exit aria-label="Exit the projector" data-tip="Exit (Esc)" data-tip-pos="bottom">${icon("x", "i-sm")}<span>Exit</span></button>
+      </div>
       <dialog class="pj-confirm">
         <form method="dialog">
+          <span class="pj-confirm-ico">${icon("eye")}</span>
           <p>Show the answers to the whole class?</p>
-          <button class="btn btn-secondary" value="cancel" autofocus>Cancel</button>
-          <button class="btn btn-primary" value="show">Show answers</button>
+          <div><button class="pj-btn" value="cancel" autofocus>Cancel</button><button class="pj-btn primary" value="show">Show answers</button></div>
         </form>
       </dialog>
-      <div class="pj-modes" role="group" aria-label="How to show it">
-        <button type="button" data-mode="paper" data-tip="The whole sheet" data-tip-pos="bottom">${icon("file", "i-sm")}<span>Paper</span></button>
-        <button type="button" data-mode="focus" data-tip="One part at a time, as large as the screen allows" data-tip-pos="bottom">${icon("maximize", "i-sm")}<span>Focus</span></button>
-      </div>
-      <button type="button" class="pj-btn" data-reveal>${icon("eye", "i-sm")}<span>Reveal all</span></button>
-      <div class="pj-zoom" role="group" aria-label="Size">
-        <button type="button" class="pj-icon" data-zoom="-1" aria-label="Smaller" data-tip="Smaller (−)" data-tip-pos="bottom">${icon("zoom-out")}</button>
-        <button type="button" class="pj-zoom-v" data-zoom="0" data-tip="Fit to the screen (0)" data-tip-pos="bottom">100%</button>
-        <button type="button" class="pj-icon" data-zoom="1" aria-label="Larger" data-tip="Larger (+)" data-tip-pos="bottom">${icon("zoom-in")}</button>
-      </div>
-      <button type="button" class="pj-icon" data-blank aria-label="Blank the screen" data-tip="Blank the screen (B)" data-tip-pos="bottom">${icon("eye-off")}</button>
-      <button type="button" class="pj-icon" data-full aria-label="Full screen" data-tip="Full screen (F)" data-tip-pos="bottom">${icon("maximize")}</button>
-      <button type="button" class="btn btn-primary btn-sm" data-exit>${icon("x", "i-sm")}Exit</button>
     </div>
+    <div class="pj-progress hidden" aria-hidden="true"><i></i></div>
     <div class="pj-stage"><div class="pj-sheet"><div class="pj-paper"></div></div></div>
     <div class="pj-foot">
-      <div class="pj-nav hidden">
-        <button type="button" class="pj-nav-btn" data-step="-1" aria-label="Previous part">${icon("chevron-left")}</button>
-        <div class="pj-nav-mid"><b class="pj-nav-label"></b><span class="pj-dots"></span></div>
-        <button type="button" class="pj-nav-btn" data-step="1" aria-label="Next part">${icon("chevron-right")}</button>
+      <div class="pj-foot-side pj-count" aria-live="polite"></div>
+      <div class="pj-foot-mid">
+        <div class="pj-dock hidden"></div>
+        <div class="pj-nav hidden">
+          <button type="button" class="pj-nav-btn" data-step="-1" aria-label="Previous part">${icon("chevron-left")}</button>
+          <div class="pj-nav-mid"><b class="pj-nav-label"></b><span class="pj-dots"></span></div>
+          <button type="button" class="pj-nav-btn" data-step="1" aria-label="Next part">${icon("chevron-right")}</button>
+        </div>
       </div>
-      <div class="pj-hint"></div>
+      <div class="pj-foot-side pj-foot-end"><div class="pj-hint"></div><div class="pj-view" role="group" aria-label="Screen">
+        <div class="pj-zoom" role="group" aria-label="Size">
+          <button type="button" class="pj-icon" data-zoom="-1" aria-label="Smaller" data-tip="Smaller (−)" data-tip-pos="bottom">${icon("zoom-out", "i-sm")}</button>
+          <button type="button" class="pj-zoom-v" data-zoom="0" data-tip="Fit to the screen (0)" data-tip-pos="bottom">100%</button>
+          <button type="button" class="pj-icon" data-zoom="1" aria-label="Larger" data-tip="Larger (+)" data-tip-pos="bottom">${icon("zoom-in", "i-sm")}</button>
+        </div>
+        <button type="button" class="pj-icon" data-blank aria-label="Blank the screen" data-tip="Blank the screen (B)" data-tip-pos="bottom">${icon("eye-off", "i-sm")}</button>
+        <button type="button" class="pj-icon" data-full aria-label="Full screen" data-tip="Full screen (F)" data-tip-pos="bottom">${icon("maximize", "i-sm")}</button>
+        </div></div>
     </div>
     <div class="pj-viewer hidden" role="dialog" aria-label="Picture">
       <button type="button" class="pj-viewer-nav prev" data-pic="-1" aria-label="Previous picture">${icon("chevron-left")}</button>
@@ -175,6 +261,9 @@ function build(initial) {
       <button type="button" class="pj-viewer-nav next" data-pic="1" aria-label="Next picture">${icon("chevron-right")}</button>
       <button type="button" class="pj-viewer-x" data-pic-close aria-label="Close the picture">${icon("x")}</button>
     </div>
+    <div class="pj-menu hidden"></div>
+    <div class="pj-done hidden" aria-live="polite"></div>
+    <div class="pj-final hidden" role="dialog" aria-label="Results"></div>
     <div class="pj-blank hidden"><span>Press <kbd>B</kbd> or click to come back</span></div>
     <div class="pj-picker hidden" role="dialog" aria-label="What to show"></div>
   </div>`);
@@ -187,42 +276,266 @@ function build(initial) {
   const positions = new Map();
   const ws = () => shadow.querySelector(".worksheet");
   const sheetInfo = () => st.sheets.find((s) => s.id === st.sheet) || st.sheets[0];
-  const savePrefs = () => writeJSON(PREFS_KEY, { mode: st.mode, zoom: st.zoom });
+  const savePrefs = () => writeJSON(PREFS_KEY, { mode: st.mode, zoom: st.zoom, game: st.gamePrefs });
 
-  /* ── Answers ── */
+  /* ── Answers: solved on the paper ── */
+  const fx = fxLayer(root);
+  const game = classGame({
+    dock: q(".pj-dock"), menu: q(".pj-menu"), button: q("[data-game]"), fx,
+    saved: saved.game || {},
+    onSave: (g) => { st.gamePrefs = g; savePrefs(); },
+    onChange: (o = {}) => {
+      if (o.reset) restartSheet({ keepScores: true });
+      if (o.stopped) setPending(null);
+      markNext();
+      hint();
+    },
+  });
+  const verdicts = new Map();
+  const solved = new Map();
+  const celebrated = new Set();
+  let pending = null;
+  const SOUND_OF = { write: "scribble", cells: "scribble", circle: "circle", box: "stamp", steps: "stamp", match: "stamp", pill: "scribble", mask: "pop" };
   const hosts = () => {
     const list = [...shadow.querySelectorAll(".pj")].filter(n => !n.closest(".pj-off"));
     // The vocabulary table reads down the left column, then down the right.
     return list.sort((a, b) => (Number(a.dataset.vocabNum) || Number.MAX_SAFE_INTEGER) - (Number(b.dataset.vocabNum) || Number.MAX_SAFE_INTEGER));
   };
+  const isOpen = (n) => n.classList.contains("revealed");
+  const partOf = (n) => n.closest(".ex-block, table.vocab-table") || null;
+  const partName = (part) => {
+    if (!part) return "";
+    if (part.matches("table.vocab-table")) return "Words to learn";
+    return (part.querySelector(".ex-num")?.textContent || "").trim() || "This part";
+  };
+  /** The tag on the line whose turn it is (teams), the ✓ ✗ on the line waiting to be marked. */
+  const tagTurn = (next) => {
+    shadow.querySelectorAll(".pj-turn").forEach((n) => n.remove());
+    if (!game.on || !next || game.sides.length < 2 || pending) return;
+    const s = game.turnSide;
+    const tag = document.createElement("span");
+    tag.className = "pj-turn";
+    tag.dataset.pjAdd = "";
+    tag.style.setProperty("--c", s.color);
+    tag.innerHTML = `<i>${s.emoji}</i>${esc(s.name)}`;
+    next.append(tag);
+  };
+  const setPending = (host) => {
+    shadow.querySelectorAll(".pj-judge").forEach((n) => n.remove());
+    pending = host && game.on ? host : null;
+    if (!pending) return;
+    const s = game.turnSide;
+    const j = document.createElement("span");
+    j.className = "pj-judge";
+    j.dataset.pjAdd = "";
+    j.style.setProperty("--c", s.color);
+    j.innerHTML = `${game.sides.length > 1 ? `<i class="pj-judge-who">${s.emoji}</i>` : ""}<button type="button" class="ok" data-verdict="1" aria-label="Right (Y)" title="Right (Y)">✓</button><button type="button" class="no" data-verdict="0" aria-label="Wrong (N)" title="Wrong (N)">✗</button>`;
+    pending.append(j);
+  };
   const markNext = () => {
     const list = hosts();
     shadow.querySelectorAll(".pj.next").forEach((n) => n.classList.remove("next"));
-    list.find((n) => !n.classList.contains("revealed"))?.classList.add("next");
+    const next = list.find((n) => !isOpen(n));
+    next?.classList.add("next");
+    tagTurn(next);
     const can = !!sheetInfo()?.reveal && list.length > 0;
-    const all = can && list.every((n) => n.classList.contains("revealed"));
+    const shown = list.filter(isOpen).length;
+    const all = can && shown === list.length;
     q("[data-reveal]").classList.toggle("hidden", !can);
+    q("[data-game]").classList.toggle("hidden", !can && !game.on);
     const label = all ? "Hide all" : st.mode === "focus" ? "Reveal this part" : "Reveal all";
     q("[data-reveal] span").textContent = label;
     q("[data-reveal]").setAttribute("aria-label", label);
+    q("[data-reveal]").querySelector("use")?.setAttribute("href", all ? "#i-eye-off" : "#i-eye");
+    // How far the class is: the bar under the toolbar and the count in the corner (the whole sheet).
+    const every = [...shadow.querySelectorAll(".pj")];
+    const done = every.filter(isOpen).length;
+    const bar = q(".pj-progress");
+    bar.classList.toggle("hidden", !can);
+    bar.querySelector("i").style.width = `${every.length ? (done / every.length) * 100 : 0}%`;
+    bar.classList.toggle("full", every.length > 0 && done === every.length);
+    q(".pj-count").innerHTML = can && every.length ? `<span class="pj-ring-count" style="--p:${done / every.length}"><b>${done}</b></span><span class="pj-count-label"><b>${done === every.length ? "All done!" : `${done} of ${every.length}`}</b>answers shown</span>` : "";
+  };
+  /** Show a line's answer: written into the paper, with its sound. quiet: no sound or effects (Reveal all). */
+  const reveal = (host, { quiet = false } = {}) => {
+    if (!host || isOpen(host)) return null;
+    if (pending && pending !== host) setPending(null);
+    host.classList.add("revealed");
+    const res = host.querySelector(".teacher-ans-pill") ? solveLine(host) : { kind: "mask", el: host, ms: 260 };
+    solved.set(host, res);
+    if (!quiet) {
+      play(SOUND_OF[res.kind] || "pop");
+      if (res.kind === "match") setTimeout(() => play("match"), 260);
+      setTimeout(() => { if (isOpen(host)) fx.burst(res.el, { count: 10, color: "#8b7dff", size: 0.7 }); }, Math.min(900, res.ms));
+      if (game.on) setPending(host);
+    }
+    return res;
+  };
+  const conceal = (host) => {
+    if (!host || !isOpen(host)) return;
+    host.classList.remove("revealed");
+    unsolveLine(host);
+    solved.delete(host);
+    const rec = verdicts.get(host);
+    if (rec) { game.unmark(rec); verdicts.delete(host); }
+    if (pending === host) pending = null;
+    celebrated.delete(partOf(host));
+    celebrated.delete("sheet");
+  };
+  /** Mark the answer of a line right or wrong (Y / N): the one waiting, else the next line (revealed now). */
+  const markLine = (right) => {
+    if (!game.on || !sheetInfo()?.reveal) return false;
+    let host = pending;
+    if (!host) {
+      host = hosts().find((n) => !isOpen(n));
+      if (!host) return false;
+      reveal(host);
+      host.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+    const res = solved.get(host) || { el: host, ms: 0 };
+    setPending(null);
+    const rec = game.mark(host, res.el || host, right);
+    verdicts.set(host, rec);
+    const v = document.createElement("span");
+    v.className = `pj-verdict ${right ? "ok" : "no"}`;
+    v.dataset.pjAdd = "";
+    v.textContent = right ? "✓" : "✗";
+    host.append(v);
+    markNext();
+    setTimeout(() => checkDone(host), right ? 1200 : 600);
+    return true;
   };
   const revealNext = () => {
-    const next = hosts().find((n) => !n.classList.contains("revealed"));
+    const next = hosts().find((n) => !isOpen(n));
     if (!next) return false;
-    play("pop");
-    next.classList.add("revealed");
+    const res = reveal(next);
     next.scrollIntoView({ block: "center", behavior: "smooth" });
     markNext();
+    if (!game.on) setTimeout(() => checkDone(next), (res?.ms || 300) + 250);
     return true;
   };
   const hideLast = () => {
-    const shown = hosts().filter((n) => n.classList.contains("revealed"));
+    const shown = hosts().filter(isOpen);
     if (!shown.length) return false;
-    play("tap");
-    shown[shown.length - 1].classList.remove("revealed");
+    play("back");
+    conceal(shown[shown.length - 1]);
     markNext();
     return true;
   };
+  const revealAll = (on) => {
+    const list = hosts();
+    setPending(null);
+    let k = 0;
+    list.forEach((n) => {
+      if (on && !isOpen(n)) {
+        const d = Math.min(40 * k++, 900);
+        if (d) setTimeout(() => { if (open && !isOpen(n)) { reveal(n, { quiet: true }); markNext(); } }, d);
+        else reveal(n, { quiet: true });
+      } else if (!on) conceal(n);
+    });
+    list.forEach((n) => { if (on) celebrated.add(partOf(n)); });
+    if (on) celebrated.add("sheet");
+    play(on ? "reveal" : "back");
+    markNext();
+  };
+
+  /* ── A part finished, the sheet finished ── */
+  const doneBox = q(".pj-done");
+  let doneTimer = 0;
+  const hideDone = () => { clearTimeout(doneTimer); doneBox.classList.add("hidden"); };
+  doneBox.addEventListener("click", hideDone);
+  const checkDone = (host) => {
+    if (!open || !host?.isConnected) return;
+    const every = [...shadow.querySelectorAll(".pj")];
+    if (every.length && every.every(isOpen) && !celebrated.has("sheet")) {
+      celebrated.add("sheet");
+      const part = partOf(host);
+      if (part) celebrated.add(part);
+      setTimeout(showFinal, 350);
+      return;
+    }
+    const part = partOf(host);
+    if (!part || celebrated.has(part)) return;
+    const lines = [...part.querySelectorAll(".pj")];
+    if (!lines.length || !lines.every(isOpen)) return;
+    celebrated.add(part);
+    const judged = lines.map((n) => verdicts.get(n)).filter(Boolean);
+    const right = judged.filter((r) => r.right).length;
+    const stars = game.on ? game.starsFor(right, judged.length) : 3;
+    const points = judged.reduce((a, r) => a + r.points, 0);
+    doneBox.innerHTML = `<div class="pj-done-card">
+      <div class="pj-done-stars">${[0, 1, 2].map((i) => `<span class="${i < stars ? "on" : ""}" style="--i:${i}">★</span>`).join("")}</div>
+      <b>${esc(partName(part))} · done!</b>
+      <small>${game.on && judged.length ? `${right} of ${judged.length} right${points ? ` · +${points} points` : ""}` : `${lines.length} ${lines.length === 1 ? "answer" : "answers"} checked`}</small>
+      ${st.mode === "focus" && st.slide < st.slides.length - 1 ? `<em><kbd>Space</kbd> next part</em>` : ""}
+    </div>`;
+    doneBox.classList.remove("hidden");
+    for (let i = 0; i < stars; i++) setTimeout(() => play("star", { rate: 1 + i * 0.06 }), 260 + i * 220);
+    setTimeout(() => play("sparkle"), 260 + stars * 220);
+    fx.confetti({ count: 70, originY: 0.42, spread: 0.8 });
+    clearTimeout(doneTimer);
+    doneTimer = setTimeout(hideDone, 2600);
+  };
+  const finalBox = q(".pj-final");
+  const showFinal = () => {
+    hideDone();
+    const every = [...shadow.querySelectorAll(".pj")];
+    const judged = [...verdicts.values()];
+    const right = judged.filter((r) => r.right).length;
+    let body;
+    if (game.on && game.sides.length > 1) {
+      const rank = game.ranking();
+      const top = rank.filter((s) => s.place === 1);
+      const order = [rank[1], rank[0], rank[2]].filter(Boolean);
+      body = `<div class="pj-final-kicker">${icon("trophy")}Results</div>
+        <h2>${top.length > 1 ? "It's a draw!" : `${top[0].emoji} ${esc(top[0].name)} win!`}</h2>
+        <div class="pj-podium">${order.map((s) => `<div class="pj-pod p${s.place}" style="--c:${s.color}"><span class="pj-pod-emoji">${s.emoji}</span><b>${esc(s.name)}</b><span class="pj-pod-score" data-to="${s.score}">0</span><small>${s.right}/${s.tried} right · best streak ${s.best}</small><i>${s.place}</i></div>`).join("")}</div>
+        ${rank.length > 3 ? `<p class="pj-final-more">${rank.slice(3).map((s) => `${s.emoji} ${esc(s.name)} · ${s.score}`).join(" · ")}</p>` : ""}`;
+    } else if (game.on) {
+      const s = game.sides[0];
+      const stars = game.starsFor(s.right, s.tried);
+      body = `<div class="pj-final-kicker">${icon("trophy")}Sheet complete</div>
+        <h2>${stars === 3 ? "Brilliant work!" : stars === 2 ? "Great job!" : "Well done!"}</h2>
+        <div class="pj-done-stars big">${[0, 1, 2].map((i) => `<span class="${i < stars ? "on" : ""}" style="--i:${i}">★</span>`).join("")}</div>
+        <div class="pj-final-stats"><span><b class="pj-pod-score" data-to="${s.score}">0</b><small>points</small></span><span><b>${s.right}/${s.tried}</b><small>right</small></span><span><b>${s.best}</b><small>best streak</small></span></div>`;
+    } else {
+      body = `<div class="pj-final-kicker">${icon("check-circle")}Sheet complete</div>
+        <h2>All ${every.length} answers checked!</h2>
+        <p class="pj-final-note">Play it as a game next time: ${icon("trophy", "i-sm")} <b>Game</b> gives the class points, streaks and stars.</p>`;
+    }
+    finalBox.innerHTML = `<div class="pj-final-card">${body}
+      <div class="pj-final-actions"><button type="button" class="pj-btn" data-final="paper">${icon("file", "i-sm")}Back to the paper</button><button type="button" class="pj-btn primary" data-final="again">${icon("refresh", "i-sm")}Play again</button></div></div>`;
+    finalBox.classList.remove("hidden");
+    play(game.on ? "drumroll" : "win");
+    setTimeout(() => {
+      if (finalBox.classList.contains("hidden")) return;
+      if (game.on) play(game.sides.length > 1 ? "fanfare" : "win");
+      finalBox.querySelectorAll("[data-to]").forEach((n) => countUp(n, Number(n.dataset.to), 0, 1100));
+      fx.confetti({ count: 180, originY: 0.3 });
+    }, game.on ? 1450 : 120);
+    setTimeout(() => finalBox.querySelector('[data-final="again"]')?.focus(), 60);
+  };
+  const closeFinal = () => finalBox.classList.add("hidden");
+  /** Every line hidden again (and, unless kept, the scores back to nought). */
+  const restartSheet = ({ keepScores = false } = {}) => {
+    verdicts.clear();
+    [...shadow.querySelectorAll(".pj")].forEach((n) => { if (isOpen(n)) conceal(n); });
+    verdicts.clear();
+    celebrated.clear();
+    setPending(null);
+    if (!keepScores) game.reset();
+    markNext();
+  };
+  finalBox.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-final]");
+    if (!b) return;
+    closeFinal();
+    if (b.dataset.final === "again") {
+      play("swoosh");
+      restartSheet();
+      if (st.mode === "focus") { st.slide = 0; layout(); } else stage.scrollTo({ top: 0, behavior: "smooth" });
+    } else play("tap");
+  });
 
   /* ── Parts (Focus) ── */
   // A part: an exercise or a test part, a key block, the word table, the marking scheme, a wall strip. The title band
@@ -320,6 +633,7 @@ function build(initial) {
     w.style.width = `${width}px`;
     w.style.setProperty("--pj-zoom", z.toFixed(3));
     q(".pj-zoom-v").textContent = `${Math.round(factor * 100)}%`;
+    placeLinks(w);
   };
   const layout = () => {
     applyFocus();
@@ -343,13 +657,13 @@ function build(initial) {
   const hint = () => {
     const reveal = sheetInfo()?.reveal;
     const bits = [
-      reveal ? "Tap a line to show its answer · <kbd>Space</kbd> next answer" : "",
-      st.mode === "focus" ? "<kbd>←</kbd> <kbd>→</kbd> parts" : reveal ? "<kbd>←</kbd> hide the last one" : "",
-      "Tap a picture to see it large",
-      "<kbd>B</kbd> blank",
-      "<kbd>Esc</kbd> exit",
+      reveal ? "<span><kbd>Space</kbd> answer</span>" : "",
+      reveal && game.on ? "<span><kbd>Y</kbd> right</span><span><kbd>N</kbd> wrong</span>" : "",
+      st.mode === "focus" ? "<span><kbd>←</kbd><kbd>→</kbd> parts</span>" : reveal && !game.on ? "<span><kbd>←</kbd> undo</span>" : "",
+      !game.on || st.mode !== "focus" ? "<span><kbd>B</kbd> blank</span>" : "",
     ].filter(Boolean);
-    q(".pj-hint").innerHTML = bits.join(" · ");
+    q(".pj-hint").innerHTML = bits.join("");
+    q(".pj-hint").title = reveal ? "Tap a line to show its answer, tap again to hide it. Tap a picture to see it large." : "Tap a picture to see it large.";
   };
 
   /* ── Drawing a sheet ── */
@@ -367,7 +681,14 @@ function build(initial) {
       console.error("Projector: the sheet could not be drawn", err);
       html = `<div class="worksheet"><p style="padding:30px;font:600 16px system-ui">This sheet couldn't be drawn. ${esc(err?.message || "")}</p></div>`;
     }
+    resetLinks(shadow.querySelector(".worksheet"));
     shadow.innerHTML = `<style>${projectorCss(st.src.kind)}${PJ_CSS}</style>${html}`;
+    verdicts.clear();
+    solved.clear();
+    celebrated.clear();
+    pending = null;
+    hideDone();
+    closeFinal();
     // Two sheets in one (the teacher's packs of versions A and B): one paper, B's parts named "Version B".
     const sheets = [...shadow.querySelectorAll(".worksheet")];
     sheets.slice(1).forEach((extra, k) => {
@@ -516,13 +837,8 @@ function build(initial) {
     layout();
     if (st.mode === "paper") st.slides[st.slide]?.el.scrollIntoView({ block: "start" });
   }));
-  q("[data-reveal]").addEventListener("click", () => {
-    const list = hosts();
-    const all = list.every((n) => n.classList.contains("revealed"));
-    list.forEach((n) => n.classList.toggle("revealed", !all));
-    play(all ? "back" : "whoosh");
-    markNext();
-  });
+  q("[data-reveal]").addEventListener("click", () => revealAll(!hosts().every(isOpen)));
+  q("[data-game]").addEventListener("click", () => (game.menuOpen() ? game.closeMenu() : game.openMenu()));
   const zoomBy = (d) => {
     st.zoom[st.mode] = d === 0 ? 1 : Math.max(0.5, Math.min(2.5, Math.round((st.zoom[st.mode] + d * 0.1) * 10) / 10));
     savePrefs();
@@ -547,10 +863,17 @@ function build(initial) {
     const path = e.composedPath();
     const img = path.find((n) => n.classList?.contains("pj-pic"));
     if (img) { e.stopPropagation(); play("tap"); showPic(visiblePics().indexOf(img)); return; }
+    const verdict = path.find((n) => n.dataset?.verdict !== undefined);
+    if (verdict) { e.stopPropagation(); markLine(verdict.dataset.verdict === "1"); return; }
+    if (path.some((n) => n.classList?.contains("pj-judge"))) return;
     const ending = path.find(n => n.dataset?.pairIndex !== undefined);
     const host = ending ? ending.closest(".ws-pairs").children[Number(ending.dataset.pairIndex)]
       : path.find((n) => n.classList?.contains("pj"));
-    if (host) { play(host.classList.toggle("revealed") ? "pop" : "tap"); markNext(); }
+    if (!host) return;
+    if (isOpen(host)) { play("back"); conceal(host); markNext(); return; }
+    const res = reveal(host);
+    markNext();
+    if (!game.on) setTimeout(() => checkDone(host), (res?.ms || 300) + 250);
   });
 
   /* ── Keys ── */
@@ -565,16 +888,19 @@ function build(initial) {
       e.preventDefault(); e.stopPropagation();
       if (!viewer.classList.contains("hidden")) closePic();
       else if (st.blank) setBlank(false);
+      else if (game.menuOpen()) game.closeMenu();
+      else if (!finalBox.classList.contains("hidden")) closeFinal();
       else if (!picker.classList.contains("hidden") && st.src) closePicker();
       else close();
       return;
     }
-    if (!picker.classList.contains("hidden") || typing(e)) return;
+    if (!picker.classList.contains("hidden") || game.menuOpen() || typing(e)) return;
+    if (!finalBox.classList.contains("hidden")) return;
     if (!viewer.classList.contains("hidden")) {
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); showPic(st.pic + (e.key === "ArrowRight" ? 1 : -1)); }
       return;
     }
-    const k = ({ KeyB: "b", KeyR: "r", KeyF: "f" })[e.code] || e.key;
+    const k = ({ KeyB: "b", KeyR: "r", KeyF: "f", KeyY: "y", KeyN: "n", KeyG: "g" })[e.code] || e.key;
     if (st.blank) { if (/^[bB.]$/.test(k) || k === " ") { e.preventDefault(); setBlank(false); } return; }
     if (k === "b" || k === "B" || k === ".") { e.preventDefault(); setBlank(true); return; }
     if (k === "f" || k === "F") { e.preventDefault(); toggleFull(); return; }
@@ -582,7 +908,10 @@ function build(initial) {
     if (k === "-" || k === "_") { e.preventDefault(); zoomBy(-1); return; }
     if (k === "0") { e.preventDefault(); zoomBy(0); return; }
     if (k === "r" || k === "R") { e.preventDefault(); q("[data-reveal]").click(); return; }
+    if (k === "g" || k === "G") { e.preventDefault(); game.openMenu(); return; }
     const reveal = sheetInfo()?.reveal;
+    if ((k === "y" || k === "n") && game.on && reveal) { e.preventDefault(); markLine(k === "y"); return; }
+    if (k === " " && !doneBox.classList.contains("hidden")) hideDone();
     if (k === " " || k === "Enter") {
       e.preventDefault();
       // In Focus, when this part's answers are all shown, Space moves on to the next part.

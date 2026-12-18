@@ -387,6 +387,26 @@ export const SOUNDS = {
     [N.D5, N.A5, N.Fs6, N.Gs6, N.A6].forEach((m, i) => k.tine({ f: hz(m), at: 0.1 + i * 0.055, dur: 0.45, gain: 0.05 }));
     k.bell({ f: hz(N.D7), at: 0.38, dur: 0.42, gain: 0.035, index: 0.9 });
   } },
+  /* ── Projector mode: the answer written into the paper ── */
+  scribble: { bus: "sfx", dur: 0.5, wet: 0.16, gap: 60, vary: 60, play(k) {
+    // A felt pen writing a word on the board's paper: quick strokes of filtered noise, a soft tine as it lands.
+    const strokes = [[0, 0.06, 3600], [0.07, 0.05, 4400], [0.13, 0.07, 3200], [0.215, 0.05, 4800], [0.28, 0.08, 3900]];
+    strokes.forEach(([at, d, f], i) => k.noise({ at, dur: d, gain: 0.05 + (i % 2) * 0.015, type: "bandpass", f, sweep: f * 1.3, q: 2.4, attack: 0.008 }));
+    k.wood({ f: 2600, dur: 0.016, gain: 0.05, q: 6 });
+    k.tine({ f: hz(N.A6), at: 0.34, dur: 0.14, gain: 0.03, bright: 0.5 });
+  } },
+  circle: { bus: "sfx", dur: 0.78, wet: 0.24, gap: 90, vary: 30, play(k) {
+    // A pencil loop around the right option (a rising swirl), then the D–A–F♯ "that one".
+    k.noise({ dur: 0.34, gain: 0.07, type: "bandpass", f: 1900, sweep: 5200, q: 2, attack: 0.06 });
+    k.noise({ at: 0.12, dur: 0.22, gain: 0.04, type: "bandpass", f: 4200, sweep: 2600, q: 2.2, attack: 0.03 });
+    [N.D6, N.A6, N.Fs7].forEach((m, i) => k.tine({ f: hz(m), at: 0.3 + i * 0.06, dur: 0.3, gain: 0.04, bright: 0.6 }));
+  } },
+  stamp: { bus: "sfx", dur: 0.36, wet: 0.14, gap: 70, vary: 40, play(k) {
+    // A rubber stamp into the box: a soft thump, the paper's knock, a bright tine.
+    k.thump({ f: 190, to: 72, dur: 0.14, gain: 0.16 });
+    k.wood({ f: 1300, dur: 0.03, gain: 0.1, q: 3 });
+    k.tine({ f: hz(N.D7), at: 0.03, dur: 0.22, gain: 0.04, bright: 0.7 });
+  } },
   /* ── Showtime (arcade/showtime.js): title screens, round cards, countdowns, end screens ── */
   intro: { bus: "sfx", dur: 1.85, wet: 0.36, gap: 600, play(k) {
     // Cinematic game-show title reveal in D Lydian.
