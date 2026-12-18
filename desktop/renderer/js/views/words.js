@@ -1,7 +1,8 @@
 /* Step 2 — Vocabulary studio: editable word rows, AI fill, bulk paste, freeform brief. */
 import {
-  CLASS_PROFILES, CPP_BOOKS, EXERCISE_LABELS, autofillVocabulary, lookupCoursebookWord, parseBulkVocabularyText, emojiHead, isJunkBankEmoji,
+  CLASS_PROFILES, CPP_BOOKS, EXERCISE_LABELS, autofillVocabulary, parseBulkVocabularyText, emojiHead, isJunkBankEmoji,
 } from "../../app.js";
+import { coursebookSenses, coursebookEntryById, coursebookPlace, normalizePartOfSpeech } from "../../coursebook-data.js";
 import { $, esc, icon, plural, toast, openDialog, confirmDialog, segmented, el } from "../ui.js";
 import {
   state, emit, on, FIELD_KEYS, FIELD_LABELS, WORD_TARGETS, BOOK_COLORS, targetText, isOpenTarget,
@@ -86,6 +87,8 @@ export function initWords() {
     if (show) { focusWord(show.dataset.showWord, show.dataset.showField); return; }
     if (e.target.closest("[data-clean]")) cleanEmptyRows();
     if (e.target.closest("[data-go-plan]")) actions.go("exercises");
+    const sense = e.target.closest("[data-sense]");
+    if (sense) chooseSense(sense.dataset.senseWord, sense.dataset.sense);
     if (e.target.closest("[data-open-settings]")) actions.openSettings();
   });
   $("fillCost").addEventListener("click", (e) => { if (e.target.closest("[data-open-settings]")) actions.openSettings(); });
@@ -270,23 +273,64 @@ function renderCounts() {
   });
 }
 
+/** Step 1's book part and pages, used to tell apart two meanings of one word in the unit. */
+function bookScope() {
+  if (!isCpp()) return null;
+  const c = state.cpp;
+  return { pageRange: c.pages, includeSb: c.includeSb, includeWb: c.includeWb, wbScope: c.wbScope };
+}
+
 /**
- * The coursebook entry for a Step 2 word. When the teacher already chose a Part of speech, only an entry of
- * that part of speech counts (seal as n. must not get the verb's "σφραγίζω"); none → null, the field stays empty.
+ * The coursebook meanings for a Step 2 word. A word that came from the pool (or whose meaning the teacher chose)
+ * keeps that very entry. Otherwise: the Part of speech already in the row (seal as n. never gets "σφραγίζω"),
+ * then Step 1's book part and pages (toss with "WB 60" → "ανακατεύω (τη σαλάτα)"). Several left → the teacher chooses.
  */
-function bookHit(w) {
-  return lookupCoursebookWord(w.english, bookTitle(), unitNumber(), { type: w.type.trim() });
+function bookSenses(w) {
+  const type = w.type.trim();
+  const own = coursebookEntryById(w.bankId);
+  if (own && own.english.trim().toLowerCase() === w.english.trim().toLowerCase()
+    && (!type || normalizePartOfSpeech(own.type) === normalizePartOfSpeech(type))) return [own];
+  return coursebookSenses(w.english, bookTitle(), unitNumber(), { type, scope: bookScope() });
+}
+
+/** What the coursebook can put in a word's empty fields without guessing: { type, greek, bankId }. */
+function bookFill(w) {
+  const senses = bookSenses(w);
+  if (!senses.length) return {};
+  const out = {};
+  const needType = state.fields.type && !w.type.trim();
+  const needGreek = state.fields.greek && !w.greek.trim();
+  // Two meanings of one Part of speech: the Part of speech is certain, the Greek is the teacher's choice.
+  if (needType && senses[0].type && senses.every((e) => normalizePartOfSpeech(e.type) === normalizePartOfSpeech(senses[0].type))) out.type = senses[0].type;
+  if (senses.length === 1) {
+    if (needGreek && senses[0].greek) out.greek = senses[0].greek;
+    if (out.type || out.greek) out.bankId = senses[0].id;
+  }
+  return out;
 }
 
 /** Words the coursebook can give an empty Part of speech or Greek (free, instant). */
 function bookFillable() {
-  return filledWords().filter((w) => {
-    const needType = state.fields.type && !w.type.trim();
-    const needGreek = state.fields.greek && !w.greek.trim();
-    if (!needType && !needGreek) return false;
-    const hit = bookHit(w);
-    return !!hit && ((needType && hit.type) || (needGreek && hit.greek));
-  });
+  return filledWords().filter((w) => { const f = bookFill(w); return !!(f.type || f.greek); });
+}
+
+/** Words with an empty Greek that have more than one coursebook meaning left: the teacher picks one. */
+function bookChoices() {
+  if (!state.fields.greek) return [];
+  return filledWords().filter((w) => !w.greek.trim()).map((w) => ({ w, senses: bookSenses(w) })).filter((x) => x.senses.length > 1);
+}
+
+/** The teacher chose one coursebook meaning for a word: its Part of speech (if empty) and Greek go in. */
+function chooseSense(wordId, entryId) {
+  const w = state.words.find((x) => x.id === wordId);
+  const e = coursebookEntryById(entryId);
+  if (!w || !e) return;
+  const before = state.words.map((x) => ({ ...x }));
+  if (state.fields.type && !w.type.trim() && e.type) w.type = e.type;
+  w.greek = e.greek;
+  w.bankId = e.id;
+  emit("words");
+  toast(`${w.english}: “${e.greek}” (${coursebookPlace(e)}).`, "ok", { ms: 3200, actions: [{ label: "Undo", run: () => { state.words = before; emit("words"); } }] });
 }
 
 /** What Lingo would fill now: the words and how many empty fields. */
@@ -322,6 +366,13 @@ function renderCheck() {
   if (empty > 1) add("info", `${plural(empty, "empty row")} at the end.`, `<button type="button" class="wc-act" data-clean>Remove</button>`, "empty");
   const { words: todo, fields, suspect } = aiPlan();
   if (n) {
+    // The coursebook gives this word two meanings and Step 1's pages don't settle it: ask, never guess.
+    const choices = bookChoices();
+    for (const { w, senses } of choices.slice(0, 3)) {
+      const opts = senses.map((e) => `<button type="button" class="wc-sense" data-sense-word="${esc(w.id)}" data-sense="${esc(e.id)}" title="${esc(e.example || "")}"><b>${esc(e.greek)}</b><small>${esc([e.type, coursebookPlace(e)].filter(Boolean).join(" · "))}</small></button>`).join("");
+      add("todo", `<b>${esc(w.english)}</b> has ${senses.length} meanings in the coursebook. Which one?<span class="wc-senses">${opts}</span>`, "", `sense-${w.id}`);
+    }
+    if (choices.length > 3) add("todo", `…and ${plural(choices.length - 3, "more word")} with two meanings.`, "", "sense-more");
     const missing = onCols().map((k) => [k, words.filter((w) => !String(w[k] || "").trim()).length]).filter(([, m]) => m);
     for (const [k, m] of missing.slice(0, 4)) {
       const first = words.find((w) => !String(w[k] || "").trim());
@@ -511,10 +562,10 @@ function wordNeedsFill(w, suspect = suspectEmojiIds()) {
 function bookInto(words) {
   let n = 0;
   words.forEach((w) => {
-    const hit = bookHit(w);
-    if (!hit) return;
-    if (state.fields.type && !w.type && hit.type) { w.type = hit.type; n++; }
-    if (state.fields.greek && !w.greek && hit.greek) { w.greek = hit.greek; n++; }
+    const fill = bookFill(w);
+    if (fill.type) { w.type = fill.type; n++; }
+    if (fill.greek) { w.greek = fill.greek; n++; }
+    if (fill.bankId) w.bankId = fill.bankId;
   });
   return n;
 }
@@ -526,7 +577,8 @@ function fillFromBook() {
   const before = state.words.map((w) => ({ ...w }));
   const n = bookInto(words);
   emit("words");
-  toast(`Filled ${plural(n, "field")} from the coursebook.`, "ok", { ms: 3200, actions: [{ label: "Undo", run: () => { state.words = before; emit("words"); } }] });
+  const ask = bookChoices().length;
+  toast(`Filled ${plural(n, "field")} from the coursebook.${ask ? ` ${ask === 1 ? "One word has" : `${ask} words have`} two meanings: choose in Lingo's check.` : ""}`, "ok", { ms: 3200, actions: [{ label: "Undo", run: () => { state.words = before; emit("words"); } }] });
 }
 
 /**
