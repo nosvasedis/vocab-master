@@ -272,8 +272,11 @@ function renderTeams() {
   }
   const solo = play.mode === "class";
   const { player } = P.current(play);
-  wrap.innerHTML = P.sides(play).map((t, i) => `
-    <div class="arc-team${!solo && i === play.team ? " active" : ""}" data-team="${i}" style="--team:${t.color}" title="${solo ? "Class score" : "Click to make it this team's turn"}">
+  const sides = P.sides(play);
+  const maxScore = solo ? 0 : Math.max(0, ...sides.map((s) => s.score || 0));
+  wrap.innerHTML = sides.map((t, i) => `
+    <div class="arc-team${!solo && i === play.team ? " active" : ""}${!solo && maxScore > 0 && t.score === maxScore ? " leading" : ""}" data-team="${i}" style="--team:${t.color}" title="${solo ? "Class score" : "Click to make it this team's turn"}">
+      ${!solo && maxScore > 0 && t.score === maxScore ? `<span class="t-crown" aria-hidden="true">👑</span>` : ""}
       <span class="t-emoji">${solo ? A.crestBadge({ ...t, shape: "star" }, { cls: "sm" }) : A.crestBadge(t, { cls: "sm" })}</span>
       <span class="t-name">${esc(t.name)}${!solo && i === play.team && player ? `<small class="t-who">${esc(player.name)}</small>` : ""}</span>
       <span class="t-score">${t.score}</span>
@@ -548,7 +551,7 @@ function gameCard(g, deck, i) {
         <span class="gc-emblem lg"><span class="gc-emoji">${g.emoji}</span></span>
       </span>
       <span class="gc-body">
-        <span class="gc-badge">Live show · whole class</span>
+        <span class="gc-badge"><i class="gc-live-dot" aria-hidden="true"></i>Live show · whole class</span>
         <span class="gc-title">${esc(g.title)}</span>
         <span class="gc-desc">${esc(g.description)}</span>
         <span class="gc-skills">${meta.skills.map((s) => `<span>${esc(s)}</span>`).join("")}</span>
@@ -625,12 +628,20 @@ function showHub() {
 
       <section class="hub-teams" id="hubWho">${whoHtml()}</section>
 
-      <section class="hub-games">
+      <div class="hub-filter-bar" id="hubFilterBar" role="group" aria-label="Filter games by skill">
+        <button type="button" class="hub-fbtn on" data-hub-cat="all" aria-pressed="true"><span>🎮</span>All games</button>
+        <button type="button" class="hub-fbtn" data-hub-cat="live" aria-pressed="false"><span>⚡</span>Live Show</button>
+        <button type="button" class="hub-fbtn" data-hub-cat="meet" aria-pressed="false"><span>✨</span>Meet the words</button>
+        <button type="button" class="hub-fbtn" data-hub-cat="practise" aria-pressed="false"><span>🎯</span>Practise</button>
+        <button type="button" class="hub-fbtn" data-hub-cat="speak" aria-pressed="false"><span>🎤</span>Speak &amp; show off</button>
+      </div>
+
+      <section class="hub-games" data-hub-sec="live">
         ${live && live.hub !== false ? gameCard(live, deck, 0) : ""}
       </section>
       ${HUB_GROUPS.map((grp) => {
         const games = grp.ids.map((id) => byId.get(id)).filter((g) => g && g.hub !== false);
-        return games.length ? `<section class="hub-group g-${grp.id}">
+        return games.length ? `<section class="hub-group g-${grp.id}" data-hub-sec="${grp.id}">
           <header><span class="hg-num">${grp.num}</span><h2>${esc(grp.title)}</h2><span>${esc(grp.sub)}</span></header>
           <div class="hub-games two">${games.map((g, i) => gameCard(g, deck, i + 1)).join("")}</div>
         </section>` : "";
@@ -640,6 +651,20 @@ function showHub() {
   const who = main.querySelector("#hubWho");
   who.addEventListener("click", onWhoClick); // once per hub: the panel re-renders inside it
   wireWho(who);
+  main.querySelector("#hubFilterBar")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-hub-cat]");
+    if (!b) return;
+    const cat = b.dataset.hubCat;
+    sfx.tap();
+    main.querySelectorAll("#hubFilterBar [data-hub-cat]").forEach((el) => {
+      const on = el.dataset.hubCat === cat;
+      el.classList.toggle("on", on);
+      el.setAttribute("aria-pressed", String(on));
+    });
+    main.querySelectorAll("[data-hub-sec]").forEach((sec) => {
+      sec.classList.toggle("hidden", cat !== "all" && sec.dataset.hubSec !== cat);
+    });
+  });
   main.querySelectorAll("[data-game]").forEach((b) => b.addEventListener("click", () => startGame(b.dataset.game)));
   main.querySelectorAll("[data-pick-words]").forEach((b) => b.addEventListener("click", openPicker));
   main.querySelector("[data-plan]")?.addEventListener("click", () => { session.plan = { ids: planIds, i: 0 }; startGame(planIds[0]); });

@@ -798,10 +798,12 @@
         <section class="view view-wide" data-view="library">
           <div class="view-inner lib-page">
             <header class="lib-hero">
+              <div class="lib-hero-bg" aria-hidden="true"><i></i><i></i></div>
               <div class="lib-hero-copy">
                 <span class="lib-kicker"><svg class="i i-xs"><use href="#i-library"/></svg>Teaching archive</span>
                 <h2>Your library</h2>
                 <p id="libSummary">Every worksheet unit, test and read-aloud dictation you make is saved here automatically.</p>
+                <div class="lib-metrics" id="libMetrics"></div>
               </div>
               <div class="lib-hero-actions">
                 <button type="button" class="btn btn-secondary btn-sm" id="btnBackup"><svg class="i i-sm"><use href="#i-download"/></svg>Back up</button>
@@ -815,14 +817,18 @@
               <div class="library-bar">
                 <div class="input-group lib-search">
                   <svg class="i i-sm"><use href="#i-search"/></svg>
-                  <input class="input" id="libSearch" type="search" placeholder="Search titles, units or words…" autocomplete="off" />
+                  <input class="input sm" id="libSearch" type="search" placeholder="Search titles, units or words…" autocomplete="off" />
                 </div>
-                <select class="select lib-filter" id="libLevel" aria-label="Filter by class"><option value="">All levels</option></select>
-                <select class="select lib-sort" id="libSort" aria-label="Sort library">
+                <select class="select sm lib-filter" id="libLevel" aria-label="Filter by class"><option value="">All levels</option></select>
+                <select class="select sm lib-sort" id="libSort" aria-label="Sort library">
                   <option value="newest">Newest first</option>
                   <option value="oldest">Oldest first</option>
                   <option value="az">A–Z</option>
                 </select>
+                <div class="lib-view-seg" id="libViewSeg" role="group" aria-label="Layout">
+                  <button type="button" class="on" data-lib-view="grid" aria-pressed="true" title="Card grid" aria-label="Card grid"><svg class="i i-xs"><use href="#i-layers"/></svg></button>
+                  <button type="button" data-lib-view="list" aria-pressed="false" title="Compact list" aria-label="Compact list"><svg class="i i-xs"><use href="#i-list"/></svg></button>
+                </div>
               </div>
             </div>
             <div class="library-grid" id="libraryGrid"></div>

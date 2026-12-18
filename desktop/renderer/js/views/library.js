@@ -18,12 +18,30 @@ const KINDS = [
   ["dictation", "Dictations", "mic"],
 ];
 let kind = "all";
+let layout = "grid";
 
 export function initLibrary() {
   $("libSearch").addEventListener("input", renderLibrary);
   $("libLevel").addEventListener("change", renderLibrary);
   $("libSort")?.addEventListener("change", renderLibrary);
   $("btnLibNew")?.addEventListener("click", () => actions.go("setup"));
+  $("libMetrics")?.addEventListener("click", (e) => {
+    const m = e.target.closest("[data-lib-kind]");
+    if (!m) return;
+    kind = kind === m.dataset.libKind ? "all" : m.dataset.libKind;
+    renderLibrary();
+  });
+  $("libViewSeg")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-lib-view]");
+    if (!b) return;
+    layout = b.dataset.libView;
+    $("libViewSeg").querySelectorAll("[data-lib-view]").forEach((el) => {
+      const on = el.dataset.libView === layout;
+      el.classList.toggle("on", on);
+      el.setAttribute("aria-pressed", String(on));
+    });
+    $("libraryGrid").classList.toggle("is-list", layout === "list");
+  });
   $("libTabs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-lib-kind]");
     if (!b) return;
@@ -138,7 +156,18 @@ export function renderLibrary() {
       summary.textContent = `${parts.join(" · ")} saved on this computer — search, open, project or back up anytime.`;
     }
   }
+  const metrics = $("libMetrics");
+  if (metrics) {
+    metrics.innerHTML = [
+      ["unit", "Worksheets", "file", count("unit")],
+      ["test", "Tests", "clipboard", count("test")],
+      ["dictation", "Dictations", "mic", count("dictation")],
+    ].map(([k, label, ico, n]) => `<button type="button" class="lib-metric m-${k}${kind === k ? " on" : ""}" data-lib-kind="${k}" aria-pressed="${kind === k}">
+      <span class="lm-ico">${icon(ico, "i-xs")}</span><b>${n}</b><span>${label}</span>
+    </button>`).join("");
+  }
   $("libTabs").innerHTML = KINDS.map(([k, label, ico]) => `<button type="button" class="lib-tab${kind === k ? " active" : ""}" data-lib-kind="${k}" aria-pressed="${kind === k}">${icon(ico, "i-sm")}${label}<small>${count(k)}</small></button>`).join("");
+  $("libraryGrid").classList.toggle("is-list", layout === "list");
   const list = all.filter((it) => {
     if (kind !== "all" && it.type !== kind) return false;
     if (lvl && it.level !== lvl) return false;

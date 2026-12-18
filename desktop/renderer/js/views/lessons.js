@@ -10,11 +10,13 @@ import { downloadAllForOffline, offlineStatus } from "../../arcade/voice.js";
 import { picUrl } from "../pics.js";
 
 const SECTION_NAMES = { BQ: "Big Question", A: "Part A", B: "Part B" };
+const SECTION_SHORT = { BQ: "BQ", A: "Part A", B: "Part B" };
 const SECTION_ICONS = { BQ: "❓", A: "📗", B: "📘" };
 /** The book tab is this screen's own choice, remembered (never taken from Worksheets). */
 const BOOK_KEY = "vm_lessons_book_v1";
 let book = null;
 let query = "";
+let sectionFilter = "all";
 let handlers = { teach: () => {}, games: () => {}, live: () => {} };
 
 export function initLessons({ teach, games, live }) {
@@ -27,9 +29,36 @@ export function initLessons({ teach, games, live }) {
   $("lessonsView").addEventListener("click", async (e) => {
     if (e.target.closest("[data-lsn-reset]")) {
       query = "";
+      sectionFilter = "all";
       const inp = $("lsnSearch");
       if (inp) inp.value = "";
+      syncSectionTabs();
       filterUnitCards();
+      return;
+    }
+    const sec = e.target.closest("[data-lsn-sec]");
+    if (sec) {
+      sectionFilter = sec.dataset.lsnSec;
+      syncSectionTabs();
+      filterUnitCards();
+      return;
+    }
+    const jump = e.target.closest("[data-lsn-jump]");
+    if (jump) {
+      const card = document.querySelector(`#lsnGrid .lsn-unit[data-unit="${jump.dataset.lsnJump}"]`);
+      if (card) {
+        if (card.classList.contains("hidden")) {
+          query = "";
+          const inp = $("lsnSearch");
+          if (inp) inp.value = "";
+          filterUnitCards();
+        }
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+        card.classList.remove("lsn-pulse");
+        void card.offsetWidth;
+        card.classList.add("lsn-pulse");
+        setTimeout(() => card.classList.remove("lsn-pulse"), 1100);
+      }
       return;
     }
     const off = e.target.closest("[data-offline]");
@@ -43,7 +72,7 @@ export function initLessons({ teach, games, live }) {
       return;
     }
     const tab = e.target.closest("[data-book]");
-    if (tab) { book = tab.dataset.book; query = ""; writeJSON(BOOK_KEY, book); renderLessons(); return; }
+    if (tab) { book = tab.dataset.book; query = ""; sectionFilter = "all"; writeJSON(BOOK_KEY, book); renderLessons(); return; }
     const act = e.target.closest("[data-lesson-act]");
     if (!act) return;
     const id = act.closest("[data-lesson]")?.dataset.lesson;
@@ -51,6 +80,14 @@ export function initLessons({ teach, games, live }) {
     if (act.dataset.lessonAct === "teach") handlers.teach(id);
     if (act.dataset.lessonAct === "games") handlers.games(id);
     if (act.dataset.lessonAct === "live") handlers.live(id);
+  });
+}
+
+function syncSectionTabs() {
+  document.querySelectorAll("#lessonsView [data-lsn-sec]").forEach((b) => {
+    const on = b.dataset.lsnSec === sectionFilter;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
   });
 }
 
@@ -84,48 +121,87 @@ export async function renderLessons() {
         ${cast.map((src, i) => `<img class="lsn-cast c${i}" src="${esc(src)}" alt="" draggable="false">`).join("")}
       </div>
     </div>
-    <div class="lsn-bar">
-      <div class="lsn-tabs" role="tablist">
+
+    <div class="lsn-deck">
+      <div class="lsn-tabs" role="tablist" aria-label="Coursebooks">
         ${Object.values(CPP_BOOKS).map((b, idx) => {
           const bCount = lessons.filter((l) => l.bookId === b.id).length;
-          return `<button type="button" role="tab" aria-selected="${b.id === book}" class="lsn-tab${b.id === book ? " on" : ""}" data-book="${b.id}" style="--book:${BOOK_COLORS[b.id]}">
+          const bUnits = Object.keys(b.units).map(Number).filter((u) => u >= 1).length;
+          const active = b.id === book;
+          return `<button type="button" role="tab" aria-selected="${active}" class="lsn-tab${active ? " on" : ""}" data-book="${b.id}" style="--book:${BOOK_COLORS[b.id]}">
             <span class="lsn-spine" aria-hidden="true">${idx + 1}</span>
-            <span class="lsn-tab-copy"><b>${esc(b.title.replace("Cambridge Primary Paths", "Primary Path"))}</b><small>${esc(b.cefr)}${bCount ? ` · ${bCount} lessons` : ""}</small></span>
+            <span class="lsn-tab-copy">
+              <b>${esc(b.title.replace("Cambridge Primary Paths", "Primary Path"))}</b>
+              <small><em class="lsn-cefr">${esc(b.cefr)}</em><span>${bUnits} units${bCount ? ` · ${bCount} lessons` : ""}</span></small>
+            </span>
+            ${active ? `<span class="lsn-tab-check" aria-hidden="true">${icon("check", "i-xs")}</span>` : ""}
           </button>`;
         }).join("")}
       </div>
-      <div class="input-group lsn-search">
-        ${icon("search", "i-sm")}
-        <input class="input" id="lsnSearch" type="search" value="${esc(query)}" placeholder="Find a unit or topic…" autocomplete="off" aria-label="Find a unit or topic" />
+
+      <div class="lsn-ribbon">
+        <div class="lsn-sec-seg" role="group" aria-label="Lesson part filter">
+          ${[
+            ["all", "All parts", ""],
+            ["BQ", "Big Question", "❓"],
+            ["A", "Part A", "📗"],
+            ["B", "Part B", "📘"],
+          ].map(([k, lbl, ico]) => `<button type="button" class="${sectionFilter === k ? "on" : ""}" data-lsn-sec="${k}" aria-pressed="${sectionFilter === k}">${ico ? `<span>${ico}</span>` : ""}${lbl}</button>`).join("")}
+        </div>
+        <div class="lsn-jumps" role="navigation" aria-label="Jump to unit">
+          <span class="lsn-jump-lbl">Units</span>
+          ${units.map((u) => `<button type="button" class="lsn-jump" data-lsn-jump="${u}" title="Unit ${u}: ${esc(bookDef.units[u].title)}">${u}</button>`).join("")}
+        </div>
+        <div class="input-group lsn-search">
+          ${icon("search", "i-sm")}
+          <input class="input sm" id="lsnSearch" type="search" value="${esc(query)}" placeholder="Find a unit or topic…" autocomplete="off" aria-label="Find a unit or topic" />
+        </div>
       </div>
     </div>
+
     <div class="lsn-grid" id="lsnGrid">
-      ${units.map((u, i) => {
+      ${units.map((u) => {
         const info = bookDef.units[u];
         const mine = ["BQ", "A", "B"].map((s) => lessons.find((l) => l.bookId === book && l.unit === u && l.section === s));
         const hero = onePicture(mine.find((l) => l?.hero)?.hero) || "📚";
         const heroImg = art.units?.[`${book}-U${u}`];
         const hay = `unit ${u} ${info.title} ${mine.filter(Boolean).map((l) => l.title).join(" ")}`.toLowerCase();
-        return `<article class="lsn-unit${heroImg ? " has-art" : ""}" data-search="${esc(hay)}" style="--book:${BOOK_COLORS[book]}">
-          ${heroImg ? `<div class="lsn-art-wrap"><img class="lsn-art" src="./assets/art/${esc(heroImg)}" alt="" loading="lazy"></div>` : ""}
-          <header><span class="lsn-hero-emoji">${esc(hero)}</span><div><small>Unit ${u}</small><h3>${esc(info.title)}</h3></div></header>
+        return `<article class="lsn-unit${heroImg ? " has-art" : ""}" data-unit="${u}" data-search="${esc(hay)}" style="--book:${BOOK_COLORS[book]}">
+          <div class="lsn-unit-stage">
+            ${heroImg ? `<img class="lsn-art" src="./assets/art/${esc(heroImg)}" alt="" loading="lazy">` : `<div class="lsn-art-fallback" aria-hidden="true"></div>`}
+            <div class="lsn-stage-scrim" aria-hidden="true"></div>
+            <span class="lsn-unit-ribbon">Unit ${u}</span>
+            <span class="lsn-stage-emoji" aria-hidden="true">${esc(hero)}</span>
+            <div class="lsn-stage-title"><h3>${esc(info.title)}</h3></div>
+          </div>
           <div class="lsn-list">
             ${mine.map((l, k) => {
               const s = ["BQ", "A", "B"][k];
-              if (!l) return `<div class="lsn-row empty"><span class="lsn-ico">${SECTION_ICONS[s]}</span><span class="lsn-name"><b>${SECTION_NAMES[s]}</b><small>Not written yet</small></span></div>`;
-              return `<div class="lsn-row" data-lesson="${esc(l.id)}">
-                <span class="lsn-ico">${SECTION_ICONS[s]}</span>
-                <span class="lsn-name"><b>${esc(l.title)}</b><small>${SECTION_NAMES[s]} · ${l.focusCount}&nbsp;words · ${l.durationMin}&nbsp;min${l.status !== "approved" ? ` · <em class="lsn-badge ${esc(l.status)}">${esc(l.status)}</em>` : ""}</small></span>
-                <button type="button" class="btn btn-ghost btn-sm lsn-live" data-lesson-act="live" aria-label="Live quiz for ${esc(l.title)}" title="Live quiz: this lesson's questions in Lingo Live — on phones or with answer cards">🎯</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-lesson-act="games" aria-label="Play arcade games for ${esc(l.title)}" title="Play arcade games with these words">${icon("gamepad", "i-sm")}</button>
-                <button type="button" class="btn btn-primary btn-sm" data-lesson-act="teach">${icon("play", "i-sm")}Teach</button>
+              if (!l) return `<div class="lsn-row empty" data-sec="${s}"><span class="lsn-sec-pill s-${s}">${SECTION_ICONS[s]} ${SECTION_SHORT[s]}</span><span class="lsn-name"><b>${SECTION_NAMES[s]}</b><small>Not written yet</small></span></div>`;
+              return `<div class="lsn-row" data-lesson="${esc(l.id)}" data-sec="${s}">
+                <div class="lsn-row-top">
+                  <span class="lsn-sec-pill s-${s}">${SECTION_ICONS[s]} ${SECTION_SHORT[s]}</span>
+                  <div class="lsn-row-meta">
+                    <span>${l.focusCount}&nbsp;words</span>
+                    <span>${l.durationMin}&nbsp;min</span>
+                    ${l.status !== "approved" ? `<em class="lsn-badge ${esc(l.status)}">${esc(l.status)}</em>` : ""}
+                  </div>
+                </div>
+                <div class="lsn-row-main">
+                  <b class="lsn-row-title" title="${esc(l.title)}">${esc(l.title)}</b>
+                  <div class="lsn-acts">
+                    <button type="button" class="lsn-pill-btn live" data-lesson-act="live" aria-label="Live quiz for ${esc(l.title)}" title="Live quiz: this lesson's questions in Lingo Live"><span>🎯</span><b>Live</b></button>
+                    <button type="button" class="lsn-pill-btn games" data-lesson-act="games" aria-label="Play arcade games for ${esc(l.title)}" title="Play arcade games with these words">${icon("gamepad", "i-xs")}<b>Games</b></button>
+                    <button type="button" class="btn btn-primary btn-sm lsn-teach-btn" data-lesson-act="teach">${icon("play", "i-xs")}Teach</button>
+                  </div>
+                </div>
               </div>`;
             }).join("")}
           </div>
         </article>`;
       }).join("")}
     </div>
-    <div class="empty lsn-nomatch hidden" id="lsnNoMatch"><div class="empty-art">${icon("search")}</div><h3>No matching units</h3><p>Try another unit number or topic.</p><button type="button" class="btn btn-secondary btn-sm" data-lsn-reset>${icon("rotate", "i-sm")}Show all units</button></div>
+    <div class="empty lsn-nomatch hidden" id="lsnNoMatch"><div class="empty-art">${icon("search")}</div><h3>No matching units</h3><p>Try another unit number, part filter or topic.</p><button type="button" class="btn btn-secondary btn-sm" data-lsn-reset>${icon("rotate", "i-sm")}Show all units</button></div>
     ${total ? "" : `<p class="lsn-empty">No lessons found. Run <code>node scripts/lessons/draft-lessons.mjs --book CPP1 --unit 1</code> to create some.</p>`}`;
   filterUnitCards();
   showOfflineState();
@@ -135,9 +211,12 @@ function filterUnitCards() {
   const cards = document.querySelectorAll("#lsnGrid .lsn-unit");
   let shown = 0;
   cards.forEach((c) => {
-    const ok = !query || (c.dataset.search || "").includes(query);
-    c.classList.toggle("hidden", !ok);
-    if (ok) shown++;
+    const matchText = !query || (c.dataset.search || "").includes(query);
+    c.querySelectorAll(".lsn-row").forEach((r) => {
+      r.classList.toggle("hidden", sectionFilter !== "all" && r.dataset.sec !== sectionFilter);
+    });
+    c.classList.toggle("hidden", !matchText);
+    if (matchText) shown++;
   });
   const empty = $("lsnNoMatch");
   if (empty) empty.classList.toggle("hidden", shown > 0 || !cards.length);
