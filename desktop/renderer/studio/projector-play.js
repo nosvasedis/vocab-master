@@ -83,32 +83,53 @@ export function numberAndWord(answer) {
 /* ── The class game ───────────────────────────────────────────────────────────────────────────────────── */
 
 export const TEAM_LOOKS = [
-  { name: "Rockets", emoji: "🚀", color: "#8b7dff" },
-  { name: "Tigers", emoji: "🐯", color: "#ff8a4c" },
-  { name: "Dolphins", emoji: "🐬", color: "#22c3ee" },
-  { name: "Dragons", emoji: "🐉", color: "#34d399" },
+  { name: "Rockets", emoji: "🚀", color: "#7b6bff", shape: "shield" },
+  { name: "Tigers", emoji: "🐯", color: "#ff8a4c", shape: "shield" },
+  { name: "Dolphins", emoji: "🐬", color: "#22c3ee", shape: "shield" },
+  { name: "Dragons", emoji: "🐉", color: "#34d399", shape: "shield" },
 ];
 export const CLASS_LOOK = { name: "Our class", emoji: "⭐", color: "#fbbf24" };
 
-/** A new game: one side for the whole class, or 2–4 teams. */
-export function newGame(teams = 1, names = []) {
-  const n = Math.max(1, Math.min(4, Number(teams) || 1));
-  const looks = n === 1 ? [CLASS_LOOK] : TEAM_LOOKS.slice(0, n);
-  return {
-    sides: looks.map((l, i) => ({ ...l, name: String(names[i] || "").trim() || l.name, score: 0, right: 0, tried: 0, streak: 0, best: 0 })),
-    turn: 0,
-  };
+const freshSide = (look, i) => ({ id: String(look.id ?? i), kind: look.kind || "team", ...look, score: 0, right: 0, tried: 0, streak: 0, best: 0 });
+
+/**
+ * A new game. sides: the scoring sides, each { id, name, emoji, color, shape?, kind: "class"|"team"|"player" } (from
+ * the class in Students & teams: its teams, its children or the whole class); or a number (1 = the whole class, 2–4
+ * plain teams) with optional names. kids: each child's own points ({ id: { score, right, tried } }) when children
+ * answer by name.
+ */
+export function newGame(sides = 1, names = []) {
+  let looks = sides;
+  if (!Array.isArray(sides)) {
+    const n = Math.max(1, Math.min(4, Number(sides) || 1));
+    looks = n === 1 ? [{ ...CLASS_LOOK, id: "class", kind: "class" }] : TEAM_LOOKS.slice(0, n).map((l, i) => ({ ...l, id: `t${i}`, name: String(names[i] || "").trim() || l.name }));
+  }
+  if (!looks.length) looks = [{ ...CLASS_LOOK, id: "class", kind: "class" }];
+  return { sides: looks.map(freshSide), turn: 0, kids: {} };
+}
+
+/** Carry the scores of the sides that are still playing into a new line-up (a child away, the teams shuffled). */
+export function carryScores(from, to) {
+  if (!from || !to) return to;
+  const byId = new Map(from.sides.map((s) => [s.id, s]));
+  to.sides.forEach((s) => {
+    const o = byId.get(s.id);
+    if (o) Object.assign(s, { score: o.score, right: o.right, tried: o.tried, streak: o.streak, best: o.best });
+  });
+  to.kids = { ...(from.kids || {}) };
+  return to;
 }
 
 /** Points for a right answer on a streak (1st right = 100, then +25 a step, up to 200). */
 export const pointsFor = (streak) => 100 + 25 * Math.max(0, Math.min(4, streak - 1));
 
 /**
- * The side whose turn it is answers. right: points by streak, the turn passes; wrong: the streak ends, the turn
- * passes. Returns what happened: { side, points, streak, right }.
+ * The side whose turn it is answers (and, by name, the child `player`). right: points by streak; wrong: the streak
+ * ends. The turn passes to the next side (the caller may hand it elsewhere: the fairest next child). Returns what
+ * happened, with what it needs to be taken back: { side, sideId, player, points, streak, right, before }.
  */
-export function judge(game, right) {
-  const i = game.turn % game.sides.length;
+export function judge(game, right, { player = null } = {}) {
+  const i = ((game.turn % game.sides.length) + game.sides.length) % game.sides.length;
   const s = game.sides[i];
   const before = { streak: s.streak, best: s.best };
   s.tried++;
@@ -120,14 +141,26 @@ export function judge(game, right) {
     points = pointsFor(s.streak);
     s.score += points;
   } else s.streak = 0;
+  if (player) {
+    game.kids = game.kids || {};
+    const k = (game.kids[player] = game.kids[player] || { score: 0, right: 0, tried: 0 });
+    k.tried++;
+    if (right) { k.right++; k.score += points; }
+  }
   game.turn = (i + 1) % game.sides.length;
-  return { side: i, points, streak: s.streak, right, before };
+  return { side: i, sideId: s.id, player, points, streak: s.streak, right, before };
 }
 
 /** Take a judgement back (the teacher hid the line again): the score, the streak and the turn go back. */
 export function unjudge(game, rec) {
   if (!rec) return;
-  const s = game.sides[rec.side];
+  const at = rec.sideId != null ? game.sides.findIndex((x) => x.id === rec.sideId) : rec.side;
+  const s = game.sides[at];
+  const k = rec.player ? game.kids?.[rec.player] : null;
+  if (k) {
+    k.tried = Math.max(0, k.tried - 1);
+    if (rec.right) { k.right = Math.max(0, k.right - 1); k.score = Math.max(0, k.score - rec.points); }
+  }
   if (!s) return;
   s.tried = Math.max(0, s.tried - 1);
   if (rec.right) {
@@ -136,7 +169,15 @@ export function unjudge(game, rec) {
   }
   // The streak as it was before this answer (a wrong one had ended it).
   if (rec.before) { s.streak = rec.before.streak; s.best = rec.before.best; } else if (rec.right) s.streak = Math.max(0, rec.streak - 1);
-  game.turn = rec.side;
+  game.turn = at;
+}
+
+/** The child with the most points (ties: more right answers), or null when nobody has scored by name. */
+export function starPlayer(game) {
+  const list = Object.entries(game.kids || {}).filter(([, k]) => k.score > 0);
+  if (!list.length) return null;
+  list.sort((a, b) => b[1].score - a[1].score || b[1].right - a[1].right);
+  return { id: list[0][0], ...list[0][1] };
 }
 
 /** Stars for a part: by the share of right answers among those judged (nothing judged: three). */

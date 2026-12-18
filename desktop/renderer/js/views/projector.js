@@ -6,7 +6,9 @@
  * Pictures open large in a viewer. Space reveals the next answer, B blanks the screen, Esc steps back out.
  * What each thing shows is studio/projector-model.js (the same renderers as the paper). */
 import { getAllSavedSessions, normalizeWorksheetExercises } from "../../app.js";
-import { $, esc, icon, el, toast, timeAgo } from "../ui.js";
+import { $, esc, icon, el, toast, timeAgo, hasOpenDialog, closeTopDialog } from "../ui.js";
+import { actions } from "../actions.js";
+import { facePic } from "../../arcade/avatars.js";
 import { state, prefs } from "../state.js";
 import { readJSON, writeJSON } from "../bridge.js";
 import { openItem, recentDocs } from "../made.js";
@@ -96,27 +98,24 @@ td > .pj-free, .pic-line > .pj-free { margin: 0; }
 .pj-linked > b { color: #fff; background: var(--pj-pair); border-radius: 5px; padding: 0 0.3em; }
 .pj-fly { position: absolute; z-index: 5; pointer-events: none; padding: 2px 9px; border-radius: 99px; font: 700 15px/1.3 "Fredoka", system-ui, sans-serif; color: #fff; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25); }
 
-/* The class game on the paper: whose turn the next line is, ✓ ✗ on the line just shown, the marks given */
-.pj-turn { position: absolute; top: -11px; right: 6px; z-index: 3; display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px 2px 3px; border-radius: 99px; font: 700 12px/18px "Fredoka", system-ui, sans-serif; color: #fff; background: var(--c); box-shadow: 0 4px 12px -2px var(--c); animation: pj-tag-in 360ms cubic-bezier(.34,1.56,.64,1) both, pj-tag 2s ease-in-out 400ms infinite; pointer-events: none; }
-.pj-turn i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-style: normal; font-size: 12px; background: #fff; }
-@keyframes pj-tag-in { from { opacity: 0; transform: scale(0.4) translateY(6px); } }
+/* The class game on the paper, in the line's margin so nothing covers the answer: the badge of whoever answers the
+   next line (pulsing while the line waits to be marked), then the mark given. The ✓ ✗ ↷ buttons are in the footer. */
+/* Their size and place are in screen pixels (divided by the paper's zoom), in the white margin left of the line. */
+.pj-turn { --z: var(--pj-zoom, 1); position: absolute; left: calc(-35px / var(--z)); top: 0.1em; z-index: 3; display: grid; place-items: center; width: calc(27px / var(--z)); height: calc(27px / var(--z)); border-radius: 50%; font-size: calc(17px / var(--z)); line-height: 1; background: #fff; box-shadow: 0 0 0 2.5px var(--c), 0 4px 10px -2px color-mix(in srgb, var(--c) 70%, transparent); animation: pj-tag-in 380ms cubic-bezier(.34,1.56,.64,1) both, pj-tag 2.2s ease-in-out 400ms infinite; pointer-events: none; }
+.pj-turn img.vpic { width: 84%; height: 84%; object-fit: contain; }
+.ex-item.pj > .pj-turn { left: calc(8px - 35px / var(--z)); }
+td > .pj-turn, .pic-card > .pj-turn { left: calc(-11px / var(--z)); top: calc(-11px / var(--z)); }
+.pj-turn.wait { animation: pj-tag-in 380ms cubic-bezier(.34,1.56,.64,1) both, pj-wait 1.3s ease-out 380ms infinite; }
+.pj-turn.nudge { animation: pj-nudge 650ms ease-out; }
+@keyframes pj-tag-in { from { opacity: 0; transform: scale(0.3); } }
 @keyframes pj-tag { 50% { transform: translateY(-2px); } }
-.pj-judge { position: absolute; right: 6px; top: 50%; z-index: 4; display: inline-flex; align-items: center; gap: 6px; padding: 4px; border-radius: 99px; background: #fff; box-shadow: 0 8px 24px rgba(40, 20, 120, 0.2), 0 0 0 2px var(--c, #7c5cff); transform: translateY(-50%); animation: pj-judge-in 360ms cubic-bezier(.34,1.56,.64,1) 200ms both; cursor: default; }
-td > .pj-judge, .pic-card > .pj-judge { top: 6px; transform: none; }
-.pj-judge-who { display: grid; place-items: center; width: 30px; height: 30px; font-style: normal; font-size: 17px; }
-.pj-judge button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; font: 800 18px/1 system-ui, sans-serif; color: #fff; cursor: pointer; transition: transform 140ms cubic-bezier(.34,1.56,.64,1), filter 140ms; }
-.pj-judge button:hover { transform: scale(1.12); filter: brightness(1.08); }
-.pj-judge button:active { transform: scale(0.92); }
-.pj-judge .ok { background: linear-gradient(180deg, #34d399, #059669); box-shadow: 0 4px 10px -2px rgba(5, 150, 105, 0.6); }
-.pj-judge .no { background: linear-gradient(180deg, #fb7185, #e11d48); box-shadow: 0 4px 10px -2px rgba(225, 29, 72, 0.6); }
-.pj-judge .skip { width: 30px; height: 30px; font-size: 15px; color: #6b7280; background: #f1f2f6; }
-.pj-judge.nudge { animation: pj-nudge 700ms ease-out; }
-@keyframes pj-nudge { 0%, 100% { box-shadow: 0 8px 24px rgba(40, 20, 120, 0.2), 0 0 0 2px var(--c, #7c5cff); } 30% { box-shadow: 0 8px 24px rgba(40, 20, 120, 0.2), 0 0 0 7px #fbbf24; } }
-@keyframes pj-judge-in { from { opacity: 0; transform: translateY(-50%) scale(0.5); } }
-td > .pj-judge, .pic-card > .pj-judge { animation-name: pj-judge-in-top; }
-@keyframes pj-judge-in-top { from { opacity: 0; transform: scale(0.5); } }
-.pj-verdict { position: absolute; left: -26px; top: 0.25em; z-index: 3; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: 800 13px/1 system-ui, sans-serif; color: #fff; animation: pj-stamp 420ms cubic-bezier(.2,1.5,.4,1) both; pointer-events: none; }
-td > .pj-verdict, .pic-card > .pj-verdict { left: 4px; top: 4px; }
+@keyframes pj-wait { 0% { box-shadow: 0 0 0 2.5px var(--c), 0 0 0 0 color-mix(in srgb, var(--c) 55%, transparent); } 100% { box-shadow: 0 0 0 2.5px var(--c), 0 0 0 12px transparent; } }
+@keyframes pj-nudge { 0%, 100% { transform: none; } 20% { transform: scale(1.35); box-shadow: 0 0 0 4px #fbbf24; } 45% { transform: scale(0.95); } 70% { transform: scale(1.12); } }
+.pj.pj-pending { background: color-mix(in srgb, var(--pj-c, #7c5cff) 7%, transparent); box-shadow: inset 4px 0 0 var(--pj-c, #7c5cff); }
+td.pj.pj-pending, .pic-card.pj.pj-pending { box-shadow: inset 0 0 0 3px var(--pj-c, #7c5cff); }
+.pj-verdict { --z: var(--pj-zoom, 1); position: absolute; left: calc(-34px / var(--z)); top: 0.2em; z-index: 3; display: grid; place-items: center; width: calc(24px / var(--z)); height: calc(24px / var(--z)); border-radius: 50%; font: 800 calc(14px / var(--z))/1 system-ui, sans-serif; color: #fff; animation: pj-stamp 420ms cubic-bezier(.2,1.5,.4,1) both; pointer-events: none; }
+.ex-item.pj > .pj-verdict { left: calc(8px - 34px / var(--z)); }
+td > .pj-verdict, .pic-card > .pj-verdict { left: calc(-10px / var(--z)); top: calc(-10px / var(--z)); }
 .pj-verdict.ok { background: #10b981; box-shadow: 0 0 0 3px #d1fae5; }
 .pj-verdict.no { background: #f43f5e; box-shadow: 0 0 0 3px #ffe4e6; }
 .pj-verdict.skip { background: #9ca3af; box-shadow: 0 0 0 3px #f3f4f6; }
@@ -294,6 +293,12 @@ function build(initial) {
       markNext();
       hint();
     },
+    onVerdict: (v) => { if (v === "skip") skipLine(); else markLine(v === "1"); },
+    // Settings → Students & teams opens over the projector (out of full screen, where a dialog can't show).
+    onManage: () => {
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+      actions.openSettings({ tab: "students", focusKey: false });
+    },
   });
   const verdicts = new Map();
   const solved = new Map();
@@ -312,29 +317,34 @@ function build(initial) {
     if (part.matches("table.vocab-table")) return "Words to learn";
     return (part.querySelector(".ex-num")?.textContent || "").trim() || "This part";
   };
-  /** The tag on the line whose turn it is (teams), the ✓ ✗ on the line waiting to be marked. */
-  const tagTurn = (next) => {
+  /** The badge of whoever answers, in the margin of the next line (teams, players); it pulses while the line waits. */
+  const turnBadge = (host, wait) => {
     shadow.querySelectorAll(".pj-turn").forEach((n) => n.remove());
-    if (!game.on || !next || game.sides.length < 2 || pending) return;
-    const s = game.turnSide;
+    if (!game.on || !host || game.mode === "class") return;
+    const { side, player } = game.upNow();
+    const who = player || side;
     const tag = document.createElement("span");
-    tag.className = "pj-turn";
+    tag.className = `pj-turn${wait ? " wait" : ""}`;
     tag.dataset.pjAdd = "";
-    tag.style.setProperty("--c", s.color);
-    tag.innerHTML = `<i>${s.emoji}</i>${esc(s.name)}`;
-    next.append(tag);
+    tag.style.setProperty("--c", side.color);
+    tag.title = player && game.mode === "teams" ? `${player.name} · ${side.name}` : who.name;
+    tag.innerHTML = facePic(who.emoji, { team: !player && side.kind === "team" });
+    // A picture that can't load shows the emoji.
+    tag.querySelector("img")?.addEventListener("error", () => { tag.textContent = who.emoji; }, { once: true });
+    host.append(tag);
   };
+  const tagTurn = (next) => { if (!pending) turnBadge(next, false); };
+  /** The line just shown waits for ✓ ✗ ↷ (by the answering side's card in the footer). */
   const setPending = (host) => {
-    shadow.querySelectorAll(".pj-judge").forEach((n) => n.remove());
+    shadow.querySelectorAll(".pj-pending").forEach((n) => { n.classList.remove("pj-pending"); n.style.removeProperty("--pj-c"); });
     pending = host && game.on ? host : null;
-    if (!pending) return;
-    const s = game.turnSide;
-    const j = document.createElement("span");
-    j.className = "pj-judge";
-    j.dataset.pjAdd = "";
-    j.style.setProperty("--c", s.color);
-    j.innerHTML = `${game.sides.length > 1 ? `<i class="pj-judge-who">${s.emoji}</i>` : ""}<button type="button" class="ok" data-verdict="1" aria-label="Right (Y)" title="Right (Y)">✓</button><button type="button" class="no" data-verdict="0" aria-label="Wrong (N)" title="Wrong (N)">✗</button><button type="button" class="skip" data-verdict="skip" aria-label="Skip, no points (S)" title="Skip, no points (S)">↷</button>`;
-    pending.append(j);
+    game.setPending(!!pending);
+    hint();
+    if (!pending) { shadow.querySelectorAll(".pj-turn.wait").forEach((n) => n.remove()); return; }
+    pending.classList.add("pj-pending");
+    pending.style.setProperty("--pj-c", game.turnSide.color);
+    if (game.mode === "class") shadow.querySelectorAll(".pj-turn").forEach((n) => n.remove());
+    else turnBadge(pending, true);
   };
   const markNext = () => {
     const list = hosts();
@@ -346,7 +356,8 @@ function build(initial) {
     const shown = list.filter(isOpen).length;
     const all = can && shown === list.length;
     q("[data-reveal]").classList.toggle("hidden", !can);
-    q("[data-game]").classList.toggle("hidden", !can && !game.on);
+    // The game is for the whole sheet: it stays on offer in a part with nothing to answer (Focus).
+    q("[data-game]").classList.toggle("hidden", !game.on && !(sheetInfo()?.reveal && shadow.querySelector(".pj")));
     const label = all ? "Hide all" : st.mode === "focus" ? "Reveal this part" : "Reveal all";
     q("[data-reveal] span").textContent = label;
     q("[data-reveal]").setAttribute("aria-label", label);
@@ -382,7 +393,7 @@ function build(initial) {
     solved.delete(host);
     const rec = verdicts.get(host);
     if (rec) { game.unmark(rec); verdicts.delete(host); }
-    if (pending === host) pending = null;
+    if (pending === host) setPending(null);
     celebrated.delete(partOf(host));
     celebrated.delete("sheet");
   };
@@ -412,11 +423,10 @@ function build(initial) {
   /** The class game keeps the line just shown until it is marked (Y / N) or skipped (S): nothing else is shown. */
   const mustMark = () => {
     if (!game.on || !pending || !isOpen(pending) || !pending.isConnected) return false;
-    const chip = pending.querySelector(".pj-judge");
+    const badge = pending.querySelector(".pj-turn");
     play("warn");
-    chip?.classList.remove("nudge");
-    void chip?.offsetWidth;
-    chip?.classList.add("nudge");
+    game.nudge();
+    if (badge) { badge.classList.remove("nudge"); void badge.offsetWidth; badge.classList.add("nudge"); badge.addEventListener("animationend", () => badge.classList.remove("nudge"), { once: true }); }
     pending.scrollIntoView({ block: "center", behavior: "smooth" });
     return true;
   };
@@ -519,10 +529,14 @@ function build(initial) {
       const rank = game.ranking();
       const top = rank.filter((s) => s.place === 1);
       const order = [rank[1], rank[0], rank[2]].filter(Boolean);
+      const players = game.mode === "players";
+      const star = game.star();
+      const rest = rank.slice(3);
       body = `<div class="pj-final-kicker">${icon("trophy")}Results</div>
-        <h2>${top.length > 1 ? "It's a draw!" : `${top[0].emoji} ${esc(top[0].name)} win!`}</h2>
-        <div class="pj-podium">${order.map((s) => `<div class="pj-pod p${s.place}" style="--c:${s.color}"><span class="pj-pod-emoji">${s.emoji}</span><b>${esc(s.name)}</b><span class="pj-pod-score" data-to="${s.score}">0</span><small>${s.right}/${s.tried} right · best streak ${s.best}</small><i>${s.place}</i></div>`).join("")}</div>
-        ${rank.length > 3 ? `<p class="pj-final-more">${rank.slice(3).map((s) => `${s.emoji} ${esc(s.name)} · ${s.score}`).join(" · ")}</p>` : ""}`;
+        <h2>${top.length > 1 ? "It's a draw!" : `${esc(top[0].name)} ${players ? "wins" : "win"}!`}</h2>
+        <div class="pj-podium">${order.map((s) => `<div class="pj-pod p${s.place}" style="--c:${s.color}"><span class="pj-pod-emoji">${game.badge(s, s.place === 1 ? "lg" : "md")}</span><b>${esc(s.name)}</b><span class="pj-pod-score" data-to="${s.score}">0</span><small>${s.right}/${s.tried} right · best streak ${s.best}</small><i>${s.place}</i></div>`).join("")}</div>
+        ${star ? `<p class="pj-final-star"><span>Star player</span>${game.badge({ ...star, kind: "player" }, "sm")}<b>${esc(star.name)}</b><small>${star.score} points · ${star.right}/${star.tried} right</small></p>` : ""}
+        ${rest.length ? `<p class="pj-final-more">${rest.slice(0, 8).map((s) => `<span>${s.place}. ${esc(s.name)} <b>${s.score}</b></span>`).join("")}${rest.length > 8 ? `<span>+${rest.length - 8} more</span>` : ""}</p>` : ""}`;
     } else if (game.on) {
       const s = game.sides[0];
       const stars = game.starsFor(s.right, s.tried);
@@ -690,12 +704,24 @@ function build(initial) {
     const reveal = sheetInfo()?.reveal;
     const bits = [
       reveal ? "<span><kbd>Space</kbd> answer</span>" : "",
-      reveal && game.on ? "<span><kbd>Y</kbd> right</span><span><kbd>N</kbd> wrong</span><span><kbd>S</kbd> skip</span>" : "",
+      // While a line waits, its ✓ ✗ ↷ buttons show their keys.
+      reveal && game.on && !pending ? "<span><kbd>Y</kbd> right</span><span><kbd>N</kbd> wrong</span><span><kbd>S</kbd> skip</span>" : "",
       st.mode === "focus" ? "<span><kbd>←</kbd><kbd>→</kbd> parts</span>" : reveal && !game.on ? "<span><kbd>←</kbd> undo</span>" : "",
       !game.on || st.mode !== "focus" ? "<span><kbd>B</kbd> blank</span>" : "",
     ].filter(Boolean);
     q(".pj-hint").innerHTML = bits.join("");
     q(".pj-hint").title = reveal ? "Tap a line to show its answer, tap again to hide it. Tap a picture to see it large." : "Tap a picture to see it large.";
+    fitHint();
+  };
+  /** The key hints that fit beside the scoreboard: the last ones give way, none is ever cut in half. */
+  const fitHint = () => {
+    const h = q(".pj-hint");
+    const bits = [...h.children];
+    bits.forEach((b) => { b.style.display = ""; });
+    // Measured from the start: what spills over the far end is counted (the start side can't scroll).
+    h.style.justifyContent = "flex-start";
+    for (let i = bits.length - 1; i >= 0 && h.scrollWidth > h.clientWidth + 1; i--) bits[i].style.display = "none";
+    h.style.justifyContent = "";
   };
 
   /* ── Drawing a sheet ── */
@@ -719,6 +745,7 @@ function build(initial) {
     solved.clear();
     celebrated.clear();
     pending = null;
+    game.setPending(false);
     hideDone();
     closeFinal();
     // Two sheets in one (the teacher's packs of versions A and B): one paper, B's parts named "Version B".
@@ -895,9 +922,6 @@ function build(initial) {
     const path = e.composedPath();
     const img = path.find((n) => n.classList?.contains("pj-pic"));
     if (img) { e.stopPropagation(); play("tap"); showPic(visiblePics().indexOf(img)); return; }
-    const verdict = path.find((n) => n.dataset?.verdict !== undefined);
-    if (verdict) { e.stopPropagation(); if (verdict.dataset.verdict === "skip") skipLine(); else markLine(verdict.dataset.verdict === "1"); return; }
-    if (path.some((n) => n.classList?.contains("pj-judge"))) return;
     const ending = path.find(n => n.dataset?.pairIndex !== undefined);
     const host = ending ? ending.closest(".ws-pairs").children[Number(ending.dataset.pairIndex)]
       : path.find((n) => n.classList?.contains("pj"));
@@ -913,6 +937,11 @@ function build(initial) {
   const typing = (e) => e.target?.closest?.("input, textarea, select");
   const onKey = (e) => {
     if (confirmKey.open || e.isComposing) return;
+    // A dialog over the projector (Settings → Students & teams) has the keys; Esc closes it.
+    if (hasOpenDialog()) {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeTopDialog(); }
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) {
       if ((e.ctrlKey || e.metaKey) && e.code === "KeyR") e.preventDefault();
       return;
@@ -965,13 +994,18 @@ function build(initial) {
   };
   window.addEventListener("keydown", onKey, true);
   let resizeTimer = 0;
-  const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(applyZoom, 120); };
+  // The key hints give way to the scoreboard as it grows (a team's ✓ ✗ ↷, a narrower window).
+  const hintFit = typeof ResizeObserver === "function" ? new ResizeObserver(() => fitHint()) : null;
+  hintFit?.observe(q(".pj-hint"));
+  const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { applyZoom(); fitHint(); }, 120); };
   window.addEventListener("resize", onResize);
   document.addEventListener("fullscreenchange", onResize);
 
   const close = () => {
     if (!open) return;
     open = null;
+    game.destroy();
+    hintFit?.disconnect();
     window.removeEventListener("keydown", onKey, true);
     window.removeEventListener("resize", onResize);
     document.removeEventListener("fullscreenchange", onResize);

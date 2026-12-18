@@ -2,7 +2,7 @@
  * where from the answer the paper gives, and the score of the whole class or 2–4 teams. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pillAnswer, choiceIndex, boxLetter, tfMark, splitAnswers, stepNumbers, cellLetters, numberAndWord, newGame, judge, unjudge, pointsFor, starsFor, ranking, streakCheer } from "../desktop/renderer/studio/projector-play.js";
+import { pillAnswer, choiceIndex, boxLetter, tfMark, splitAnswers, stepNumbers, cellLetters, numberAndWord, newGame, carryScores, judge, unjudge, starPlayer, pointsFor, starsFor, ranking, streakCheer } from "../desktop/renderer/studio/projector-play.js";
 import { SOUNDS } from "../desktop/renderer/arcade/sounds.js";
 
 const opts = (...texts) => texts.map((text, i) => ({ letter: "abcd"[i], text }));
@@ -70,6 +70,28 @@ test("the class game: turns pass, streaks score more, a judgement can be taken b
   assert.equal(solo.sides.length, 1);
   judge(solo, true);
   assert.equal(solo.turn, 0, "the whole class always has the turn");
+});
+
+test("the class game with the class from Students & teams: children score by name, scores carry over", () => {
+  const teams = [{ id: "team:Owls", kind: "team", name: "Owls", emoji: "🦉", color: "#7b6bff", shape: "shield" }, { id: "team:Foxes", kind: "team", name: "Foxes", emoji: "🦊", color: "#ff8a4c" }];
+  const g = newGame(teams);
+  assert.deepEqual(g.sides.map((s) => [s.id, s.kind, s.score]), [["team:Owls", "team", 0], ["team:Foxes", "team", 0]]);
+  const a = judge(g, true, { player: "maria" });
+  assert.deepEqual([a.sideId, a.player, g.kids.maria.score], ["team:Owls", "maria", 100]);
+  judge(g, true, { player: "nikos" });
+  g.turn = 0;
+  judge(g, true, { player: "eleni" });
+  judge(g, false, { player: "nikos" });
+  assert.equal(g.kids.nikos.tried, 2);
+  assert.deepEqual(starPlayer(g), { id: "eleni", score: 125, right: 1, tried: 1 }, "the most points by name");
+  // A new line-up (a child away, teams shuffled) keeps each team's score, found by id even when the order changes.
+  const next = carryScores(g, newGame([teams[1], teams[0]]));
+  assert.deepEqual(next.sides.map((s) => [s.name, s.score, s.streak]), [["Foxes", 100, 0], ["Owls", 225, 2]]);
+  // A judgement is taken back on its own side and child, wherever that side now is.
+  unjudge(next, a);
+  assert.deepEqual([next.sides[1].score, next.sides[1].tried, next.kids.maria.score, next.turn], [125, 1, 0, 1]);
+  assert.equal(newGame([]).sides[0].kind, "class", "nobody: the whole class");
+  assert.equal(starPlayer(newGame(2)), null);
 });
 
 test("stars, places and cheers", () => {
