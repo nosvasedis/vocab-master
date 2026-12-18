@@ -10,7 +10,8 @@ import { CLASS_PROFILES, CPP_BOOKS, downloadBlob, resolveCoursebookId } from "..
 import { state, prefs, LEVEL_COLORS, on } from "../state.js";
 import { readJSON, writeJSON } from "../bridge.js";
 import { productFileName } from "../../studio/file-names.js";
-import { segmented, withBusy, setNavProgress } from "../ui.js";
+import { segmented, withBusy, setNavProgress, confirmDialog } from "../ui.js";
+import { play } from "../../arcade/audio.js";
 import {
   $, esc, icon, plural, toast, createSourcePicker, createPaper, fitPaper, askAi, aiErrorToast, profileBlock, levelLabel,
   makePicFor, wizardNav, createWizard, safePaperHtml, pageControlsHtml, wirePageControls, printHtml, exportPdf, exportWord, packPdf, packWord, packBytes, savePack, recentDocs, saveDoc, segHtml, switchHtml, stepperHtml, unitContextFor, owl, busyOverlay, classMemoryBrief,
@@ -39,7 +40,9 @@ import { mountTestEditing } from "./test-edit.js";
 import { openHeaderDialog, paperWords } from "../header-dialog.js";
 import { textKey } from "../../studio/paper-header.js";
 import { openWordFinder, closeWordFinder } from "../word-finder.js";
-import { registerMaker, openMade, closeMade, deleteMade, rememberOpen, rememberedOpen, findMade, makerActsHtml } from "../made.js";
+import { registerMaker, openMade, closeMaking, deleteMade, rememberOpen, rememberedOpen, findMade, makerActsHtml, holdMaker, markDraft, draftMark } from "../made.js";
+import { startHtml, wireStart } from "../maker-start.js";
+import { actions } from "../actions.js";
 
 /** The header lines of the student paper and the teacher's pack the teacher can reword (Header dialog). */
 const docWords = (meta = {}) => paperWords(meta, {
@@ -54,7 +57,7 @@ let picker;
 let paper;
 let editor = null;
 let built = false;
-const ts = { spec: null, doc: null, docKey: "", sheet: "A", player: null, playing: null, ctx: null, stale: new Set(), status: {}, naturalReady: true, peek: null, epoch: 0, recording: new Set() };
+const ts = { spec: null, doc: null, docKey: "", sheet: "A", player: null, playing: null, ctx: null, stale: new Set(), status: {}, naturalReady: true, peek: null, epoch: 0, recording: new Set(), stage: "start" };
 
 const savePrefs = () => writeJSON(PREFS_KEY, ts.spec);
 
@@ -75,9 +78,15 @@ export function initTests() {
       if (!built) build();
       openDoc(d);
       ts.showResult = true;
+      setStage("make");
       return true;
     },
-    reveal() { ts.showResult = true; },
+    reveal() { ts.showResult = true; setStage("make"); },
+    // Coming to the Test Maker from another screen: its start screen first (unless a test was just opened, or Lingo is writing).
+    enter(keep) { setStage(keep ? "make" : "start"); },
+    // Parts tuned in Step 2 or a title typed in Step 3 are saved nowhere until the test is written.
+    precious: () => !ts.doc && (draftMark("test")?.step || 0) >= 1,
+    discard() { if (!built) build(); resetDraft(); setStage("start"); renderAll(); },
     // Changed on another computer: the new version, on the sheet the teacher was looking at.
     reload(id) {
       const d = findMade("test", id);
@@ -105,6 +114,8 @@ function setDoc(d) {
  *  rewritten for it is dropped when its reply comes (ts.epoch). */
 function closeDoc() {
   ts.epoch++;
+  // The test is in the Library: making it is over, so the start screen no longer offers to continue it.
+  markDraft("test", null);
   if (!built) { rememberOpen("test", null); return; }
   stopPlayer();
   setDoc(null);
@@ -112,7 +123,91 @@ function closeDoc() {
   ts.spec.title = "";
   savePrefs();
   renderAll();
-  if (!ts.writing) wiz.show(0, { scroll: false });
+  if (!ts.writing) { wiz.reset(); wiz.show(0, { scroll: false }); setStage("start"); }
+}
+
+/* ── The start screen (js/maker-start.js): what the teacher sees first on coming to the Test Maker ── */
+/** "start" shows the start screen, "make" the four steps. */
+function setStage(stage) {
+  ts.stage = stage;
+  const root = built && $("testsView").querySelector(".mk");
+  if (!root) return;
+  root.dataset.stage = stage;
+  if (stage === "start") renderStart();
+  else if (!ts.doc) markDraft("test", wiz.index);
+  renderFoot();
+}
+
+function renderStart() {
+  if (!built) return;
+  const mark = draftMark("test");
+  let draft = null;
+  if (ts.doc) {
+    draft = { saved: true, title: ts.doc.meta?.title || "Your test", sub: [ts.doc.meta?.subtitle || ts.doc.meta?.label, `${plural(ts.doc.sections?.length || 0, "part")} · ${docPoints(ts.doc)} points`].filter(Boolean).join(" · "), step: RESULT, levelId: ts.doc.meta?.classProfile };
+  } else if (mark) {
+    const sel = picker.value();
+    draft = { title: sourceLabel(sel), sub: `${levelLabel(ts.spec.levelId)} · ${templateFor(ts.spec.template, ts.spec.length).label} · ${plural(ts.spec.parts.length, "part")}`, step: mark.step, levelId: ts.spec.levelId };
+  }
+  const recent = recentDocs("test").filter((d) => d.id !== ts.doc?.id).map((d) => ({
+    id: d.id, levelId: d.meta?.classProfile, title: d.meta?.title || "Test", sub: d.meta?.subtitle || d.meta?.label || "",
+    meta: `${plural(d.sections?.length || 0, "part")} · ${d.meta?.points || docPoints(d)} pts`, savedAt: d.savedAt,
+  }));
+  $("tsStart").innerHTML = startHtml("test", { levelId: ts.spec.levelId, draft, recent });
+}
+
+/** A new test: the class chosen on the start screen, the teacher's usual length and paper; the content starts afresh
+ *  (the book and unit stay, as the next test is usually from the same book). */
+function resetDraft(levelId = ts.spec.levelId) {
+  ts.showResult = false;
+  ts.epoch++;
+  stopPlayer();
+  setDoc(null);
+  const old = ts.spec;
+  ts.spec = {
+    ...testDefaults(levelId, old.length, old.template),
+    versions: old.versions, pictures: old.pictures !== false, studentHeader: old.studentHeader !== false,
+    ...(old.page ? { page: old.page } : {}), levelChosen: true,
+  };
+  ts.levelTouched = true;
+  ts.ctx = null; ts.stale.clear(); ts.sheet = "A"; ts.peek = null; ts.openPart = null;
+  const sel = picker.value();
+  ts.sourceKey = "";
+  picker.set({ kind: "unit", bookId: sel.bookId || "CPP1", units: sel.units?.length ? sel.units : [1], sections: ["BQ", "A", "B"], focusMode: "key", topic: "" });
+  fitParts({ quiet: true });
+  savePrefs();
+  markDraft("test", null);
+  wiz.reset();
+}
+
+function startNew(levelId) {
+  if (ts.writing) { toast("Lingo is still writing — please wait a moment.", "warn"); return; }
+  resetDraft(levelId);
+  renderAll();
+  wiz.show(0, { scroll: true });
+  setStage("make");
+  play("launch");
+}
+
+function wireStartScreen() {
+  wireStart($("tsStart"), {
+    onNew: (levelId) => {
+      const unsaved = !ts.doc && (draftMark("test")?.step || 0) >= 1;
+      if (!unsaved) { startNew(levelId); return; }
+      confirmDialog({ title: "Start a new test?", body: "The test you were setting up hasn’t been written yet. Starting a new one clears it.", okLabel: "Start a new one", cancelLabel: "Keep it", tone: "brand", iconName: "plus" })
+        .then((ok) => { if (ok) startNew(levelId); });
+    },
+    onContinue: () => {
+      ts.showResult = false;
+      if (ts.doc) { wiz.show(RESULT, { scroll: true }); setStage("make"); return; }
+      const step = Math.min(RESULT - 1, draftMark("test")?.step || 0);
+      wiz.show(step, { scroll: true });
+      setStage("make");
+    },
+    onDiscard: () => closeMaking("test"),
+    onOpen: (id) => openMade("test", id),
+    onLibrary: () => actions.go("library"),
+    onAssistant: () => actions.go("assistant"),
+  });
 }
 
 const STEPS = [
@@ -128,19 +223,19 @@ function build() {
   const host = $("testsView");
   const head = (title, sub, extra = "") => `<header class="mk-page-head"><div><h2>${title}</h2><p>${sub}</p></div>${extra}</header>`;
   host.innerHTML = `
-  <div class="mk mk-test">
+  <div class="mk mk-test" data-stage="${ts.stage}">
     <header class="mk-top">
       <div class="mk-brand"><span class="mk-badge">${icon("clipboard")}</span><div><b>Test Maker</b><span id="tsSummary"></span></div></div>
       ${wizardNav(STEPS)}
       <div class="mk-acts" id="tsActs"></div>
     </header>
+    <div class="mk-start" id="tsStart"></div>
     <div class="mk-body">
       <section class="mk-page">
         ${head("Who is it for, and what does it cover?", "The class sets the language of every question; then start from a coursebook unit or a grammar point or topic — and add any words of your own.")}
         <div class="mk-card" id="tsClass"></div>
         <div class="mk-card"><div id="tsSource"></div></div>
         <div id="tsFocus" class="mk-focus"></div>
-        <div class="mk-recent hidden" id="tsRecentWrap"><h4>${icon("clock", "i-sm")}Or open one of your tests</h4><div id="tsRecent" class="tb-recent-grid"></div></div>
       </section>
       <section class="mk-page" hidden>
         ${head("How long, and the parts", "Start from a ready test of the length you need, then tune each part: the exercise, questions, difficulty, texts and help.", `<span class="mk-pill-sum" id="tsSum"></span>`)}
@@ -352,15 +447,10 @@ function build() {
     if (b) rewritePart(b.dataset.rewrite, b);
   });
   $("tsActs").addEventListener("click", (e) => {
-    if (e.target.closest("[data-mk-close]")) closeMade("test");
+    if (e.target.closest("[data-mk-close]")) closeMaking("test");
     if (e.target.closest("[data-mk-del]") && ts.doc) deleteMade("test", ts.doc.id);
   });
-  $("tsRecent").addEventListener("click", (e) => {
-    const row = e.target.closest("[data-doc]");
-    if (!row) return;
-    if (e.target.closest("[data-del]")) deleteMade("test", row.dataset.doc);
-    else openMade("test", row.dataset.doc);
-  });
+  wireStartScreen();
   editor = mountTestEditing({
     root: paper.root,
     doc: () => ts.doc,
@@ -402,7 +492,7 @@ function build() {
   const left = rememberedOpen("test");
   if (left) { const d = findMade("test", left); if (d) { openDoc(d); ts.showResult = true; } else rememberOpen("test", null); }
   // Something saved, opened or deleted anywhere (Library, Home, another computer): refresh this screen's list.
-  on("library", () => { if (state.view === "tests") { renderRecent(); renderFoot(); } });
+  on("library", () => { if (state.view === "tests") { if (ts.stage === "start") renderStart(); renderFoot(); } });
   wiz.show(0, { scroll: false });
 }
 
@@ -1072,8 +1162,15 @@ function renderFoot() {
   if (spec.parts.length) done.push(1);
   if (ts.doc) done.push(2);
   wiz.mark({ done, locked: ts.doc || ts.writing ? [] : [RESULT] });
+  if (ts.stage === "start") {
+    // The sidebar names what is being made only while it is (a draft or an open test).
+    setNavProgress("tests", ts.doc || draftMark("test") ? { count: STEPS.length, step: -1, done: [], text: ts.doc?.meta?.title || sourceLabel(sel, spec) } : {});
+    $("tsActs").innerHTML = "";
+    return;
+  }
   setNavProgress("tests", { count: STEPS.length, step: i, done: wiz.ticked, text: sourceLabel(sel, spec) });
-  $("tsActs").innerHTML = makerActsHtml("test", { open: !!ts.doc && !ts.writing });
+  if (!ts.doc && !ts.writing) markDraft("test", i);
+  $("tsActs").innerHTML = makerActsHtml("test", { open: !!ts.doc && !ts.writing, draft: !ts.doc && i >= 1 });
 }
 
 /* ── Generation ───────────────────────────────────────────────────── */
@@ -1522,7 +1619,7 @@ function retitle(title, subtitle) {
   ts.doc.meta.title = title;
   ts.doc.meta.subtitle = subtitle;
   clearTimeout(retitleTimer);
-  retitleTimer = setTimeout(() => { refreshDoc(); renderRecent(); }, 250);
+  retitleTimer = setTimeout(() => { refreshDoc(); }, 250);
 }
 
 /**
@@ -1742,18 +1839,6 @@ async function warmListening() {
   if (ts.doc) warmScripts(listeningParts().map(({ s }) => heard(s)), ts.doc.meta.classProfile);
 }
 
-function renderRecent() {
-  const list = recentDocs("test").slice(0, 6);
-  $("tsRecentWrap").classList.toggle("hidden", !list.length);
-  const when = (iso) => { const d = iso ? new Date(iso) : null; return d && !Number.isNaN(d) ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) : ""; };
-  $("tsRecent").innerHTML = list.length
-    ? list.map((d) => `<div class="tb-recent-card${d.id === ts.doc?.id ? " is-open" : ""}" data-doc="${esc(d.id)}" style="--lvl:${LEVEL_COLORS[d.meta?.classProfile] || "var(--brand)"}">
-        <button type="button" class="recent-open"><span class="trc-lvl">${esc((levelLabel(d.meta?.classProfile) || "?")[0])}</span><b>${esc(d.meta?.title || "Test")}</b><span>${esc(d.meta?.subtitle || "")}</span>
-          <span class="trc-meta">${plural(d.sections?.length || 0, "part")} · ${esc(d.meta?.points || "")} pts${when(d.savedAt) ? ` · ${esc(when(d.savedAt))}` : ""}</span></button>
-        <button type="button" class="icon-btn sm danger trc-del" data-del aria-label="Delete">${icon("trash", "i-sm")}</button></div>`).join("")
-    : `<p class="st-hint">Your tests are kept here, so you can open and print them again any time.</p>`;
-}
-
 function renderAll() {
   renderClass();
   renderShape();
@@ -1761,7 +1846,6 @@ function renderAll() {
   renderParts();
   renderOptions();
   renderSheetSeg();
-  renderRecent();
   renderPaper();
   warmListening();
 }
@@ -1769,13 +1853,17 @@ function renderAll() {
 export function renderTestsView() {
   if (!built) build();
   renderAll();
-  // A test opened from the Home screen shows its paper.
-  if (ts.showResult) { ts.showResult = false; wiz.show(RESULT, { scroll: false }); }
+  // A test opened from the Home screen or the Library shows its paper.
+  if (ts.showResult && ts.stage === "make") { ts.showResult = false; wiz.show(RESULT, { scroll: false }); }
+  setStage(ts.stage);
 }
 
 /** Settings from the assistant: { spec (partial), picker (state) }. */
 export function applyTestPreset({ spec = {}, picker: pk = null } = {}) {
   if (!built) build();
+  // The assistant's plan goes straight to the steps, not to the start screen.
+  holdMaker("test");
+  ts.stage = "make";
   const levelId = spec.levelId || ts.spec.levelId;
   ts.levelTouched = true;
   ts.spec = { ...testDefaults(levelId, spec.length || "standard"), ...spec, title: spec.title || "" };

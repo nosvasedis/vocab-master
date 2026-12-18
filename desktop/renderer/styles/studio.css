@@ -1422,3 +1422,139 @@
 .wf-bar .wf-text small { color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wf-bar .wf-count { color: var(--text-3); font-weight: 600; font-size: 12px; margin-left: 4px; }
 @keyframes wf-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* ── Start screens (js/maker-start.js): what Worksheets, the Test Maker and Read-aloud dictation open on ──
+ * The maker's root carries data-stage="start" | "make"; on the start screen the steps, pages and footer step aside. */
+.mk-start { display: none; }
+.mk[data-stage="start"] > .mk-start { display: block; flex: 1; animation: ms-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.mk[data-stage="start"] > .mk-body,
+.mk[data-stage="start"] > .mk-foot,
+.mk[data-stage="start"] .mk-steps,
+.mk[data-stage="start"] .mk-acts { display: none; }
+.mk[data-stage="start"] .mk-brand { flex: 1 1 auto; }
+.mk[data-stage="start"] .mk-brand > div > span[id] { display: none; }
+@keyframes ms-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+.ms {
+  display: flex; flex-direction: column; gap: 22px; width: 100%; max-width: 1100px; margin: 0 auto; padding: 26px 28px 44px;
+  --lvl-ink-mix: 78%;
+}
+:root[data-theme="dark"] .ms { --lvl-ink-mix: 55%; }
+.ms-sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; }
+.ms-sec-head h2 { margin: 0; font: 700 21px/1.2 var(--font-editorial); letter-spacing: -0.02em; }
+.ms-sec-head h3 { display: flex; align-items: center; gap: 8px; margin: 0; font: 750 14.5px/1.2 var(--font-display); color: var(--text-2); }
+.ms-sec-head p { margin: 4px 0 0; font-size: 13px; color: var(--text-3); }
+
+/* Hero: what this maker makes */
+.ms-hero {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: stretch; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 26px; corner-shape: squircle; background: var(--surface); box-shadow: var(--shadow);
+  isolation: isolate;
+}
+.ms-hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(120% 90% at 0% 0%, var(--mk-soft), transparent 55%), radial-gradient(70% 80% at 62% 120%, color-mix(in oklab, var(--mk-2) 9%, transparent), transparent 70%);
+}
+.ms-hero-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 30px 32px 30px; }
+.ms-kicker { display: inline-flex; align-items: center; gap: 9px; padding: 4px 12px 4px 4px; border-radius: 99px; font: 700 12px/1 var(--font-ui); letter-spacing: 0.01em; color: var(--mk-ink); background: color-mix(in oklab, var(--surface) 70%, var(--mk-soft)); border: 1px solid color-mix(in oklab, var(--mk) 18%, var(--border)); }
+.ms-kicker .mk-badge { width: 26px; height: 26px; border-radius: 99px; box-shadow: none; }
+.ms-kicker .mk-badge .i { width: 14px; height: 14px; }
+.ms-hero h1 { margin: 4px 0 0; font: 700 clamp(28px, 3.2vw, 38px)/1.08 var(--font-editorial); letter-spacing: -0.03em; color: var(--text); }
+.ms-hero p { max-width: 520px; margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--text-2); }
+.ms-perks { display: flex; flex-direction: column; gap: 7px; margin: 4px 0 0; padding: 0; list-style: none; }
+.ms-perks li { display: flex; align-items: center; gap: 9px; font-size: 13.5px; color: var(--text-2); }
+.ms-perks .i { flex: none; width: 18px; height: 18px; padding: 3.5px; border-radius: 50%; stroke-width: 3; color: #fff; background: linear-gradient(135deg, var(--mk), var(--mk-2)); }
+.ms-hero-art { position: relative; margin: 0; min-height: 230px; }
+.ms-hero-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 32%); mask-image: linear-gradient(90deg, transparent 0%, #000 32%); }
+
+/* Pick up where you left off */
+.ms-resume {
+  --lvl-ink: color-mix(in oklab, var(--lvl) var(--lvl-ink-mix), var(--text));
+  position: relative; display: flex; align-items: center; gap: 16px; padding: 16px 18px 16px 20px; overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--mk) 34%, var(--border)); border-radius: 20px; corner-shape: squircle;
+  background: linear-gradient(100deg, color-mix(in oklab, var(--mk) 8%, var(--surface)), var(--surface) 60%); box-shadow: 0 0 0 4px color-mix(in oklab, var(--mk) 8%, transparent), var(--shadow-sm);
+}
+.ms-resume::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: linear-gradient(180deg, var(--mk), var(--mk-2)); }
+.ms-resume-ico { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, var(--mk), var(--mk-2)); box-shadow: 0 6px 16px color-mix(in oklab, var(--mk) 30%, transparent); }
+.ms-resume-ico .i { width: 20px; height: 20px; }
+.ms-resume-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.ms-resume-t small { font: 800 11px/1.2 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--mk-ink); }
+.ms-resume-t b { font: 700 17px/1.25 var(--font-editorial); letter-spacing: -0.015em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-resume-t > span:not(.ms-resume-steps) { font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-resume-steps { display: flex; align-items: center; gap: 4px; margin-top: 5px; }
+.ms-resume-steps i { width: 22px; height: 5px; border-radius: 4px; background: var(--border); }
+.ms-resume-steps i.done { background: color-mix(in oklab, var(--mk) 45%, var(--border)); }
+.ms-resume-steps i.on { width: 32px; background: linear-gradient(90deg, var(--mk), var(--mk-2)); }
+.ms-resume-steps em { margin-left: 8px; font: 600 12px/1 var(--font-ui); font-style: normal; color: var(--text-3); }
+.ms-resume-acts { display: flex; align-items: center; gap: 8px; flex: none; }
+.ms .btn-primary { color: #fff; border-color: transparent; background: linear-gradient(135deg, var(--mk), color-mix(in oklab, var(--mk) 55%, var(--mk-2))); box-shadow: 0 6px 16px color-mix(in oklab, var(--mk) 30%, transparent); }
+.ms .btn-primary:hover:not(:disabled) { filter: brightness(1.06); }
+
+/* Who is it for? One click on a class starts */
+.ms-new { display: flex; flex-direction: column; gap: 14px; padding: 22px 24px; border: 1px solid var(--border); border-radius: 22px; corner-shape: squircle; background: var(--surface); box-shadow: var(--shadow-xs); }
+.ms-classes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.ms-class {
+  --art-soft: color-mix(in oklab, var(--lvl) 16%, var(--surface));
+  --lvl-ink: color-mix(in oklab, var(--lvl) var(--lvl-ink-mix), var(--text));
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 18px 10px 14px;
+  border: 1.5px solid var(--border); border-radius: 18px; corner-shape: squircle; background: var(--surface); color: var(--text-2); cursor: pointer; text-align: center;
+  transition: transform var(--dur-fast) var(--spring, var(--ease)), border-color var(--dur-fast), box-shadow var(--dur), background var(--dur-fast);
+}
+.ms-class::after { content: ""; position: absolute; inset: 0 14px auto; height: 3px; border-radius: 0 0 4px 4px; background: var(--lvl); opacity: 0.85; }
+.ms-class:hover { transform: translateY(-3px); border-color: color-mix(in oklab, var(--lvl) 55%, var(--border)); background: color-mix(in oklab, var(--lvl) 5%, var(--surface)); box-shadow: 0 10px 24px color-mix(in oklab, var(--lvl) 16%, transparent), var(--shadow-sm); }
+.ms-class:active { transform: translateY(-1px) scale(0.98); }
+.ms-class:focus-visible { outline: 2px solid var(--lvl); outline-offset: 3px; }
+.ms-class.last { border-color: color-mix(in oklab, var(--lvl) 45%, var(--border)); }
+.ms-class-art { display: grid; place-items: center; width: 58px; height: 58px; color: var(--lvl-ink); transition: transform var(--dur) var(--ease); }
+.ms-class-art .class-art { width: 58px; height: 58px; }
+.ms-class:hover .ms-class-art { transform: scale(1.06) rotate(-3deg); }
+.ms-class-t { display: flex; flex-direction: column; gap: 2px; }
+.ms-class-t b { font: 700 15px/1.2 var(--font-display); color: var(--text); }
+.ms-class-t small { font: 600 11.5px/1.2 var(--font-ui); color: var(--lvl-ink); }
+.ms-class-last { position: absolute; top: 9px; right: 9px; padding: 3px 7px; border-radius: 99px; font: 700 10px/1 var(--font-ui); color: var(--lvl-ink); background: var(--art-soft); }
+.ms-class-go { display: grid; place-items: center; width: 28px; height: 28px; margin-top: 2px; border-radius: 50%; color: var(--text-3); background: var(--surface-2); transition: background var(--dur-fast), color var(--dur-fast), transform var(--dur-fast) var(--ease); }
+.ms-class:hover .ms-class-go, .ms-class:focus-visible .ms-class-go { color: #fff; background: var(--lvl); transform: translateX(2px); }
+.ms-new-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 12px; border-top: 1px dashed var(--border); }
+.ms-steps { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ms-steps li { display: inline-flex; align-items: center; gap: 7px; font: 600 12.5px/1 var(--font-ui); color: var(--text-3); }
+.ms-steps li + li::before { content: ""; width: 14px; height: 2px; margin-right: 1px; border-radius: 2px; background: var(--border); }
+.ms-steps span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: 800 11px/1 var(--font-display); color: var(--mk-ink); background: var(--mk-soft); }
+.ms-ask { color: var(--text-2); }
+
+/* The latest ones */
+.ms-recent { display: flex; flex-direction: column; gap: 12px; }
+.ms-recent .ms-sec-head { align-items: center; }
+.ms-recent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.ms-card {
+  position: relative; display: flex; align-items: flex-start; gap: 11px; min-width: 0; padding: 14px 14px 13px; overflow: hidden; text-align: left; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 16px; corner-shape: squircle; background: var(--surface); box-shadow: var(--shadow-xs);
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur), border-color var(--dur);
+}
+.ms-card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--lvl); }
+.ms-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--border-strong); }
+.ms-card:focus-visible { outline: 2px solid var(--mk); outline-offset: 2px; }
+.ms-card-lvl { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px; font: 800 13px/1 var(--font-display); color: #fff; background: var(--lvl); }
+.ms-card-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ms-card-t b { font: 700 13.5px/1.3 var(--font-ui); color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ms-card-t > span { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-card-t small { font-size: 11.5px; color: var(--text-3); }
+
+/* The header's Close (js/made.js makerActsHtml) */
+.mk-close { color: var(--text-2); border: 1px solid var(--border); background: var(--surface); }
+.mk-close:hover { color: var(--text); border-color: var(--border-strong); }
+
+@media (max-width: 1000px) {
+  .ms-hero { grid-template-columns: 1fr; }
+  .ms-hero-art { min-height: 150px; order: -1; }
+  .ms-hero-art img { -webkit-mask-image: linear-gradient(0deg, transparent 0%, #000 45%); mask-image: linear-gradient(0deg, transparent 0%, #000 45%); }
+  .ms-classes { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+  .ms-resume { flex-wrap: wrap; }
+  .ms-resume-acts { width: 100%; justify-content: flex-end; }
+}
+@media (max-width: 640px) { .ms { padding: 18px 16px 32px; } .ms-hero-copy { padding: 22px 20px; } .ms-new { padding: 18px 16px; } }
+@media (prefers-reduced-motion: reduce) {
+  .mk[data-stage="start"] > .mk-start { animation: none; }
+  .ms-class, .ms-class-art, .ms-card { transition: none; }
+  .ms-class:hover, .ms-card:hover { transform: none; }
+  .ms-class:hover .ms-class-art { transform: none; }
+}

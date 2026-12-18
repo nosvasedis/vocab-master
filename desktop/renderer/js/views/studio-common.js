@@ -877,6 +877,8 @@ export function createWizard(root, { onShow } = {}) {
       if (scroll) $("scroller")?.scrollTo({ top: 0 });
       onShow?.(cur);
     },
+    /** A new item: no step has been opened yet, so none keeps a tick. */
+    reset() { seen = 0; },
     /** done: steps with a tick; locked: steps that can't be opened yet. */
     mark(next = marks) {
       marks = next;
