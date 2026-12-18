@@ -14,11 +14,24 @@ const SECTION_ICONS = { BQ: "❓", A: "📗", B: "📘" };
 /** The book tab is this screen's own choice, remembered (never taken from Worksheets). */
 const BOOK_KEY = "vm_lessons_book_v1";
 let book = null;
+let query = "";
 let handlers = { teach: () => {}, games: () => {}, live: () => {} };
 
 export function initLessons({ teach, games, live }) {
   handlers = { teach, games, live: live || (() => {}) };
+  $("lessonsView").addEventListener("input", (e) => {
+    if (e.target.id !== "lsnSearch") return;
+    query = e.target.value.trim().toLowerCase();
+    filterUnitCards();
+  });
   $("lessonsView").addEventListener("click", async (e) => {
+    if (e.target.closest("[data-lsn-reset]")) {
+      query = "";
+      const inp = $("lsnSearch");
+      if (inp) inp.value = "";
+      filterUnitCards();
+      return;
+    }
     const off = e.target.closest("[data-offline]");
     if (off) {
       off.disabled = true;
@@ -30,7 +43,7 @@ export function initLessons({ teach, games, live }) {
       return;
     }
     const tab = e.target.closest("[data-book]");
-    if (tab) { book = tab.dataset.book; writeJSON(BOOK_KEY, book); renderLessons(); return; }
+    if (tab) { book = tab.dataset.book; query = ""; writeJSON(BOOK_KEY, book); renderLessons(); return; }
     const act = e.target.closest("[data-lesson-act]");
     if (!act) return;
     const id = act.closest("[data-lesson]")?.dataset.lesson;
@@ -71,17 +84,30 @@ export async function renderLessons() {
         ${cast.map((src, i) => `<img class="lsn-cast c${i}" src="${esc(src)}" alt="" draggable="false">`).join("")}
       </div>
     </div>
-    <div class="lsn-tabs" role="tablist">
-      ${Object.values(CPP_BOOKS).map((b) => `<button type="button" role="tab" class="lsn-tab${b.id === book ? " on" : ""}" data-book="${b.id}" style="--book:${BOOK_COLORS[b.id]}"><b>${esc(b.title.replace("Cambridge Primary Paths", "Primary Path"))}</b><small>${esc(b.cefr)}</small></button>`).join("")}
+    <div class="lsn-bar">
+      <div class="lsn-tabs" role="tablist">
+        ${Object.values(CPP_BOOKS).map((b, idx) => {
+          const bCount = lessons.filter((l) => l.bookId === b.id).length;
+          return `<button type="button" role="tab" aria-selected="${b.id === book}" class="lsn-tab${b.id === book ? " on" : ""}" data-book="${b.id}" style="--book:${BOOK_COLORS[b.id]}">
+            <span class="lsn-spine" aria-hidden="true">${idx + 1}</span>
+            <span class="lsn-tab-copy"><b>${esc(b.title.replace("Cambridge Primary Paths", "Primary Path"))}</b><small>${esc(b.cefr)}${bCount ? ` · ${bCount} lessons` : ""}</small></span>
+          </button>`;
+        }).join("")}
+      </div>
+      <div class="input-group lsn-search">
+        ${icon("search", "i-sm")}
+        <input class="input" id="lsnSearch" type="search" value="${esc(query)}" placeholder="Find a unit or topic…" autocomplete="off" aria-label="Find a unit or topic" />
+      </div>
     </div>
-    <div class="lsn-grid">
+    <div class="lsn-grid" id="lsnGrid">
       ${units.map((u, i) => {
         const info = bookDef.units[u];
         const mine = ["BQ", "A", "B"].map((s) => lessons.find((l) => l.bookId === book && l.unit === u && l.section === s));
         const hero = onePicture(mine.find((l) => l?.hero)?.hero) || "📚";
         const heroImg = art.units?.[`${book}-U${u}`];
-        return `<article class="lsn-unit${heroImg ? " has-art" : ""}" style="--book:${BOOK_COLORS[book]};animation-delay:${i * 40}ms">
-          ${heroImg ? `<img class="lsn-art" src="./assets/art/${esc(heroImg)}" alt="" loading="lazy">` : ""}
+        const hay = `unit ${u} ${info.title} ${mine.filter(Boolean).map((l) => l.title).join(" ")}`.toLowerCase();
+        return `<article class="lsn-unit${heroImg ? " has-art" : ""}" data-search="${esc(hay)}" style="--book:${BOOK_COLORS[book]};animation-delay:${Math.min(i, 10) * 35}ms">
+          ${heroImg ? `<div class="lsn-art-wrap"><img class="lsn-art" src="./assets/art/${esc(heroImg)}" alt="" loading="lazy"></div>` : ""}
           <header><span class="lsn-hero-emoji">${esc(hero)}</span><div><small>Unit ${u}</small><h3>${esc(info.title)}</h3></div></header>
           <div class="lsn-list">
             ${mine.map((l, k) => {
@@ -99,8 +125,22 @@ export async function renderLessons() {
         </article>`;
       }).join("")}
     </div>
+    <div class="empty lsn-nomatch hidden" id="lsnNoMatch"><div class="empty-art">${icon("search")}</div><h3>No matching units</h3><p>Try another unit number or topic.</p><button type="button" class="btn btn-secondary btn-sm" data-lsn-reset>${icon("rotate", "i-sm")}Show all units</button></div>
     ${total ? "" : `<p class="lsn-empty">No lessons found. Run <code>node scripts/lessons/draft-lessons.mjs --book CPP1 --unit 1</code> to create some.</p>`}`;
+  filterUnitCards();
   showOfflineState();
+}
+
+function filterUnitCards() {
+  const cards = document.querySelectorAll("#lsnGrid .lsn-unit");
+  let shown = 0;
+  cards.forEach((c) => {
+    const ok = !query || (c.dataset.search || "").includes(query);
+    c.classList.toggle("hidden", !ok);
+    if (ok) shown++;
+  });
+  const empty = $("lsnNoMatch");
+  if (empty) empty.classList.toggle("hidden", shown > 0 || !cards.length);
 }
 
 /** The offline button says whether every voice is already on this computer. */

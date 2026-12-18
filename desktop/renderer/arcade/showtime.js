@@ -101,15 +101,17 @@ export async function countdown(host, { from = 3, sfx = null, go = "Go!" } = {})
   const el = document.createElement("div");
   el.className = "sx-count";
   host.appendChild(el);
-  const step = reducedMotion() ? 450 : 720;
+  const step = reducedMotion() ? 450 : 700;
+  const hues = [18, 244, 174]; // coral, indigo, emerald-teal
   for (let n = from; n >= 1; n--) {
     if (!el.isConnected) return;
-    el.innerHTML = `<b class="sx-num" style="--hue:${(n * 70) % 360}">${n}</b>`;
+    const hue = hues[(n - 1) % hues.length];
+    el.innerHTML = `<i class="sx-wave" style="--hue:${hue}"></i><b class="sx-num" style="--hue:${hue}">${n}</b>`;
     sfx?.count?.();
     await wait(step);
   }
   if (!el.isConnected) return;
-  el.innerHTML = `<b class="sx-num go">${escHtml(go)}</b>`;
+  el.innerHTML = `<i class="sx-wave go"></i><b class="sx-num go">${escHtml(go)}</b>`;
   sfx?.go?.();
   await wait(reducedMotion() ? 250 : 520);
   el.remove();
@@ -127,8 +129,8 @@ export function turnToast(host, { html, color = "#7b6bff", label = "Your turn" }
   setTimeout(() => el.remove(), reducedMotion() ? 1400 : 2100);
 }
 
-const SPARK_COLORS = ["#ffd23f", "#ff8a4c", "#34d399", "#38bdf8", "#c056f0", "#ff5e7a", "#ffffff"];
-/** A burst of stars and dots from the middle of `from` (an element or {x,y} in page pixels). */
+const SPARK_COLORS = ["#fbbf24", "#2dd4bf", "#f26b3a", "#38bdf8", "#818cf8", "#fb7185", "#ffffff"];
+/** A burst of stars, diamonds and dots (plus a subtle shockwave ring) from the middle of `from`. */
 export function sparks(from, { count = 18, color = null, spread = 1, size = 1 } = {}) {
   if (!from || reducedMotion()) return;
   const r = from.getBoundingClientRect ? from.getBoundingClientRect() : { left: from.x, top: from.y, width: 0, height: 0 };
@@ -137,23 +139,34 @@ export function sparks(from, { count = 18, color = null, spread = 1, size = 1 } 
   const layer = document.createElement("div");
   layer.className = "sx-sparks";
   document.body.appendChild(layer);
+  const ring = document.createElement("i");
+  ring.className = "sx-spark-ring";
+  ring.style.left = `${x}px`;
+  ring.style.top = `${y}px`;
+  ring.style.color = color || "#2dd4bf";
+  layer.appendChild(ring);
+  ring.animate([
+    { transform: "translate(-50%, -50%) scale(0.2)", opacity: 0.9 },
+    { transform: `translate(-50%, -50%) scale(${2.4 * size})`, opacity: 0 },
+  ], { duration: 520, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "forwards" });
   for (let i = 0; i < count; i++) {
     const s = document.createElement("i");
-    const star = i % 3 === 0;
-    s.className = star ? "sx-star" : "sx-dot";
+    const kind = i % 4 === 0 ? "star" : i % 4 === 2 ? "diamond" : "dot";
+    s.className = kind === "dot" ? "sx-dot" : "sx-star";
     s.style.left = `${x}px`;
     s.style.top = `${y}px`;
     s.style.color = color && i % 2 ? color : SPARK_COLORS[i % SPARK_COLORS.length];
-    s.style.fontSize = `${(star ? 16 + Math.random() * 14 : 6 + Math.random() * 7) * size}px`;
-    if (star) s.textContent = "★";
+    s.style.fontSize = `${(kind !== "dot" ? 15 + Math.random() * 14 : 6 + Math.random() * 7) * size}px`;
+    if (kind === "star") s.textContent = "✦";
+    else if (kind === "diamond") s.textContent = "◆";
     layer.appendChild(s);
-    const a = (i / count) * Math.PI * 2 + Math.random() * 0.5;
-    const d = (70 + Math.random() * 110) * spread * size;
+    const a = (i / count) * Math.PI * 2 + Math.random() * 0.45;
+    const d = (74 + Math.random() * 115) * spread * size;
     s.animate([
       { transform: "translate(-50%, -50%) scale(0.2) rotate(0deg)", opacity: 1 },
-      { transform: `translate(calc(-50% + ${Math.cos(a) * d * 0.7}px), calc(-50% + ${Math.sin(a) * d * 0.7}px)) scale(1.1) rotate(${star ? 120 : 0}deg)`, opacity: 1, offset: 0.55 },
-      { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d + 30}px)) scale(0.4) rotate(${star ? 200 : 0}deg)`, opacity: 0 },
-    ], { duration: 700 + Math.random() * 350, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "forwards" });
+      { transform: `translate(calc(-50% + ${Math.cos(a) * d * 0.72}px), calc(-50% + ${Math.sin(a) * d * 0.72}px)) scale(1.12) rotate(${kind !== "dot" ? 135 : 0}deg)`, opacity: 1, offset: 0.55 },
+      { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d + 28}px)) scale(0.35) rotate(${kind !== "dot" ? 210 : 0}deg)`, opacity: 0 },
+    ], { duration: 680 + Math.random() * 340, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "forwards" });
   }
   setTimeout(() => layer.remove(), 1200);
 }

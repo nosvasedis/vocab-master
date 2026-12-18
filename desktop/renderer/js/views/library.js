@@ -22,6 +22,8 @@ let kind = "all";
 export function initLibrary() {
   $("libSearch").addEventListener("input", renderLibrary);
   $("libLevel").addEventListener("change", renderLibrary);
+  $("libSort")?.addEventListener("change", renderLibrary);
+  $("btnLibNew")?.addEventListener("click", () => actions.go("setup"));
   $("libTabs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-lib-kind]");
     if (!b) return;
@@ -36,6 +38,14 @@ export function initLibrary() {
     e.target.value = "";
   });
   $("libraryGrid").addEventListener("click", (e) => {
+    if (e.target.closest("[data-lib-reset]")) {
+      kind = "all";
+      $("libSearch").value = "";
+      $("libLevel").value = "";
+      if ($("libSort")) $("libSort").value = "newest";
+      renderLibrary();
+      return;
+    }
     const card = e.target.closest("[data-id]");
     const btn = e.target.closest("[data-act]");
     if (!card || !btn) return;
@@ -113,7 +123,21 @@ export function renderLibrary() {
   const all = allItems();
   const q = $("libSearch").value.trim().toLowerCase();
   const lvl = $("libLevel").value;
+  const sort = $("libSort")?.value || "newest";
   const count = (k) => (k === "all" ? all.length : all.filter((x) => x.type === k).length);
+  const summary = $("libSummary");
+  if (summary) {
+    if (!all.length) {
+      summary.textContent = "Every worksheet unit, test and read-aloud dictation you make is saved here automatically.";
+    } else {
+      const parts = [
+        count("unit") && plural(count("unit"), "worksheet unit"),
+        count("test") && plural(count("test"), "test"),
+        count("dictation") && plural(count("dictation"), "read-aloud dictation"),
+      ].filter(Boolean);
+      summary.textContent = `${parts.join(" · ")} saved on this computer — search, open, project or back up anytime.`;
+    }
+  }
   $("libTabs").innerHTML = KINDS.map(([k, label, ico]) => `<button type="button" class="lib-tab${kind === k ? " active" : ""}" data-lib-kind="${k}" aria-pressed="${kind === k}">${icon(ico, "i-sm")}${label}<small>${count(k)}</small></button>`).join("");
   const list = all.filter((it) => {
     if (kind !== "all" && it.type !== kind) return false;
@@ -121,6 +145,8 @@ export function renderLibrary() {
     if (!q) return true;
     return `${it.title} ${it.sub} ${it.words.join(" ")}`.toLowerCase().includes(q);
   });
+  if (sort === "oldest") list.sort((a, b) => new Date(a.savedAt || 0) - new Date(b.savedAt || 0));
+  else if (sort === "az") list.sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" }));
   const grid = $("libraryGrid");
   if (!all.length) {
     grid.innerHTML = `<div class="empty" style="grid-column:1/-1">
@@ -133,7 +159,7 @@ export function renderLibrary() {
     return;
   }
   if (!list.length) {
-    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="empty-art">${icon("search")}</div><h3>Nothing matches</h3><p>Try another search, class or tab.</p></div>`;
+    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="empty-art">${icon("search")}</div><h3>Nothing matches</h3><p>Try another search, class or tab.</p><button type="button" class="btn btn-secondary btn-sm" data-lib-reset>${icon("rotate", "i-sm")}Reset filters</button></div>`;
     return;
   }
   grid.innerHTML = list.map(cardHtml).join("");
