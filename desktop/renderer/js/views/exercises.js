@@ -66,7 +66,8 @@ export function initExercises() {
   const view = $("wsParts").closest("[data-view]");
   view.addEventListener("click", (e) => {
     const go = e.target.closest(".ex-crosslink")?.dataset.go;
-    if (go) actions.go(go);
+    if (go === "practice") actions.practiseWorksheet?.();
+    else if (go) actions.go(go);
   });
   $("wsParts").addEventListener("click", onPartsClick);
   $("wsParts").addEventListener("input", onPartsInput);

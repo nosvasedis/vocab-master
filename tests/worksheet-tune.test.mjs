@@ -90,14 +90,15 @@ test("the tune reaches the AI prompt, and a rewrite uses the tune the teacher ha
 test("the assistant tells the two dictations apart, and asks when it can't", () => {
   const ctx = { bookId: "CPP2", unit: 4, level: "B_SENIOR" };
   assert.equal(parseRequest("dictation sheet for unit 3", ctx).kind, "worksheet");
-  assert.equal(parseRequest("a read-aloud dictation for this unit", ctx).kind, "dictation");
-  assert.equal(parseRequest("dictogloss for B senior", ctx).kind, "dictation");
+  // The read-aloud dictation is retired: the class hears the words and spells them in Practice.
+  assert.equal(parseRequest("a read-aloud dictation for this unit", ctx).kind, "practice");
+  assert.equal(parseRequest("dictogloss for B senior", ctx).kind, "practice");
   const bare = completePlan(parseRequest("a dictation for unit 4", ctx), ctx);
   assert.equal(bare.kind, undefined);
   const q = clarifyingQuestions(bare, ctx);
   assert.equal(q[0].id, "kind");
   assert.match(q[0].text, /Which dictation/);
-  assert.deepEqual(q[0].options.map((o) => o.value), ["worksheet", "dictation"]);
+  assert.deepEqual(q[0].options.map((o) => o.value), ["worksheet", "practice"]);
   assert.equal(answerQuestion(bare, "kind", "worksheet").kind, "worksheet");
   // With a real key the app sent this to the AI, which guessed read-aloud instead of asking (2026-10-19).
   assert.equal(needsAi("a dictation for unit 4", parseRequest("a dictation for unit 4", ctx)), false);

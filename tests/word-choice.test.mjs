@@ -85,7 +85,7 @@ test("the assistant plans with the word choice, skills left out, items, pictures
   const b = plan("unit 4 test, all the words except crater and lava, without pictures, called \"Volcano test\"");
   assert.deepEqual([b.vocab.mode, b.vocab.except, b.pictures, b.title], ["all", ["crater", "lava"], false, "Volcano test"]);
   const c = plan("a dictation for unit 3 with 10 words from the book sentences");
-  assert.deepEqual([c.kind, c.writer, c.vocab.mode, c.vocab.count], ["dictation", "book", "some", 10]);
+  assert.deepEqual([c.kind, c.writer, c.vocab.mode, c.vocab.count], ["practice", "book", "some", 10]);
   assert.deepEqual(plan("κάνε ένα τεστ για την ενότητα 4 με όλες τις λέξεις χωρίς ακρόαση").skills, ["reading", "vocabulary", "grammar", "writing"]);
   assert.equal(plan("a 30 minute test on unit 2 without speaking or writing").skills.includes("writing"), false);
   assert.deepEqual(plan("worksheets for unit 6 for my C class").vocab, { mode: "smart", count: 18, sections: ["BQ", "A", "B"], only: [], except: [] });

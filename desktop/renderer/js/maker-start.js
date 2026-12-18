@@ -1,6 +1,6 @@
-/* The start screen of each maker (Worksheets, Test Maker, Read-aloud dictation): what the teacher sees first on
- * coming to it. One click on a class starts a new one; a draft can be continued (or closed); the latest saved
- * ones open again. The markup is built from plain data, so the screen is the same in all three makers. */
+/* The start screen of the Worksheets and Test Maker makers (Practice has its own, js/practice/view.js): what the
+ * teacher sees first on coming to it. One click on a class starts a new one; a draft can be continued (or closed); the latest saved
+ * ones open again. The markup is built from plain data, so the screen is the same in both makers. */
 import { CLASS_PROFILES } from "../app.js";
 import { classArt } from "./class-art.js";
 import { icon, esc } from "./html.js";
@@ -25,14 +25,6 @@ export const START_COPY = {
     perks: ["Listening, reading, vocabulary, grammar & writing", "Version B and a teacher’s pack with the answers", "Print, PDF, Word or the projector"],
     steps: ["Class & content", "Parts", "Finish", "Your test"],
     recentTitle: "Your latest tests",
-  },
-  dictation: {
-    name: "Read-aloud dictation", badge: "mic", art: "maker-dictation.png", noun: "dictation",
-    title: "Make a new dictation",
-    lead: "You (or the app) read it aloud, the class writes it down: classic, gapped, running, dictogloss or picture.",
-    perks: ["Sentences built around the unit’s words", "Read aloud with time to write", "A student sheet, a teacher copy and wall strips"],
-    steps: ["Words", "Style", "Sentences", "Finish", "Your dictation"],
-    recentTitle: "Your latest dictations",
   },
 };
 

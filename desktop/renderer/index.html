@@ -73,6 +73,7 @@
   <link rel="stylesheet" href="./styles/home.css" />
   <link rel="stylesheet" href="./styles/sync.css" />
   <link rel="stylesheet" href="./styles/intelligence.css" />
+  <link rel="stylesheet" href="./styles/practice.css" />
 </head>
 <body>
   <!-- ── Start-up splash (js/splash.js; the boot in js/main.js reports its steps and removes it) ── -->
@@ -216,9 +217,9 @@
           <span class="sb-ico tests"><svg class="i"><use href="#i-clipboard"/></svg></span>
           <span class="sb-item-text"><span>Test Maker</span><small>4 skills · answer key</small></span>
         </button>
-        <button type="button" class="sb-item" data-nav="dictation" data-ftip="Read-aloud dictation" data-ftip-pos="right">
-          <span class="sb-ico dictation"><svg class="i"><use href="#i-mic"/></svg></span>
-          <span class="sb-item-text"><span>Read-aloud dictation</span><small>You read · they write</small></span>
+        <button type="button" class="sb-item" data-nav="practice" data-ftip="Practice" data-ftip-pos="right">
+          <span class="sb-ico practice"><svg class="i"><use href="#i-target"/></svg></span>
+          <span class="sb-item-text"><span>Practice</span><small>Games &amp; exercises · trophies</small></span>
         </button>
 
         <div class="sb-label">Classroom</div>
@@ -280,7 +281,7 @@
           <button type="button" class="tb-cmd" id="btnCmdPalette" data-tip="Quick jump to any screen, unit or action (Ctrl+K)" data-tip-pos="bottom-end" aria-label="Quick jump (Ctrl+K)">
             <svg class="i i-sm"><use href="#i-search"/></svg><span>Jump to…</span><kbd>Ctrl K</kbd>
           </button>
-          <button type="button" class="tb-ask" data-goto="assistant" data-tip="Tell Lingo what you need — a test, a dictation, worksheets" data-tip-pos="bottom-end">
+          <button type="button" class="tb-ask" data-goto="assistant" data-tip="Tell Lingo what you need — a test, worksheets, a practice" data-tip-pos="bottom-end">
             <svg class="i i-sm"><use href="#i-sparkles"/></svg><span>Ask Lingo</span>
           </button>
         </div>
@@ -584,7 +585,7 @@
                     <button type="button" class="wst-preset" data-preset="exam"><span aria-hidden="true">🎓</span><b>Cambridge style</b><small>Exam-like formats</small></button>
                     <button type="button" class="wst-preset" data-preset="families"><span aria-hidden="true">🌳</span><b>Word families</b><small>Families, opposites, same meaning</small></button>
                   </div>
-                  <p class="wst-cross">Every unit word is tested in the Dictation. <button type="button" class="ex-crosslink" data-go="dictation" title="A dictation you read aloud and the class writes down">Read-aloud dictation →</button></p>
+                  <p class="wst-cross">Every unit word is tested in the Dictation. <button type="button" class="ex-crosslink" data-go="practice" title="Games and exercises for these words: on your own, in turns, in teams or as a class">Practise them →</button></p>
                 </section>
 
                 <section class="insp-card tune-panel hidden" id="tunePanel" aria-labelledby="tuneTitle">
@@ -783,15 +784,15 @@
           <div class="hm-page" id="homeView"></div>
         </section>
 
-        <!-- ══ Make: assistant, unit test, dictation ══ -->
+        <!-- ══ Make: assistant, unit test, practice ══ -->
         <section class="view view-wide" data-view="assistant">
           <div class="view-inner studio-view" id="assistantView"></div>
         </section>
         <section class="view view-wide" data-view="tests">
           <div class="studio-view" id="testsView"></div>
         </section>
-        <section class="view view-wide" data-view="dictation">
-          <div class="studio-view" id="dictationView"></div>
+        <section class="view view-wide" data-view="practice">
+          <div class="studio-view mk mk-practice pr" id="practiceView"></div>
         </section>
 
         <!-- ══ Lessons ══ -->
@@ -805,7 +806,7 @@
             <header class="lib-hero">
               <div class="lib-hero-copy">
                 <h2>Your library</h2>
-                <p id="libSummary">Every worksheet unit, test and read-aloud dictation you make is saved here automatically.</p>
+                <p id="libSummary">Every worksheet unit, test and practice set you make is saved here automatically.</p>
               </div>
               <div class="lib-hero-actions">
                 <button type="button" class="btn btn-ghost btn-sm" id="btnBackup" data-tip="Save everything to one file"><svg class="i i-sm"><use href="#i-download"/></svg>Back up</button>

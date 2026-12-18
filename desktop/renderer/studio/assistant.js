@@ -1,12 +1,14 @@
 /* Vocab Master — teacher assistant brain (pure).
  * Turns a request ("test for Unit 4", "a test on Present Simple vs Present Continuous for E class",
- * "dictation, 8 sentences, past simple") into an editable plan, and asks at most two clarifying
+ * "a spelling game for unit 3") into an editable plan, and asks at most two clarifying
  * questions. Clear requests are understood locally (free, instant); fuzzy ones go to a small AI call
- * that returns the same plan shape. The plan is handed to the Unit test, Dictation or worksheet makers. */
+ * that returns the same plan shape. The plan is handed to the Unit test, Practice or worksheet makers.
+ * (The read-aloud dictation is retired: a request for one becomes a Practice round of listening and spelling.) */
 import { greekDefault } from "./teaching.js";
 import { CPP_BOOKS } from "../coursebook-data.js";
 import { DIFFICULTY, parseLevel, GRAMMAR_MENU, LEVEL_IDS, BOOK_LEVEL, grammarLabel } from "./levels.js";
-import { SKILLS, DICTATION_STYLES } from "./tasks.js";
+import { SKILLS } from "./tasks.js";
+import { PRESETS } from "./practice/catalog.js";
 import { parseOwnWords } from "./own-words.js";
 import { findWordChoice, normalizeChoice, describeChoice, cutList, WORD_MODES, SECTION_KEYS } from "./word-choice.js";
 import { LENGTHS } from "./test-builder.js";
@@ -14,7 +16,7 @@ import { LENGTHS } from "./test-builder.js";
 export const KINDS = {
   test: { label: "Test", icon: "🧾" },
   quiz: { label: "Quick quiz", icon: "⚡" },
-  dictation: { label: "Read-aloud dictation", icon: "🗣️" },
+  practice: { label: "Practice game", icon: "🎯" },
   worksheet: { label: "Worksheets (Lingo Launcher + Dictation)", icon: "📄" },
 };
 
@@ -60,17 +62,21 @@ export function findBookUnits(text) {
   return { bookId, units: [...units] };
 }
 
-/* Two things are called "dictation" here: the worksheet's Dictation sheet (a vocabulary exercise set that comes
-   with the Lingo Launcher) and the read-aloud dictation (the teacher reads, the class writes). */
+/* Two things were called "dictation" here: the worksheet's Dictation sheet (a vocabulary exercise set that comes
+   with the Lingo Launcher) and the read-aloud dictation (the teacher reads, the class writes). The read-aloud one is
+   retired: the class now hears the words and types them in a Practice round ("listening & spelling"). */
 const READ_ALOUD = /read[- ]?aloud|read (?:it )?(?:out|to them)|dictogloss|(?:running|gapped|picture|classic) dictation|υπαγόρευ/;
-const SHEET_WORDS = /worksheet|φύλλο εργασίας|practice sheet|exercises|ασκήσεις|lingo launcher|dictation sheet|vocabulary dictation|word dictation/;
+const SHEET_WORDS = /worksheet|φύλλο εργασίας|practice sheet|exercises? sheet|printable|ασκήσεις|lingo launcher|dictation sheet|vocabulary dictation|word dictation/;
+const PRACTICE = /\bpractice\b|\bpractise\b|\bgames?\b|\bplay\b|spelling (?:round|game|practice)|on the board|interactive|exercises? (?:to play|on the computer|in the app)|εξάσκηση|παιχν[ιί]δι/;
 
 function findKind(t) {
-  if (READ_ALOUD.test(t)) return "dictation";
+  if (READ_ALOUD.test(t)) return "practice";
   if (SHEET_WORDS.test(t)) return "worksheet";
+  if (PRACTICE.test(t) && !/practi[cs]e (?:test|quiz|exam)/.test(t)) return "practice";
+  if (/\bexercises?\b/.test(t)) return "worksheet";
   if (/dictation|ορθογραφ/.test(t)) {
-    // Sentences or a grammar focus only make sense for a read-aloud dictation; otherwise ask which one.
-    if (/\d{1,2}\s*(?:sentences|προτάσεις)|grammar|tense|past|present|future/.test(t)) return "dictation";
+    // Sentences or a grammar focus meant the read-aloud dictation: a Practice round now; otherwise ask which one.
+    if (/\d{1,2}\s*(?:sentences|προτάσεις)|grammar|tense|past|present|future/.test(t)) return "practice";
     return "";
   }
   if (/\bquiz\b|quick test|short test|μικρό τεστ/.test(t)) return "quiz";
@@ -118,7 +124,7 @@ export function parseRequest(text, context = {}) {
   const t = norm(text).replace(/[\p{Script=Greek}]+/gu, (word) => {
     const key = word.normalize("NFD").replace(/\p{M}/gu, "");
     return ({
-      κουιζ: "quiz", διαγωνισμα: "test", υπαγορευση: "read aloud", ασκησεις: "worksheet",
+      κουιζ: "quiz", διαγωνισμα: "test", υπαγορευση: "read aloud", ασκησεις: "worksheet", εξασκηση: "practice", παιχνιδι: "game",
       λεπτα: "minutes", προτασεις: "sentences", ερωτησεις: "questions", χωρις: "χωρίς",
       ακροαση: "listening", αναγνωση: "reading", λεξιλογιο: "vocabulary", γραμματικη: "grammar",
       εικονες: "εικόνες", ευκολο: "easy", ευκολη: "easy", δυσκολο: "harder", δυσκολη: "harder",
@@ -168,11 +174,11 @@ export function parseRequest(text, context = {}) {
   // "called \"Volcano quiz\"", "title: Revision 2"
   const title = text.match(/\b(?:called|titled|named|title\s*:)\s*["“'‘]([^"”'’]{2,60})["”'’]/i) || text.match(/\btitle\s*:\s*([^.,;!?]{2,60})/i);
   if (title) plan.title = title[1].trim();
-  // A dictation from the coursebook's own sentences, or new ones by the AI.
+  // Sentences from the coursebook (free), or new ones written by the AI (Lingo, for Practice).
   if (/book(?:'s)? sentences|coursebook sentences|sentences from the (?:course)?book|from the book|προτάσεις (?:του|από το) βιβλί/.test(t)) plan.writer = "book";
   else if (/\bnew sentences\b|\bai sentences\b|write (?:new|fresh) sentences/.test(t)) plan.writer = "ai";
-  // Sentences (from the book or new) only belong to a read-aloud dictation.
-  if (plan.writer && plan.dictationChoice && !plan.kind) { plan.kind = "dictation"; delete plan.dictationChoice; }
+  // Sentences (from the book or new) meant the read-aloud dictation: a Practice round now.
+  if (plan.writer && plan.dictationChoice && !plan.kind) { plan.kind = "practice"; delete plan.dictationChoice; }
   if (/two versions|2 versions|version b|a and b versions|a\/b|δύο εκδοχές/.test(t)) plan.versions = 2;
   if (/easier|easy|weak|πιο εύκολ/.test(t)) plan.difficulty = "easier";
   if (/harder|challeng|strong|πιο δύσκολ/.test(t)) plan.difficulty = "harder";
@@ -180,8 +186,20 @@ export function parseRequest(text, context = {}) {
   if (/no greek|without greek|english only|χωρίς ελληνικ|μ[οό]νο αγγλικ/.test(t)) plan.greek = false;
   const n = t.match(/\b(\d{1,2})\s*(sentences|items|questions|προτάσεις|ερωτήσεις)\b/);
   if (n) plan.count = Number(n[1]);
-  const style = /dictation|dictogloss/.test(t) && Object.keys(DICTATION_STYLES).find((s) => t.includes(s) || (s === "classic" && /normal dictation/.test(t)));
-  if (style) { plan.style = style; plan.kind = "dictation"; delete plan.dictationChoice; }
+  // Which Practice mix: listening & spelling for what used to be a dictation, sentences for a grammar point, …
+  if (plan.kind === "practice") {
+    const preset = /sentence|grammar|tense|προτάσ/.test(t) || plan.grammar?.length ? "sentences"
+      : /spell|dictat|read[- ]?aloud|dictogloss|υπαγόρευ|ορθογραφ|listen/.test(t) ? "spelling"
+      : /meaning|definition|σημασ/.test(t) ? "meaning"
+      : /arcade|fun|race|speed|memory|rain/.test(t) ? "arcade"
+      : /warm[- ]?up|easy start|quick/.test(t) ? "warmup"
+      : /every kind|all (?:the )?kinds|everything|variety|mix of everything/.test(t) ? "all" : "";
+    if (preset) plan.preset = preset;
+    if (/\bteams?\b|ομάδ/.test(t)) plan.mode = "teams";
+    else if (/whole class|together|on the board|όλη η τάξη/.test(t)) plan.mode = "class";
+    else if (/in turns|take turns|each child|one by one/.test(t)) plan.mode = "players";
+    else if (/on (?:their|his|her|my) own|alone|solo|one child|μόνος|μόνη/.test(t)) plan.mode = "solo";
+  }
   if (own.words.length) plan.words = own.words;
   if (choice.choice) plan.vocab = choice.choice;
   // "… and revise what they studied before", "recycle earlier words", «με επανάληψη»: words from class memory.
@@ -228,7 +246,7 @@ export function clarifyingQuestions(plan, context = {}) {
   if (!plan.kind && plan.dictationChoice) {
     qs.push({ id: "kind", text: "Which dictation do you mean?", options: [
       { label: "📄 The Dictation sheet (vocabulary exercises, with the Lingo Launcher)", value: "worksheet" },
-      { label: "🗣️ A read-aloud dictation (I read, they write)", value: "dictation" },
+      { label: "🎯 A Practice round: they hear the words and spell them", value: "practice" },
     ] });
   } else if (!plan.kind) qs.push({ id: "kind", text: "What would you like me to make?", options: Object.entries(KINDS).map(([k, v]) => ({ label: `${v.icon} ${v.label}`, value: k })) });
   const src = plan.source;
@@ -237,7 +255,7 @@ export function clarifyingQuestions(plan, context = {}) {
     if (context.bookId && context.unit) opts.push({ label: `📘 The unit you used last time (Primary Path ${context.bookId.slice(-1)}, Unit ${context.unit})`, value: { kind: "unit", bookId: context.bookId, units: [context.unit] } });
     if (src?.kind === "unit" && src.bookId && !src.units?.length) for (let u = 1; u <= 9; u++) opts.push({ label: `Unit ${u}`, value: { kind: "unit", bookId: src.bookId, units: [u] } });
     else Object.keys(CPP_BOOKS).forEach((b) => opts.push({ label: `📗 Primary Path ${b.slice(-1)}…`, value: { kind: "unit", bookId: b, units: [] } }));
-    if (plan.kind !== "dictation") opts.push({ label: "💡 A grammar point or topic", value: { kind: "topic", topic: "" } });
+    if (plan.kind !== "practice") opts.push({ label: "💡 A grammar point or topic", value: { kind: "topic", topic: "" } });
     qs.push({ id: "source", text: src?.bookId && !src.units?.length ? `Which unit of Primary Path ${src.bookId.slice(-1)}?` : "Which book and unit (or which topic)?", options: opts.slice(0, 11) });
   }
   if (!plan.levelId && qs.length < 2) qs.push({ id: "levelId", text: "Which class is it for?", options: LEVEL_IDS.map((id) => ({ label: `${id[0]} Senior`, value: id })) });
@@ -264,7 +282,12 @@ export function planSummary(plan) {
   const bits = [];
   const skillList = (skills) => [...new Set(skills)].map((s) => { const n = skills.filter((x) => x === s).length; return `${n > 1 ? `${n}× ` : ""}${SKILLS[s].label.toLowerCase()}`; }).join(", ");
   if (plan.kind === "test" || plan.kind === "quiz") bits.push(plan.skills?.length ? skillList(plan.skills) : plan.length === "full" ? "all four skills" : plan.length === "quiz" ? "vocabulary, grammar and reading" : "listening, reading, vocabulary, grammar and writing");
-  if (plan.kind === "dictation") bits.push(`${DICTATION_STYLES[plan.style || "classic"].label.toLowerCase()} style${plan.count ? `, ${plan.count} sentences` : ""}`);
+  if (plan.kind === "practice") {
+    const mix = PRESETS.find((x) => x.id === (plan.preset || "smart"));
+    bits.push(`${(mix?.label || "Lingo’s mix").toLowerCase()}${plan.count ? `, ${plan.count} questions` : ""}`);
+    const how = { solo: "one child at a time", players: "children in turns", teams: "in teams", class: "the whole class together" }[plan.mode];
+    if (how) bits.push(how);
+  }
   if (plan.grammar?.length) bits.push(`grammar: ${plan.grammar.join(", ")}`);
   if (plan.difficulty && plan.difficulty !== "level") bits.push(plan.difficulty === "easier" ? "a little easier" : "a little harder");
   if (plan.source?.kind === "unit" && plan.vocab) bits.push(describeChoice(plan.vocab));
@@ -272,6 +295,7 @@ export function planSummary(plan) {
   if (plan.dropSkills?.length && !(plan.kind === "test" || plan.kind === "quiz")) bits.push(`no ${plan.dropSkills.join(" or ")}`);
   if (plan.pictures === false) bits.push("no pictures");
   if (plan.writer === "book") bits.push("sentences from the coursebook");
+  if (plan.writer === "ai" && plan.kind === "practice") bits.push("Lingo writes fresh sentences (you see the cost first)");
   if (plan.title) bits.push(`titled “${plan.title}”`);
   if (plan.versions > 1) bits.push("versions A and B");
   if (plan.words?.length) bits.push(`also your words: ${plan.words.map((w) => w.english).join(", ")}`);
@@ -281,15 +305,15 @@ export function planSummary(plan) {
 
 /** Small AI prompt that reads a fuzzy request into the same plan shape (used only when local parsing isn't enough). */
 export function assistantPrompt(text, context = {}, plan = {}) {
-  const system = `You help a Greek teacher of English (φροντιστήριο, classes A–E Senior, ages 8–14) plan a test, quiz, dictation or worksheet.
-"worksheet" = the app's vocabulary sheets: a Lingo Launcher study sheet plus a Dictation sheet of vocabulary exercises (when the teacher says "dictation sheet" or means testing the unit's words, it is "worksheet"). "dictation" = a read-aloud dictation: the teacher reads sentences and the class writes them down.
+  const system = `You help a Greek teacher of English (φροντιστήριο, classes A–E Senior, ages 8–14) plan a test, quiz, practice game or worksheet.
+"worksheet" = the app's printable vocabulary sheets: a Lingo Launcher study sheet plus a Dictation sheet of vocabulary exercises (when the teacher says "dictation sheet" or means testing the unit's words on paper, it is "worksheet"). "practice" = interactive games and exercises the children play in the app (on their own, in turns, in teams or as a whole class at the board); a read-aloud dictation is now a "practice" with preset "spelling".
 Read the teacher's request (English or Greek) and return ONLY JSON:
-{ "kind": "test|quiz|dictation|worksheet", "levelId": "A_SENIOR|B_SENIOR|C_SENIOR|D_SENIOR|E_SENIOR|", "source": { "kind": "unit|topic", "bookId": "CPP1|CPP2|CPP3|", "units": [n], "topic": "" }, "skills": ["listening|reading|vocabulary|grammar|writing|speaking"], "grammar": ["..."], "length": "quiz|standard|full|", "difficulty": "easier|level|harder", "versions": 1, "style": "classic|gapped|running|dictogloss|picture|", "count": 0, "items": 0, "pictures": true, "title": "", "writer": "ai|book|",
+{ "kind": "test|quiz|practice|worksheet", "levelId": "A_SENIOR|B_SENIOR|C_SENIOR|D_SENIOR|E_SENIOR|", "source": { "kind": "unit|topic", "bookId": "CPP1|CPP2|CPP3|", "units": [n], "topic": "" }, "skills": ["listening|reading|vocabulary|grammar|writing|speaking"], "grammar": ["..."], "length": "quiz|standard|full|", "difficulty": "easier|level|harder", "versions": 1, "preset": "smart|warmup|spelling|meaning|sentences|arcade|all|", "mode": "solo|players|teams|class|", "count": 0, "items": 0, "pictures": true, "title": "", "writer": "ai|book|",
   "vocab": { "mode": "key|all|some|mix|pick|", "count": 0, "sections": ["BQ","A","B","WB"], "only": ["unit words to use, when the teacher names exactly which"], "except": ["unit words to leave out"] },
   "addWords": ["extra words the teacher wants added that may not be in the unit"],
   "review": false,
   "note": "anything else the teacher asked for, short", "reply": "one friendly sentence to the teacher (in the teacher's language)" }
-"vocab" is about which of the unit's words to use: key = the lessons' key words; all = every word of the chosen parts (BQ = Big Question, A/B = lessons, WB = Workbook); some = a number of words; mix = key words plus others; pick = only the words in "only". "count" = sentences of a dictation; "items" = questions in each test part. "review" = true when the teacher wants to revise or recycle words the class studied before (the app adds them from its class memory).
+"vocab" is about which of the unit's words to use: key = the lessons' key words; all = every word of the chosen parts (BQ = Big Question, A/B = lessons, WB = Workbook); some = a number of words; mix = key words plus others; pick = only the words in "only". "count" = questions in a practice round; "items" = questions in each test part. "review" = true when the teacher wants to revise or recycle words the class studied before (the app adds them from its class memory).
 Books: CPP1 = Cambridge Primary Path 1, CPP2 = Primary Path 2, CPP3 = Primary Path 3 (usually A, B and C Senior — but any class may use any book: a B class may still be on Primary Path 1). NEVER work out the book from the class or the class from the book: bookId only when the teacher names the book, levelId only when the teacher names the class. Leave a field empty when the teacher didn't say it.`;
   const user = `Last used in the assistant: ${context.bookId ? `${context.bookId} Unit ${context.unit}` : "no unit"}, class ${context.level || "not chosen"}.
 Plan so far: ${JSON.stringify(plan)}
@@ -316,8 +340,9 @@ export function mergeAiPlan(plan, ai = {}) {
   if (["quiz", "standard", "full"].includes(ai.length)) p.length = ai.length;
   if (["easier", "level", "harder"].includes(ai.difficulty)) p.difficulty = ai.difficulty;
   if (Number(ai.versions) === 2) p.versions = 2;
-  if (DICTATION_STYLES[ai.style]) p.style = ai.style;
-  if (Number(ai.count) > 0) p.count = Math.min(15, Number(ai.count));
+  if (PRESETS.some((x) => x.id === ai.preset)) p.preset = ai.preset;
+  if (["solo", "players", "teams", "class"].includes(ai.mode)) p.mode = ai.mode;
+  if (Number(ai.count) > 0) p.count = Math.min(40, Number(ai.count));
   if (Number(ai.items) > 0) p.items = Math.max(3, Math.min(12, Number(ai.items)));
   if (typeof ai.pictures === "boolean" && ai.pictures === false) p.pictures = false;
   if (ai.title) p.title = String(ai.title).slice(0, 60);
@@ -336,7 +361,7 @@ export function mergeAiPlan(plan, ai = {}) {
   if (ai.review === true) p.review = true;
   if (ai.note) p.note = String(ai.note).slice(0, 200);
   // AI fills gaps. Explicit teacher choices take precedence over generated defaults.
-  for (const key of ["kind", "levelId", "skills", "grammar", "length", "difficulty", "versions", "style", "count", "items", "pictures", "title", "writer", "vocab"]) {
+  for (const key of ["kind", "levelId", "skills", "grammar", "length", "difficulty", "versions", "preset", "mode", "count", "items", "pictures", "title", "writer", "vocab"]) {
     if (plan[key] !== undefined) p[key] = plan[key];
   }
   if (plan.source?.kind === "unit") {
@@ -355,9 +380,9 @@ export function reusableFormat(plan, next = false) {
   if (!units.length || (next && Math.max(...units) >= 9)) return null;
   if (next) units = [Math.max(...units) + 1];
   const result = { levelId: plan.levelId, kind: plan.kind, source: { kind: "unit", bookId: src.bookId, units } };
-  const enums = { difficulty: Object.keys(DIFFICULTY), length: ["standard", "full", "quiz", "custom"], style: Object.keys(DICTATION_STYLES), writer: ["ai", "book"] };
+  const enums = { difficulty: Object.keys(DIFFICULTY), length: ["standard", "full", "quiz", "custom"], preset: PRESETS.map((x) => x.id), mode: ["solo", "players", "teams", "class"], writer: ["ai", "book"] };
   for (const [k, list] of Object.entries(enums)) if (list.includes(plan[k])) result[k] = plan[k];
-  for (const [k, max] of [["versions", 2], ["items", 12], ["count", 15]]) {
+  for (const [k, max] of [["versions", 2], ["items", 12], ["count", 40]]) {
     if (Number.isInteger(plan[k]) && plan[k] > 0 && plan[k] <= max) result[k] = plan[k];
   }
   for (const k of ["pictures", "greek"]) if (typeof plan[k] === "boolean") result[k] = plan[k];
@@ -371,6 +396,6 @@ export function needsAi(text, partial) {
   // A bare "dictation" is settled by asking "Which dictation do you mean?", not by the AI guessing.
   if (partial.dictationChoice && !partial.kind) return words > 14;
   if (!partial.kind && words > 3) return true;
-  const understood = ["kind", "levelId", "source", "grammar", "skills", "length", "style", "count", "versions", "difficulty", "vocab", "words", "items", "dropSkills", "pictures", "title", "writer"].filter((k) => partial[k] !== undefined).length;
+  const understood = ["kind", "levelId", "source", "grammar", "skills", "length", "preset", "mode", "count", "versions", "difficulty", "vocab", "words", "items", "dropSkills", "pictures", "title", "writer"].filter((k) => partial[k] !== undefined).length;
   return words > 14 && understood < 3;
 }
