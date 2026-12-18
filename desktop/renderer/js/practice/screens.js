@@ -104,7 +104,7 @@ function typed(host, item, c) {
       <input class="pq-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="${slots.length}" aria-label="Your answer" />
     </label>
     <div class="pq-actions"><button type="button" class="px-btn primary" data-check disabled>Check</button><button type="button" class="px-btn ghost pq-kb-toggle" data-kb-toggle aria-pressed="false" title="Toggle on-screen keyboard">⌨</button></div>
-    ${keyboardHtml()}
+    ${keyboardHtml(false)}
   </div>`;
   wireHear(host, item, c);
   const rootEl = host.querySelector(".pq-type");
@@ -112,6 +112,7 @@ function typed(host, item, c) {
   const touch = !!window.matchMedia?.("(pointer: coarse)").matches;
   const compactDesk = !touch && window.innerHeight < 780;
   if (compactDesk) rootEl.classList.add("kb-hide");
+  kbToggle?.setAttribute("aria-pressed", String(!compactDesk));
   kbToggle?.addEventListener("click", () => {
     const hidden = rootEl.classList.toggle("kb-hide");
     kbToggle.setAttribute("aria-pressed", String(!hidden));
@@ -210,7 +211,7 @@ function tiles(host, item, c, { words = false } = {}) {
     <div class="pq-line" data-line aria-label="Your answer"></div>
     <div class="pq-pool" data-pool role="group" aria-label="${words ? "Words" : "Letters"}"></div>
     <div class="pq-actions">
-      <button type="button" class="px-btn ghost" data-clear>Clear</button>
+      <button type="button" class="px-btn" data-clear>Clear</button>
       <button type="button" class="px-btn primary" data-check disabled>Check</button>
     </div>
   </div>`;
@@ -315,8 +316,14 @@ function match(host, item, c) {
   host.innerHTML = `<div class="pq pq-match">
     <div class="pq-match-cols" data-cols>
       <svg class="pq-match-lines" data-lines aria-hidden="true"></svg>
-      <div class="pq-col" role="group" aria-label="Words">${item.left.map((w, i) => `<button type="button" class="pq-m" data-side="l" data-i="${i}" style="--i:${i}">${esc(w)}</button>`).join("")}</div>
-      <div class="pq-col r" role="group" aria-label="Meanings">${item.right.map((r, i) => `<button type="button" class="pq-m${r.pic ? " pic" : ""}" data-side="r" data-i="${i}" style="--i:${i}"${item.lang ? ` lang="${item.lang}"` : ""}>${r.pic ? c.pic(r.pic) : esc(r.text)}</button>`).join("")}</div>
+      <div class="pq-col" role="group" aria-label="Words">
+        <span class="pq-col-head">English</span>
+        ${item.left.map((w, i) => `<button type="button" class="pq-m" data-side="l" data-i="${i}" style="--i:${i}">${esc(w)}</button>`).join("")}
+      </div>
+      <div class="pq-col r" role="group" aria-label="Meanings">
+        <span class="pq-col-head">${item.lang === "el" ? "Meaning" : "Picture"}</span>
+        ${item.right.map((r, i) => `<button type="button" class="pq-m${r.pic ? " pic" : ""}" data-side="r" data-i="${i}" style="--i:${i}"${item.lang ? ` lang="${item.lang}"` : ""}>${r.pic ? c.pic(r.pic) : esc(r.text)}</button>`).join("")}
+      </div>
     </div>
     <p class="pq-sub">${n - done.size} to go</p>
   </div>`;
@@ -720,7 +727,7 @@ function rescue(host, item, c) {
   let hinted = 0;
   host.innerHTML = `<div class="pq pq-rescue">
     <div class="pq-balloons" data-balloons>${Array.from({ length: lives }, (_, k) => `<span class="pq-balloon" style="--k:${k}">${balloonSvg(k)}</span>`).join("")}</div>
-    ${clueHtml(item, c)}
+    <div class="pq-rescue-clue">${clueHtml(item, c)}</div>
     <div class="pq-slots" data-slots></div>
     ${keyboardHtml(false)}
   </div>`;

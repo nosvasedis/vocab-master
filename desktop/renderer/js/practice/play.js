@@ -14,7 +14,7 @@ import { pointsFor, starsFor, levelOf, TROPHIES } from "../../studio/practice/sc
 import { supportRules } from "../../studio/practice/catalog.js";
 import { mountScreen, OWN_TIME } from "./screens.js";
 import { recordRound, missedOf } from "./records.js";
-import { trophyBadge, flameIcon, heartSvg, starSvg, crownSvg } from "./art.js";
+import { trophyBadge, flameIcon, heartSvg, starSvg, crownSvg, ukFlagSvg } from "./art.js";
 
 let session = null;
 export const isPlayerOpen = () => !!session;
@@ -36,6 +36,7 @@ export function openPlayer(o) {
   const who = buildWho(o.who);
   const root = document.createElement("div");
   root.className = "px";
+  root.dataset.mode = who.mode;
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-modal", "true");
   root.setAttribute("aria-label", "Practice");
@@ -43,18 +44,18 @@ export function openPlayer(o) {
     <div class="px-bg" aria-hidden="true"><i></i><i></i><i></i></div>
     <header class="px-top">
       <div class="px-brand"><span class="px-logo">${icon("target")}</span><span><b>Practice</b><small>${esc(o.set.title || "")}</small></span></div>
-      <div class="px-progress" data-progress aria-hidden="true"></div>
+      <div class="px-top-mid"><div class="px-sides" data-sides hidden></div></div>
       <div class="px-tools">
         <button type="button" class="px-icon" data-tool="greek" aria-pressed="${opts.greek}" title="Greek help (G)">ΕΛ</button>
         <button type="button" class="px-icon" data-tool="sfx" aria-label="Sounds" title="Sounds">${icon(audioSettings.sfx ? "volume" : "volume-off")}</button>
         <button type="button" class="px-icon" data-tool="full" aria-label="Full screen" title="Full screen (F)">${icon("maximize")}</button>
         <button type="button" class="px-exit" data-tool="exit">${icon("x", "i-sm")}<span>Exit</span></button>
       </div>
+      <div class="px-progress" data-progress aria-hidden="true"></div>
     </header>
     <div class="px-hud" data-hud></div>
     <main class="px-stage" data-stage></main>
-    <footer class="px-foot" data-foot></footer>
-    <div class="px-sides" data-sides></div>`;
+    <footer class="px-foot" data-foot></footer>`;
   (document.getElementById("overlayRoot") || document.body).append(root);
   const fx = fxLayer(root);
   const $ = (sel) => root.querySelector(sel);
@@ -97,13 +98,15 @@ export function openPlayer(o) {
     const st = who.stat();
     const streakTier = st.streak >= 10 ? 3 : st.streak >= 5 ? 2 : st.streak >= 2 ? 1 : 0;
     const lives = opts.lives > 0 && (who.mode === "solo" || who.mode === "class") ? `<span class="px-hearts" aria-label="${s.lives} hearts left">${Array.from({ length: opts.lives }, (_, k) => `<i class="${k < s.lives ? "on" : ""}">${heartSvg()}</i>`).join("")}</span>` : "";
+    const kindIco = t.icon === "🇬🇧" ? ukFlagSvg() : (t.icon || "❓");
+    const scoreLabel = who.mode === "teams" || who.mode === "players" ? "My pts" : "Points";
     $("[data-hud]").innerHTML = `
-      <div class="px-up">${up.badge}<span><small>${esc(up.label)}</small><b>${esc(up.name)}</b></span></div>
-      <div class="px-kind"><span class="px-kind-ico">${t.icon || "❓"}</span><span><small>${item?.retry ? "Second chance" : `Question ${Math.min(s.i + 1, s.queue.length)} of ${s.queue.length}`}</small><b>${esc(t.name || "")}</b></span></div>
+      <div class="px-up" style="--tc:${esc(up.color || "#14b8a6")}">${up.badge}<span><small>${esc(up.label)}</small><b>${esc(up.name)}</b></span></div>
+      <div class="px-kind"><span class="px-kind-ico">${kindIco}</span><span><small>${item?.retry ? "Second chance" : `Question ${Math.min(s.i + 1, s.queue.length)} of ${s.queue.length}`}</small><b>${esc(t.name || "")}</b></span></div>
       <div class="px-stats">
         ${lives}
         <span class="px-streak${streakTier ? ` lit t${streakTier}` : ""}" title="Right answers in a row">${flameIcon(streakTier)}<b>${st.streak}</b></span>
-        <span class="px-score" data-score-to><small>Points</small><b data-score>${st.score}</b></span>
+        <span class="px-score" data-score-to title="${who.mode === "teams" ? `${esc(up.name)}’s points in this round` : "Points"}"><small>${scoreLabel}</small><b data-score>${st.score}</b></span>
         <span class="px-clock" data-clock hidden><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle class="prog" cx="22" cy="22" r="19"/></svg><b data-left></b></span>
       </div>`;
     root.dataset.combo = String(streakTier);
@@ -188,11 +191,14 @@ export function openPlayer(o) {
   }
   function drawFoot() {
     const item = s.queue[s.i];
-    $("[data-foot]").innerHTML = `
+    $("[data-foot]").innerHTML = `<div class="px-foot-bar">
       <button type="button" class="px-btn ghost" data-hint ${s.hintsLeft ? "" : "disabled"} title="A hint costs half the points (?)">${icon("bulb", "i-sm")}<span>Hint</span><em>${s.hintsLeft}</em></button>
       <span class="px-foot-mid" data-feedback></span>
-      <button type="button" class="px-btn ghost" data-skip title="Skip this question (it counts as wrong)">${icon("skip", "i-sm")}<span>Skip</span></button>
-      <button type="button" class="px-btn primary" data-next hidden>${s.i + 1 >= s.queue.length ? "See the results" : "Next"}${icon("arrow-right", "i-sm")}</button>`;
+      <div class="px-foot-r">
+        <button type="button" class="px-btn ghost" data-skip title="Skip this question (it counts as wrong)">${icon("skip", "i-sm")}<span>Skip</span></button>
+        <button type="button" class="px-btn primary" data-next hidden>${s.i + 1 >= s.queue.length ? "See the results" : "Next"}${icon("arrow-right", "i-sm")}</button>
+      </div>
+    </div>`;
     $("[data-hint]").onclick = useHint;
     $("[data-skip]").onclick = () => { if (!s.waiting) s.screen?.stop(); };
     $("[data-next]").onclick = next;
@@ -245,7 +251,8 @@ export function openPlayer(o) {
       sfx.correct?.();
       fx.burst(r.el || $("[data-card]"), { color: "#34d399", size: 0.9, count: 18 });
       if (points) fx.flyPoints(r.el || $("[data-card]"), who.sideEl(root) || scoreEl, `+${points}`, who.current().color || "#34d399", () => {
-        countUp($("[data-score]"), st.score);
+        const scEl = $("[data-score]");
+        if (scEl && st === who.stat()) countUp(scEl, st.score, Math.max(0, st.score - points));
         drawSides();
       });
       const cheer = CHEERS[streak];
@@ -254,7 +261,7 @@ export function openPlayer(o) {
     } else {
       if (r.timeout) sfx.buzzer?.(); else sfx.wrong?.();
       fx.shake($("[data-card]"));
-      if (points) setTimeout(() => countUp($("[data-score]"), st.score), 200);
+      if (points) setTimeout(() => { const scEl = $("[data-score]"); if (scEl && st === who.stat()) countUp(scEl, st.score, Math.max(0, st.score - points)); }, 200);
       const correct = r.correct ? `It’s <b>${esc(r.correct)}</b>` : r.share > 0 ? `${Math.round(r.share * 100)}% right` : "";
       fb.innerHTML = `<span class="px-fb no">${r.timeout ? "Time’s up!" : "Not quite."} ${correct}</span>`;
       if (opts.lives && who.mode !== "teams" && who.mode !== "players") {
