@@ -116,9 +116,8 @@ function closeDoc() {
 }
 
 const STEPS = [
-  { label: "Content", sub: "Unit, words or topic" },
-  { label: "Class", sub: "Level and length" },
-  { label: "Parts", sub: "The exercises" },
+  { label: "Class & content", sub: "Level, unit or topic" },
+  { label: "Parts", sub: "Length and exercises" },
   { label: "Finish", sub: "Title and paper" },
   { label: "Your test", sub: "Print, PDF, Word" },
 ];
@@ -137,17 +136,15 @@ function build() {
     </header>
     <div class="mk-body">
       <section class="mk-page">
-        ${head("What does the test cover?", "Start from a coursebook unit or a grammar point or topic — and add any words of your own.")}
+        ${head("Who is it for, and what does it cover?", "The class sets the language of every question; then start from a coursebook unit or a grammar point or topic — and add any words of your own.")}
+        <div class="mk-card" id="tsClass"></div>
         <div class="mk-card"><div id="tsSource"></div></div>
         <div id="tsFocus" class="mk-focus"></div>
         <div class="mk-recent hidden" id="tsRecentWrap"><h4>${icon("clock", "i-sm")}Or open one of your tests</h4><div id="tsRecent" class="tb-recent-grid"></div></div>
       </section>
       <section class="mk-page" hidden>
-        ${head("Your class &amp; how long", "The class sets the language of every question; the length sets how many parts the test starts with.")}
+        ${head("How long, and the parts", "Start from a ready test of the length you need, then tune each part: the exercise, questions, difficulty, texts and help.", `<span class="mk-pill-sum" id="tsSum"></span>`)}
         <div id="tsShape" class="mk-stack"></div>
-      </section>
-      <section class="mk-page" hidden>
-        ${head("The parts", "Each part is one exercise. Open the library to choose how each skill is tested, then tune it: questions, difficulty, texts and help.", `<span class="mk-pill-sum" id="tsSum"></span>`)}
         <div id="tsParts"></div>
       </section>
       <section class="mk-page" hidden>
@@ -176,8 +173,8 @@ function build() {
             <div class="mk-empty" id="tsEmpty">
               <div class="mk-empty-art"><img src="./assets/studio/maker-tests.png" alt="" loading="lazy" /></div>
               <h3>Your test will appear here</h3>
-              <p>Check the four steps, then press <b>Write my test</b>. You get the children’s paper (and a version B if you like) plus a teacher’s pack with the answers, the listening scripts and a marking guide.</p>
-              <button type="button" class="btn btn-secondary" data-mk-go="3">${icon("arrow-left", "i-sm")}Back to Final touches</button>
+              <p>Check the three steps, then press <b>Write my test</b>. You get the children’s paper (and a version B if you like) plus a teacher’s pack with the answers, the listening scripts and a marking guide.</p>
+              <button type="button" class="btn btn-secondary" data-mk-go="${RESULT - 1}">${icon("arrow-left", "i-sm")}Back to Final touches</button>
             </div>
           </div>
         </div>
@@ -190,16 +187,27 @@ function build() {
     </footer>
   </div>`;
   wiz = createWizard(host.querySelector(".mk"), { onShow: () => { renderFoot(); if (wiz?.index === RESULT) fitPaper($("tsStage"), $("tsPaper")); } });
-  picker = createSourcePicker({ multiUnit: true, allowTopic: true, topicPlaceholder: "e.g. daily routines, my town, Present Simple vs Present Continuous", onChange: onSourceChange, review: true, level: () => ts.spec.levelId, levelHint: () => (ts.spec.levelChosen || ts.levelTouched ? "" : "The class was set from the book’s usual class — choose your class in Step 2 if it’s different, and the review follows it."), storeKey: "vm_tests_source_v1", relations: true });
+  picker = createSourcePicker({ multiUnit: true, allowTopic: true, topicPlaceholder: "e.g. daily routines, my town, Present Simple vs Present Continuous", onChange: onSourceChange, review: true, level: () => ts.spec.levelId, levelHint: () => (ts.spec.levelChosen || ts.levelTouched ? "" : "The class was set from the book’s usual class — choose your class above if it’s different, and the review follows it."), storeKey: "vm_tests_source_v1", relations: true });
   picker.mount($("tsSource"));
   paper = createPaper($("tsPaper"));
   new ResizeObserver(() => fitPaper($("tsStage"), $("tsPaper"))).observe($("tsStage"));
 
   $("tsBack").addEventListener("click", () => wiz.show(wiz.index - 1));
   $("tsNext").addEventListener("click", (e) => { if (wiz.index === RESULT - 1) generate(e.currentTarget); else wiz.show(wiz.index + 1); });
-  $("tsShape").addEventListener("click", (e) => {
+  $("tsClass").addEventListener("click", (e) => {
     const lvl = e.target.closest("[data-level]");
-    if (lvl) { ts.levelTouched = true; setLevel(lvl.dataset.level); ts.spec.levelChosen = true; savePrefs(); return; }
+    if (lvl) chooseLevel(lvl.dataset.level);
+  });
+  // Arrow keys move between the classes, as in Worksheets.
+  $("tsClass").addEventListener("keydown", (e) => {
+    if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].includes(e.key) || !e.target.closest("[data-level]")) return;
+    e.preventDefault();
+    const i = Math.max(0, LEVEL_IDS.indexOf(ts.spec.levelId));
+    const next = LEVEL_IDS[(i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : LEVEL_IDS.length - 1)) % LEVEL_IDS.length];
+    chooseLevel(next);
+    $("tsClass").querySelector(`[data-level="${next}"]`)?.focus();
+  });
+  $("tsShape").addEventListener("click", (e) => {
     const tp = e.target.closest("[data-template]");
     if (tp) {
       const t = templateFor(tp.dataset.template);
@@ -213,7 +221,7 @@ function build() {
       if (ts.doc) ts.spec.parts.forEach((p) => markStale(p.id));
       savePrefs();
       renderShape(); renderParts();
-      toast(`“${t.label}”: ${plural(ts.spec.parts.length, "part")} are ready in Step 3 — change any of them there.`, "ok", { ms: 2600 });
+      toast(`“${t.label}”: ${plural(ts.spec.parts.length, "part")} are ready below — change any of them.`, "ok", { ms: 2600 });
     }
   });
   $("tsFocus").addEventListener("click", (e) => {
@@ -373,7 +381,7 @@ function build() {
     checkKeys: (ids) => checkKeys(ts.doc, ids),
     commit: () => refreshDoc(),
     openHeader: () => openTestHeader(),
-    // A question deleted (or put back) on the paper: Step 3 shows the part's new number of questions.
+    // A question deleted (or put back) on the paper: Step 2 shows the part's new number of questions.
     itemsChanged(id) {
       const p = ts.spec.parts.find((x) => x.id === id);
       const s = ts.doc?.sections.find((x) => x.id === id);
@@ -384,7 +392,7 @@ function build() {
       renderParts();
     },
     rewritePart: (id, wish) => rewritePart(id, null, wish),
-    // Lingo is making a part's recording again: Play the listening and Step 5 show it.
+    // Lingo is making a part's recording again: Play the listening and Step 4 show it.
     recording(id, on) { if (on) ts.recording.add(id); else ts.recording.delete(id); renderListen(); renderOutline(); renderParts(); },
     addWordParts: (plans) => addWordParts(plans),
     undoPoint: () => undoPoint(),
@@ -398,6 +406,15 @@ function build() {
   wiz.show(0, { scroll: false });
 }
 
+/** The teacher picked a class (a click or an arrow key): it stays when the book changes. */
+function chooseLevel(levelId) {
+  ts.levelTouched = true;
+  ts.spec.levelChosen = true;
+  if (levelId !== ts.spec.levelId) setLevel(levelId);
+  else { savePrefs(); renderClass(); }
+  picker?.render(); // the book's "class was set from the book" hint goes
+}
+
 function setLevel(levelId, { quiet = false } = {}) {
   const old = ts.spec;
   // A new class brings its own parts and item counts; what the teacher chose about the content stays.
@@ -409,7 +426,7 @@ function setLevel(levelId, { quiet = false } = {}) {
   };
   fitParts({ quiet: true });
   savePrefs();
-  renderShape(); renderFocus(); renderParts(); renderOptions();
+  renderClass(); renderShape(); renderFocus(); renderParts(); renderOptions();
   picker?.render(); // the review words belong to the class
   if (!quiet) toast(`${levelLabel(levelId)}: ${plural(ts.spec.parts.length, "part")}, about ${estimateMinutes(ts.spec)} minutes.`, "info", { ms: 2400 });
 }
@@ -441,7 +458,7 @@ function onSourceChange(sel, { byUser = true } = {}) {
     // class follows the book's usual class, and says so.
     if (sel.kind === "unit" && sel.level && !ts.levelTouched && !ts.spec.levelChosen && sel.level !== ts.spec.levelId) {
       setLevel(sel.level, { quiet: true });
-      toast(`Class set to ${levelLabel(sel.level)}, the book’s usual class — change it in Step 2 if your class uses this book in another year.`, "info", { ms: 4200 });
+      toast(`Class set to ${levelLabel(sel.level)}, the book’s usual class — change it above if your class uses this book in another year.`, "info", { ms: 4200 });
     }
     // A title written for one unit doesn't belong on another unit's test.
     if (ts.sourceKey && key !== ts.sourceKey && ts.spec.title) { ts.spec.title = ""; savePrefs(); }
@@ -486,7 +503,7 @@ function syncDocWords(sel) {
   renderOutline();
 }
 
-/** Draw a part's letter help again with its new setting (Step 3), without Lingo. */
+/** Draw a part's letter help again with its new setting (Step 2), without Lingo. */
 function refitLetterHelp(id) {
   if (!reviseSection(ts.doc, specForAi().spec, id, () => {}, { focusWords: ts.doc.focusWords || [] })) return;
   refreshDoc();
@@ -564,11 +581,25 @@ function renderFocus() {
   $("tsFocus").innerHTML = grammarCard + textsCard;
 }
 
-/* Step 2: the class (the same cards as Worksheets → Step 1), the length and the difficulty. */
-function renderShape() {
+/* Step 1, above the source: the class (the same cards as Worksheets → Step 1). */
+function renderClass() {
   const s = ts.spec;
   const p = CLASS_PROFILES[s.levelId];
   const d = TEST_DEFAULTS[s.levelId] || {};
+  $("tsClass").innerHTML = `
+      <div class="mk-card-head"><span class="mk-card-ico">${icon("graduation")}</span><div><h3>Class</h3><p>Every question, text and instruction is written for this level; the parts and their questions follow it.</p></div></div>
+      <div class="level-grid" role="radiogroup" aria-label="Class">${LEVEL_IDS.map((id) => {
+    const lp = CLASS_PROFILES[id];
+    const on = id === s.levelId;
+    return `<button type="button" class="level-card${on ? " selected" : ""}" data-level="${id}" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" style="--lvl:${LEVEL_COLORS[id]}"><span class="lc-top"><span class="lc-letter">${esc(lp.label[0])}</span><span class="lc-check">${icon("check")}</span></span><span class="lc-name">${esc(lp.label)}</span><span class="lc-cefr">CEFR ${esc(lp.cefr)}</span><span class="lc-grade">${esc(lp.greekGrades)}</span></button>`;
+  }).join("")}</div>
+      <div class="level-detail"><span class="ld-item">${icon("graduation")}<span><strong>${esc(p.label)}</strong> · ages ${esc(p.ageRange)}</span></span><span class="ld-item">${icon("list")}<span><strong>${d.items || 5}</strong> questions a part</span></span><span class="ld-item">${icon("pencil")}<span>Writing: <strong>${(d.writingWords || []).join("–")} words</strong></span></span><span class="ld-item">${icon("check-circle")}<span>${tfLabels(s.levelId).join(" / ")} answers</span></span></div>`;
+}
+
+/* Step 2, above the parts: how long and what kind of test (each template sets the parts below), and the difficulty. */
+function renderShape() {
+  const s = ts.spec;
+  const p = CLASS_PROFILES[s.levelId];
   const lenIcon = { quiz: "zap", standard: "clipboard", full: "layers" };
   const lenName = { quiz: ["Short", "about 20 minutes"], standard: ["A lesson", "about 40 minutes"], full: ["Long", "about 60 minutes"] };
   // Each template as it would come out for this class: its parts (skill icons) and the minutes.
@@ -584,15 +615,7 @@ function renderShape() {
   };
   $("tsShape").innerHTML = `
     <div class="mk-card">
-      <div class="mk-card-head"><span class="mk-card-ico">${icon("graduation")}</span><div><h3>Class</h3><p>Every question, text and instruction is written for this level.</p></div></div>
-      <div class="level-grid" role="radiogroup" aria-label="Class">${LEVEL_IDS.map((id) => {
-    const lp = CLASS_PROFILES[id];
-    return `<button type="button" class="level-card${id === s.levelId ? " selected" : ""}" data-level="${id}" role="radio" aria-checked="${id === s.levelId}" style="--lvl:${LEVEL_COLORS[id]}"><span class="lc-top"><span class="lc-letter">${esc(lp.label[0])}</span><span class="lc-check">${icon("check")}</span></span><span class="lc-name">${esc(lp.label)}</span><span class="lc-cefr">CEFR ${esc(lp.cefr)}</span><span class="lc-grade">${esc(lp.greekGrades)}</span></button>`;
-  }).join("")}</div>
-      <div class="level-detail"><span class="ld-item">${icon("graduation")}<span><strong>${esc(p.label)}</strong> · ages ${esc(p.ageRange)}</span></span><span class="ld-item">${icon("list")}<span><strong>${d.items || 5}</strong> questions a part</span></span><span class="ld-item">${icon("pencil")}<span>Writing: <strong>${(d.writingWords || []).join("–")} words</strong></span></span><span class="ld-item">${icon("check-circle")}<span>${tfLabels(s.levelId).join(" / ")} answers</span></span></div>
-    </div>
-    <div class="mk-card">
-      <div class="mk-card-head"><span class="mk-card-ico">${icon("timer")}</span><div><h3>How long, and what kind of test</h3><p>Each template gets the parts ready for Step 3, chosen for ${esc(p.label)} — you can change every part there.</p></div></div>
+      <div class="mk-card-head"><span class="mk-card-ico">${icon("timer")}</span><div><h3>How long, and what kind of test</h3><p>Each ready test sets the parts below, chosen for ${esc(p.label)} — you can change every part after.</p></div></div>
       <div class="tp-groups">${Object.keys(LENGTHS).map((k) => `<div class="tp-group${s.length === k ? " current" : ""}">
           <div class="tp-group-head"><span class="mk-length-ico">${icon(lenIcon[k] || "clipboard")}</span><div><b>${lenName[k][0]}</b><small>${lenName[k][1]}</small></div></div>
           ${TEMPLATES.filter((t) => t.length === k).map(tplCard).join("")}
@@ -661,7 +684,7 @@ function partFacts(p, texts) {
 }
 
 /**
- * Step 3: one row per part, all the same height when closed — the number and skill, the exercise (a button
+ * Step 2: one row per part, all the same height when closed — the number and skill, the exercise (a button
  * to the library), its kind, a one-line summary of the settings and the points. One part opens at a time:
  * what the children do (with a paper preview) beside every setting. Above: each part's share of the points.
  */
@@ -744,7 +767,7 @@ function renderParts() {
 }
 
 /**
- * The untested words a part not on the paper yet is built on. Parts not written yet take them in Step 3’s order, so two
+ * The untested words a part not on the paper yet is built on. Parts not written yet take them in Step 2’s order, so two
  * new parts get different words.
  */
 function pendingFocus(id, picFor = makePicFor(ts.doc?.focusWords || [])) {
@@ -908,7 +931,7 @@ function renderOptions() {
   renderReady();
 }
 
-/** Step 4's summary: everything the test will be, and the button that writes it. */
+/** Step 3's summary: everything the test will be, and the button that writes it. */
 function renderReady() {
   if (!picker || !$("tsReady")) return;
   const { sel, spec } = specForAi();
@@ -921,9 +944,9 @@ function renderReady() {
     <div class="mk-ready-rows">
       ${row(sel.kind === "topic" ? "bulb" : sel.kind === "unit" ? "book-open" : "list", "Covers", esc(sourceLabel(sel, spec)), 0)}
       ${row("sliders", "Grammar", esc(spec.grammar.join(", ") || (sel.kind === "topic" ? "From the topic" : hasUnit ? "The unit’s grammar" : "What the class knows")), 0)}
-      ${row("graduation", "Class", `${esc(levelLabel(spec.levelId))} · ${esc(CLASS_PROFILES[spec.levelId]?.cefr || "")}`, 1)}
-      ${row("layers", "Parts", `${plural(spec.parts.length, "part")} · ${specPoints(spec)} points · ≈ ${estimateMinutes(spec)} min`, 2)}
-      ${row("copy", "Versions", spec.versions > 1 ? "A + B" : "One version", 3)}
+      ${row("graduation", "Class", `${esc(levelLabel(spec.levelId))} · ${esc(CLASS_PROFILES[spec.levelId]?.cefr || "")}`, 0)}
+      ${row("layers", "Parts", `${plural(spec.parts.length, "part")} · ${specPoints(spec)} points · ≈ ${estimateMinutes(spec)} min`, 1)}
+      ${row("copy", "Versions", spec.versions > 1 ? "A + B" : "One version", 2)}
     </div>
     ${probs.length ? `<div class="callout warning">${icon("alert")}<span>${esc(probs.join(" "))}</span></div>` : ""}
     <button type="button" class="btn btn-magic btn-lg mk-go" id="tsGenerate"${probs.length ? " disabled" : ""}>${icon("sparkles")}${ts.doc ? "Write a new test" : "Write my test"}</button>
@@ -956,7 +979,7 @@ function renderOutline() {
   }).join("")}</ol>
     ${wordCheckHtml(d, cov)}
     <div class="mk-outline-acts">
-      <button type="button" class="btn btn-secondary btn-sm" data-mk-go="2">${icon("sliders", "i-sm")}Change the parts</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-mk-go="1">${icon("sliders", "i-sm")}Change the parts</button>
     </div>`;
 }
 
@@ -1044,10 +1067,10 @@ function renderFoot() {
   if (i < RESULT) next.querySelector("span").textContent = i === RESULT - 1 ? (ts.doc ? "Write a new test" : "Write my test") : `Next: ${STEPS[i + 1].label}`;
   next.disabled = i === RESULT - 1 && !!probs.length;
   // Steps with a tick; "Your test" opens once there is one.
-  const done = [1];
+  const done = [];
   if (!probs.some((p) => /words to test|Type the topic/.test(p))) done.push(0);
-  if (spec.parts.length) done.push(2);
-  if (ts.doc) done.push(3);
+  if (spec.parts.length) done.push(1);
+  if (ts.doc) done.push(2);
   wiz.mark({ done, locked: ts.doc || ts.writing ? [] : [RESULT] });
   setNavProgress("tests", { count: STEPS.length, step: i, done: wiz.ticked, text: sourceLabel(sel, spec) });
   $("tsActs").innerHTML = makerActsHtml("test", { open: !!ts.doc && !ts.writing });
@@ -1269,7 +1292,7 @@ async function rewritePart(partId, btn, wish = "", { ownWords = false } = {}) {
   return withBusy(btn, async () => {
     try {
       const ctx = ts.ctx?.focus ? ts.ctx : await contextFor(sel);
-      // A part that isn't on the paper yet (added in Step 3 after the test was written) is built on the words the
+      // A part that isn't on the paper yet (added in Step 2 after the test was written) is built on the words the
       // test doesn't test yet, before anything else.
       const fresh = !old && !ownWords ? pendingFocus(partId, ctx.picFor || undefined) : { words: [], instruction: "" };
       if (fresh.instruction) wish = [fresh.instruction, wish].filter(Boolean).join("\n");
@@ -1314,7 +1337,7 @@ async function rewritePart(partId, btn, wish = "", { ownWords = false } = {}) {
 }
 
 /**
- * New vocabulary parts, each on its own words (the word check's "New part"). The words are the part's note, so Step 3
+ * New vocabulary parts, each on its own words (the word check's "New part"). The words are the part's note, so Step 2
  * shows them and writing the part again keeps them. The parts go after the last vocabulary part (or before writing
  * and speaking) and are written one by one; a part Lingo couldn't write is taken out again.
  * plans: [{ task, words: [english] }]. Returns { added: [{ id, words }], failed: [plan] }.
@@ -1340,7 +1363,7 @@ async function addWordParts(plans) {
     const ok = await rewritePart(p.id, null, `A new part built on exactly these ${pl.words.length} words, one question each: ${pl.words.join(", ")}.`, { ownWords: true });
     if (ts.doc?.id !== docId) return { added, failed };
     if (ok && ts.doc.sections.some((x) => x.id === p.id)) { added.push({ id: p.id, words: pl.words }); at++; continue; }
-    // Not written: the part comes out of Step 3 and off the paper again.
+    // Not written: the part comes out of Step 2 and off the paper again.
     ts.spec.parts = ts.spec.parts.filter((x) => x.id !== p.id);
     ts.doc.sections = ts.doc.sections.filter((x) => x.id !== p.id);
     savePrefs();
@@ -1351,7 +1374,7 @@ async function addWordParts(plans) {
   return { added, failed };
 }
 
-/** Everything a word-check change can touch (the paper and Step 3's parts); the function puts it back. */
+/** Everything a word-check change can touch (the paper and Step 2's parts); the function puts it back. */
 function undoPoint() {
   const docId = ts.doc?.id;
   const doc = JSON.stringify(ts.doc);
@@ -1380,7 +1403,7 @@ function refitWordBox(id, want) {
   } else toast(want ? `The word box now has ${plural(want, "extra word")}, and the instruction says so.` : "The word box now has one word per gap.", "ok", { ms: 3000 });
 }
 
-/** A written listening part's recording flow changed in Step 3. */
+/** A written listening part's recording flow changed in Step 2. */
 function refitFlow(id, flow) {
   const sec = ts.doc?.sections.find((x) => x.id === id);
   if (!sec?.script?.length) return;
@@ -1395,7 +1418,7 @@ function refitFlow(id, flow) {
   }
 }
 
-/** A part whose Step 3 flow and recording disagree: the note and the button that fixes it. */
+/** A part whose Step 2 flow and recording disagree: the note and the button that fixes it. */
 function flowMismatch(sec) {
   const p = ts.spec.parts.find((x) => x.id === sec?.id);
   if (!p || !TASKS[sec.task]?.knobs?.includes("flow") || !sec.script?.length) return "";
@@ -1415,7 +1438,7 @@ function refreshDoc() {
   if (!ts.doc) return;
   ts.doc.meta.points = docPoints(ts.doc);
   ts.doc.meta.minutes = estimateMinutes(ts.spec);
-  // Step 3’s settings, with the test’s own source kept (book and units, or topic): Step 3 doesn’t hold it, and a test
+  // Step 2’s settings, with the test’s own source kept (book and units, or topic): Step 2 doesn’t hold it, and a test
   // that lost it couldn’t take Step 1 back to its unit when opened, or follow Step 1’s words.
   const keep = ts.doc.spec || {};
   ts.doc.spec = { ...JSON.parse(JSON.stringify(ts.spec)), ...(keep.source ? { source: keep.source } : {}), ...(keep.source?.kind === "topic" ? { topic: keep.topic || "" } : {}) };
@@ -1548,7 +1571,7 @@ function renderPaper() {
     if (!ts.doc) return;
     ts.doc.meta.layout = { ...(ts.doc.meta.layout || {}), ...change };
     if (!("partBreaks" in change)) ts.spec.page = { ...(ts.spec.page || {}), ...change };
-    // The test's Examples switch sets every part: a part's own example switch (Step 5) follows it again.
+    // The test's Examples switch sets every part: a part's own example switch (Step 4) follows it again.
     if ("examples" in change) ts.doc.sections.forEach((s) => { delete s.showExample; });
     savePrefs();
     refreshDoc();
@@ -1577,7 +1600,7 @@ const listeningParts = () => (ts.doc?.sections || []).map((s, i) => ({ s, i })).
 const writtenListening = (id) => !!ts.doc?.sections.find((x) => x.id === id && x.skill === "listening" && x.script?.length);
 
 /**
- * Step 3's question count for a written listening part is only a choice until the teacher presses Apply: then fewer
+ * Step 2's question count for a written listening part is only a choice until the teacher presses Apply: then fewer
  * questions come off the end (no AI), or Lingo writes the new ones and the recording that says them in one request.
  */
 const pendingCount = (p) => { const sec = writtenListening(p.id) ? ts.doc.sections.find((x) => x.id === p.id) : null; return sec && sec.items.length !== p.items ? `${sec.items.length} → ${p.items} questions — press Apply` : ""; };
@@ -1601,7 +1624,7 @@ async function applyResize(id) {
   try { await editor?.resizePart(id, p.items); } finally { ts.recording.delete(id); renderListen(); renderOutline(); renderParts(); }
 }
 
-/** "This recording may not fit its questions", with the button that makes it again (Step 3, Step 5's side column). */
+/** "This recording may not fit its questions", with the button that makes it again (Step 2, Step 4's side column). */
 function recordingHtml(sec) {
   if (!sec || sec.skill !== "listening") return "";
   if (ts.recording.has(sec.id)) return `<div class="mk-op-probs">${icon("volume", "i-xs")}<div>Lingo is working on this part’s questions and recording…</div></div>`;
@@ -1641,7 +1664,7 @@ function renderListen() {
   </div>`;
 }
 
-/** Numbered or continuous, right on the track (the same setting as Step 3's "Recording flow"). */
+/** Numbered or continuous, right on the track (the same setting as Step 2's "Recording flow"). */
 function flowPickHtml(s) {
   if (!TASKS[s.task]?.knobs?.includes("flow")) return "";
   const on = numberedScript(s.script) ? "numbered" : "continuous";
@@ -1732,6 +1755,7 @@ function renderRecent() {
 }
 
 function renderAll() {
+  renderClass();
   renderShape();
   renderFocus();
   renderParts();
@@ -1773,7 +1797,7 @@ export function applyTestPreset({ spec = {}, picker: pk = null } = {}) {
 export function generateTestNow() { return generate($("tsGenerate")); }
 
 /** Show a saved test, with Step 1 set back to the unit, words or topic it was written from. */
-/** Step 3's "Extra words in the box" says what the paper's box really has (a box the teacher typed, a test saved before the setting). */
+/** Step 2's "Extra words in the box" says what the paper's box really has (a box the teacher typed, a test saved before the setting). */
 function syncBoxSetting(p, s) {
   if (!TASKS[p?.task]?.knobs?.includes("extras") || !s || !hasWordBox(s)) return;
   const max = Math.max(...KNOBS.extras.values.map(([v]) => v));

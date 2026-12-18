@@ -1,4 +1,4 @@
-/* Test Maker, Step 5 — everything on the paper can be changed.
+/* Test Maker, Step 4 — everything on the paper can be changed.
  * A click opens the editor for what was clicked: the title, a part's instructions, the reading text, the word box,
  * a question (or the example), the writing task, the speaking cards, the listening script; on the teacher's pack,
  * the script, the speaking script and the model answer. A hovered question shows a small bar: Edit, and ✨ Remake —
@@ -8,7 +8,7 @@
  * the script that says them in the same request (one Undo for both); a question taken out leaves its detail as an extra
  * one ("Listen for the main idea" cuts its own recording). The teacher's own changes never call the AI by themselves:
  * a part whose recording may not fit shows "Remake the recording" (one request) on the paper, in Play the listening,
- * Step 3 and Step 5. */
+ * Step 2 and Step 4. */
 import { listField, wireLists, listValues } from "../list-field.js";
 import { esc, icon, toast, openDialog, plural } from "../ui.js";
 import { SKILLS, TASKS, KNOBS, tfLabels, levelIndex, partOpts, taskFit } from "../../studio/tasks.js";
@@ -170,26 +170,26 @@ export function mountTestEditing(host) {
   }
   /**
    * Delete one question: the part is checked again, so the numbers, the letters of a matching list, the word
-   * box, the points and the total all follow; Step 3 gets the new number of questions. Undo puts it back.
+   * box, the points and the total all follow; Step 2 gets the new number of questions. Undo puts it back.
    */
   async function deleteItem(d) {
     const s = A(d.id);
     if (!s) return;
-    if (s.items.length <= 1) { toast("A part needs at least one question — to drop the whole part, remove it in Step 3 (The parts).", "warn", { ms: 5000 }); return; }
+    if (s.items.length <= 1) { toast("A part needs at least one question — to drop the whole part, remove it in Step 2 (The parts).", "warn", { ms: 5000 }); return; }
     const idx = itemIndex(s, d.ref);
     await dropItems(d.id, [idx], `Question ${idx + 1} deleted`);
   }
 
   /**
    * Take questions out of a part (0-based indexes), as the teacher's Delete does: a numbered recording loses their
-   * bits, the word box their answers (unless another question needs one), Step 3 its count; one Undo for all.
+   * bits, the word box their answers (unless another question needs one), Step 2 its count; one Undo for all.
    */
   async function dropItems(id, idxs, said) {
     const s = A(id);
     if (!s) return false;
     const drop = [...new Set(idxs)].filter((k) => s.items[k]).sort((a, b) => b - a);
     if (!drop.length) return false;
-    if (s.items.length - drop.length < 1) { toast("A part needs at least one question — to drop the whole part, remove it in Step 3 (The parts).", "warn", { ms: 5000 }); return false; }
+    if (s.items.length - drop.length < 1) { toast("A part needs at least one question — to drop the whole part, remove it in Step 2 (The parts).", "warn", { ms: 5000 }); return false; }
     const doc = host.doc();
     const before = snapshot();
     const lc = (x) => String(x || "").trim().toLowerCase();
@@ -301,7 +301,7 @@ export function mountTestEditing(host) {
     });
   }
 
-  /** Insert items at a position (and keep Step 3's count in step); returns the doc snapshot taken before. */
+  /** Insert items at a position (and keep Step 2's count in step); returns the doc snapshot taken before. */
   function insertItems(id, at, items, ctx) {
     const doc = host.doc();
     const before = snapshot();
@@ -445,7 +445,7 @@ export function mountTestEditing(host) {
   /**
    * The chosen words this part tests (with their questions; "only here" when no other part tests it), each with ✕,
    * and the words it doesn't test yet, to put in. Everything goes through the paper's own actions, so the word check,
-   * Step 3, the points and the paper all follow.
+   * Step 2, the points and the paper all follow.
    */
   function wordsPanelHtml(s) {
     const doc = host.doc();
@@ -963,7 +963,7 @@ The right answer MUST be "${opts.answer}" (a form of it that fits the sentence i
   }
 
   /**
-   * Step 3's number of questions for a written listening part: questions taken off the end (the recording keeps
+   * Step 2's number of questions for a written listening part: questions taken off the end (the recording keeps
    * their details), or Lingo writes the new ones at the end and the recording that says them.
    */
   async function resizePart(id, target) {
@@ -1065,7 +1065,7 @@ The right answer MUST be "${opts.answer}" (a form of it that fits the sentence i
     const tasksFor = (words) => newPartTasks(levelIdx, { tasks: TASKS, pictures: words.length > 0 && words.every(hasPicture) });
     const needsPictures = (t) => !!TASKS[t]?.needs?.includes("pictures");
     const fallbackTask = (p) => tasksFor(p.words).find((t) => !needsPictures(t)) || "V-BANK";
-    // Every vocabulary exercise of Step 3 (as its exercise library shows them): the ones made for this class first,
+    // Every vocabulary exercise of Step 2 (as its exercise library shows them): the ones made for this class first,
     // then the ones for older or younger classes; a picture exercise only while every word of the part has a picture.
     const VOCAB_TASKS = Object.keys(TASKS).filter((t) => TASKS[t].skill === "vocabulary");
     const taskOptions = (p) => {
@@ -1079,7 +1079,7 @@ The right answer MUST be "${opts.answer}" (a form of it that fits the sentence i
       const other = VOCAB_TASKS.filter((t) => !great.includes(t));
       return `<optgroup label="Made for ${esc(host.doc().meta.classLabel || "this class")}">${great.map(opt).join("")}</optgroup>${other.length ? `<optgroup label="For older or younger classes">${other.map(opt).join("")}</optgroup>` : ""}`;
     };
-    // Step 3’s settings for the exercise (letter help, how many choices, extra words in the box …).
+    // Step 2’s settings for the exercise (letter help, how many choices, extra words in the box …).
     const OPT_KNOBS = ["hint", "family", "options", "extras"];
     const knobsFor = (p) => {
       const o = partOpts({ task: p.task, opts: p.opts || {} }, spec.levelId);
@@ -1169,7 +1169,7 @@ The right answer MUST be "${opts.answer}" (a form of it that fits the sentence i
           <div class="pw-new-words">${p.words.length ? p.words.map(chip).join("") : `<span class="pw-empty">Drag words here, or pick words and choose “Move to”.</span>`}</div>
           ${over ? `<p class="pw-hint warn">${icon("alert", "i-xs")}<span>Part ${p.part + 1} has room for ${plural(max, "more question")} — move ${p.words.length - max} of these words elsewhere.</span></p>`
             : long ? `<p class="pw-note">A long part — about ${perPart} questions is easier on the children.</p>`
-            : isNew && p.words.length && p.words.length < 3 ? `<p class="pw-note">A short part — Step 3 parts have at least 3 questions; add words or move these to another part.</p>`
+            : isNew && p.words.length && p.words.length < 3 ? `<p class="pw-note">A short part — Step 2 parts have at least 3 questions; add words or move these to another part.</p>`
             : isNew && ANSWER_TASKS.has(t) ? `<p class="pw-note">Each word is the answer to its question.</p>`
             : isNew && ["V-FORM", "V-FAMMC", "V-OPP", "V-OPPW", "V-SYN"].includes(t) ? `<p class="pw-note">Each word is the word in CAPITALS; the answer is its ${t === "V-SYN" ? "match" : t.startsWith("V-OPP") ? "opposite" : "other form"}.</p>` : ""}
         </div>`;
@@ -1204,7 +1204,7 @@ The right answer MUST be "${opts.answer}" (a form of it that fits the sentence i
       return `${advice}${presets}
         <div class="pw-size"><span><b>${size.now.parts} → ${size.then.parts}</b> parts</span><span><b>${size.now.points} → ${size.then.points}</b> points</span><span class="${size.then.minutes > 60 ? "warn" : ""}"><b>≈${size.now.minutes} → ${size.then.minutes}</b> min</span>${long > 0 ? `<small>+${long} min</small>` : ""}</div>
         ${n ? `<div class="pw-plan-head"><span class="label">${st.custom ? "Your plan" : "Lingo’s plan"}</span>${st.custom ? `<button type="button" class="pk-clear" data-pw-reset>Back to Lingo’s plan</button>` : ""}</div>${partsList}` : ""}
-        <p class="pw-hint">${icon("check", "i-xs")}<span>${plan.parts.some((p) => p.kind === "existing" && p.words.length) ? "The questions already on the test stay as they are." : "Nothing already on the test changes."}${nNew ? ` The new ${nNew > 1 ? "parts go" : "part goes"} after the vocabulary parts; Step 3 shows ${nNew > 1 ? "their" : "its"} words.` : ""} Every word is checked when Lingo has written it.</span></p>`;
+        <p class="pw-hint">${icon("check", "i-xs")}<span>${plan.parts.some((p) => p.kind === "existing" && p.words.length) ? "The questions already on the test stay as they are." : "Nothing already on the test changes."}${nNew ? ` The new ${nNew > 1 ? "parts go" : "part goes"} after the vocabulary parts; Step 2 shows ${nNew > 1 ? "their" : "its"} words.` : ""} Every word is checked when Lingo has written it.</span></p>`;
     }
 
     function body() {
