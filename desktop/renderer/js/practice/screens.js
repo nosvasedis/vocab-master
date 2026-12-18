@@ -49,6 +49,7 @@ function choice(host, item, c) {
   const pick = (i) => {
     if (over || !btns[i] || btns[i].disabled) return;
     over = true;
+    c.sfx.tap?.({ gain: 0.65 });
     const given = item.options[i];
     const right = given === item.answer;
     btns.forEach((b, k) => {
@@ -62,7 +63,10 @@ function choice(host, item, c) {
     if (ex) { const e = host.querySelector(".pq-explain"); e.hidden = false; e.textContent = ex; }
     c.done({ right, given, correct: item.answer, words: item.words.map((w) => ({ english: w, right })) , el: btns[i] });
   };
-  btns.forEach((b, i) => b.addEventListener("click", () => pick(i)));
+  btns.forEach((b, i) => {
+    b.addEventListener("pointerenter", () => { if (!over && !b.disabled) c.sfx.hover?.({ gain: 0.6 }); });
+    b.addEventListener("click", () => pick(i));
+  });
   return {
     hint() {
       if (over) return false;
@@ -104,7 +108,7 @@ function typed(host, item, c) {
       <input class="pq-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="${slots.length}" aria-label="Your answer" />
     </label>
     <div class="pq-actions"><button type="button" class="px-btn primary" data-check disabled>Check</button><button type="button" class="px-btn ghost pq-kb-toggle" data-kb-toggle aria-pressed="false" title="Toggle on-screen keyboard">⌨</button></div>
-    ${keyboardHtml()}
+    ${keyboardHtml(false)}
   </div>`;
   wireHear(host, item, c);
   const rootEl = host.querySelector(".pq-type");
@@ -112,6 +116,7 @@ function typed(host, item, c) {
   const touch = !!window.matchMedia?.("(pointer: coarse)").matches;
   const compactDesk = !touch && window.innerHeight < 780;
   if (compactDesk) rootEl.classList.add("kb-hide");
+  kbToggle?.setAttribute("aria-pressed", String(!compactDesk));
   kbToggle?.addEventListener("click", () => {
     const hidden = rootEl.classList.toggle("kb-hide");
     kbToggle.setAttribute("aria-pressed", String(!hidden));
@@ -140,7 +145,7 @@ function typed(host, item, c) {
     else if (input.value.length < slots.length) input.value += k;
     input.dispatchEvent(new Event("input"));
   });
-  check.addEventListener("click", submit);
+  check.addEventListener("click", () => { c.sfx.tap?.({ gain: 0.6 }); submit(); });
   setTimeout(() => { if (!over && !matchMedia("(pointer: coarse)").matches) input.focus({ preventScroll: true }); }, 60);
   draw();
   const full = () => { const l = letters(); let k = 0; return chars.map((ch, i) => (fixed[i] ? ch : l[k++] || "")).join(""); };
@@ -210,7 +215,7 @@ function tiles(host, item, c, { words = false } = {}) {
     <div class="pq-line" data-line aria-label="Your answer"></div>
     <div class="pq-pool" data-pool role="group" aria-label="${words ? "Words" : "Letters"}"></div>
     <div class="pq-actions">
-      <button type="button" class="px-btn ghost" data-clear>Clear</button>
+      <button type="button" class="px-btn" data-clear>Clear</button>
       <button type="button" class="px-btn primary" data-check disabled>Check</button>
     </div>
   </div>`;
@@ -236,7 +241,7 @@ function tiles(host, item, c, { words = false } = {}) {
     p.used = true;
     placed.push({ ...p, hint });
     fresh = true;
-    c.sfx.tap?.({ gain: 0.6 });
+    c.sfx.wordPop?.({ gain: 0.78 });
     draw();
   };
   const back = (k) => {
@@ -244,13 +249,16 @@ function tiles(host, item, c, { words = false } = {}) {
     const [p] = placed.splice(k, 1);
     const idx = p.i === undefined ? 0 : pool.findIndex((x) => x.i === p.i);
     if (idx >= 0) pool[idx].used = false;
-    c.sfx.tap?.({ gain: 0.45 });
+    c.sfx.tap?.({ gain: 0.5, rate: 0.85 });
     draw();
   };
   poolEl.addEventListener("click", (e) => { const b = e.target.closest("[data-tile]"); if (b) take(Number(b.dataset.tile)); });
   line.addEventListener("click", (e) => { const b = e.target.closest("[data-back]"); if (b) back(Number(b.dataset.back)); });
-  host.querySelector("[data-clear]").addEventListener("click", () => { while (placed.length && !placed[placed.length - 1].hint) back(placed.length - 1); });
-  checkBtn.addEventListener("click", () => { if (!over && placed.length === target.length) judge(); });
+  host.querySelector("[data-clear]").addEventListener("click", () => {
+    if (placed.some((p) => !p.hint)) c.sfx.back?.({ gain: 0.45 });
+    while (placed.length && !placed[placed.length - 1].hint) back(placed.length - 1);
+  });
+  checkBtn.addEventListener("click", () => { if (!over && placed.length === target.length) { c.sfx.tap?.({ gain: 0.6 }); judge(); } });
   draw();
   function judge(timeout = false) {
     over = true;
@@ -315,8 +323,14 @@ function match(host, item, c) {
   host.innerHTML = `<div class="pq pq-match">
     <div class="pq-match-cols" data-cols>
       <svg class="pq-match-lines" data-lines aria-hidden="true"></svg>
-      <div class="pq-col" role="group" aria-label="Words">${item.left.map((w, i) => `<button type="button" class="pq-m" data-side="l" data-i="${i}" style="--i:${i}">${esc(w)}</button>`).join("")}</div>
-      <div class="pq-col r" role="group" aria-label="Meanings">${item.right.map((r, i) => `<button type="button" class="pq-m${r.pic ? " pic" : ""}" data-side="r" data-i="${i}" style="--i:${i}"${item.lang ? ` lang="${item.lang}"` : ""}>${r.pic ? c.pic(r.pic) : esc(r.text)}</button>`).join("")}</div>
+      <div class="pq-col" role="group" aria-label="Words">
+        <span class="pq-col-head">English</span>
+        ${item.left.map((w, i) => `<button type="button" class="pq-m" data-side="l" data-i="${i}" style="--i:${i}">${esc(w)}</button>`).join("")}
+      </div>
+      <div class="pq-col r" role="group" aria-label="Meanings">
+        <span class="pq-col-head">${item.lang === "el" ? "Meaning" : "Picture"}</span>
+        ${item.right.map((r, i) => `<button type="button" class="pq-m${r.pic ? " pic" : ""}" data-side="r" data-i="${i}" style="--i:${i}"${item.lang ? ` lang="${item.lang}"` : ""}>${r.pic ? c.pic(r.pic) : esc(r.text)}</button>`).join("")}
+      </div>
     </div>
     <p class="pq-sub">${n - done.size} to go</p>
   </div>`;
@@ -683,7 +697,7 @@ function speed(host, item, c) {
   const tick = setInterval(() => {
     left--;
     host.querySelector("[data-clock]").textContent = String(Math.max(0, left));
-    if (left <= 5 && left > 0) c.sfx.tick?.({ gain: 0.6 });
+    if (left <= 5 && left > 0) c.sfx.urgent?.({ gain: 0.68, rate: 1 + (5 - left) * 0.04 });
     if (left <= 0) finish();
   }, 1000);
   function finish() {
@@ -720,7 +734,7 @@ function rescue(host, item, c) {
   let hinted = 0;
   host.innerHTML = `<div class="pq pq-rescue">
     <div class="pq-balloons" data-balloons>${Array.from({ length: lives }, (_, k) => `<span class="pq-balloon" style="--k:${k}">${balloonSvg(k)}</span>`).join("")}</div>
-    ${clueHtml(item, c)}
+    <div class="pq-rescue-clue">${clueHtml(item, c)}</div>
     <div class="pq-slots" data-slots></div>
     ${keyboardHtml(false)}
   </div>`;
@@ -758,7 +772,10 @@ function rescue(host, item, c) {
     draw();
     slots.classList.add(won ? "right" : "wrong");
     host.querySelectorAll(".pq-k").forEach((b) => { b.disabled = true; });
-    if (won) host.querySelectorAll(".pq-balloon:not(.pop)").forEach((b) => b.classList.add("fly"));
+    if (won) {
+      host.querySelectorAll(".pq-balloon:not(.pop)").forEach((b) => b.classList.add("fly"));
+      c.sfx.whoosh?.({ gain: 0.65, rate: 1.15 });
+    }
     c.done({ right: won, timeout, hinted: hinted > 0, given: "", correct: item.answer, words: item.words.map((w) => ({ english: w, right: won })), share: won ? Math.max(0.5, lives / item.lives) : 0 });
   }
   return {
@@ -787,6 +804,7 @@ function mistake(host, item, c) {
   const pick = (i, timeout = false) => {
     if (over) return;
     over = true;
+    c.sfx.tap?.({ gain: 0.6 });
     const right = i === item.wrong;
     btns.forEach((b) => { b.disabled = true; });
     const wrongEl = btns[item.wrong];
@@ -796,7 +814,10 @@ function mistake(host, item, c) {
     if (item.why) { const e = host.querySelector(".pq-explain"); e.hidden = false; e.textContent = item.why; }
     c.done({ right, timeout, hinted, correct: item.fix, words: item.words.map((w) => ({ english: w, right })) });
   };
-  btns.forEach((b, i) => b.addEventListener("click", () => pick(i)));
+  btns.forEach((b, i) => {
+    b.addEventListener("pointerenter", () => { if (!over && !b.disabled) c.sfx.hover?.({ gain: 0.6 }); });
+    b.addEventListener("click", () => pick(i));
+  });
   return {
     hint() {
       if (over || hinted) return false;

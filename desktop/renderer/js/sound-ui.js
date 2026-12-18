@@ -4,7 +4,7 @@
    An element can choose its click sound with data-sound="press" (any palette name) or opt out with data-sound="none". */
 import { play, claimed } from "../arcade/audio.js";
 
-const OVERLAYS = ".arcade, .lesson";
+const OVERLAYS = ".arcade, .lesson, .px";
 const CLICKABLE = "button, [role='button'], [role='tab'], a.btn, summary, [data-sound]";
 
 function clickSound(el) {

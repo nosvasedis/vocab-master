@@ -153,3 +153,14 @@ export function basketSvg(idx = 0) {
     <path d="M12 16v6M18 16v6M24 16v6" stroke="${c}" stroke-width="1.8" stroke-linecap="round" opacity=".55"/>
   </svg>`;
 }
+
+/** Crisp inline SVG UK flag (Windows renders emoji flags as plain "GB"). */
+export function ukFlagSvg() {
+  return `<svg class="px-flag-svg" viewBox="0 0 32 22" aria-hidden="true">
+    <rect width="32" height="22" rx="3" fill="#012169"/>
+    <path d="M0 0L32 22M32 0L0 22" stroke="#fff" stroke-width="4.4"/>
+    <path d="M0 0L32 22M32 0L0 22" stroke="#C8102E" stroke-width="2"/>
+    <path d="M16 0v22M0 11h32" stroke="#fff" stroke-width="6.5"/>
+    <path d="M16 0v22M0 11h32" stroke="#C8102E" stroke-width="3.6"/>
+  </svg>`;
+}

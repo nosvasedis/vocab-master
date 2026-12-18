@@ -272,8 +272,9 @@ export function play(name, { gain = 1, rate = 1, generic = false } = {}) {
       track(src, out, buf.duration / src.playbackRate.value);
     } else {
       // Not rendered yet (or no offline rendering): play the recipe live.
-      def.play(kit(c, out, c.currentTime + 0.005));
-      track(null, out, def.dur + 0.1);
+      const pad = c.state === "running" ? 0.005 : 0.045;
+      def.play(kit(c, out, c.currentTime + pad));
+      track(null, out, def.dur + 0.14);
       if (unlocked && !warming) warmUp();
     }
     while (live.length > maxVoices) cutVoice(live[0]);
