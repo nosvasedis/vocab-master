@@ -20,11 +20,12 @@ export const MAKER_VIEWS = { unit: ["setup", "words", "exercises", "preview"], t
 
 /**
  * kind → { openId(): string|null, open(id): boolean, close(reason): void, reveal?(), busy?(): boolean, unsaved?(): boolean,
- *          enter?(keep): void, precious?(): boolean, discard?(): void }
+ *          enter?(keep): void, precious?(): boolean, edited?(): boolean, discard?(): void }
  * open() only loads the item into the maker (no navigation); reveal() shows the open item's paper again;
  * close() empties the maker (the item stays saved). enter(keep): the teacher came into the maker from another
  * screen — its start screen, unless keep (an item was just opened there, or Lingo is writing). precious(): work
- * that is not saved anywhere (a word list, tuned parts) that Close would throw away. discard(): end the making
+ * that is not saved anywhere (a word list, tuned parts) that Close would throw away. edited(): the open (saved) item
+ * has changes that are not in the Library yet (new words or exercises the sheets weren't remade with). discard(): end the making
  * (the draft goes) and show the start screen.
  */
 const makers = {};
@@ -128,7 +129,8 @@ export async function openMade(kind, id, { view = HOME_VIEW[kind], quiet = false
 export function leaveView(from, to) {
   let changed = false;
   for (const [kind, views] of Object.entries(MAKER_VIEWS)) {
-    if (!views.includes(from) || views.includes(to) || !openId(kind) || makers[kind]?.busy?.()) continue;
+    // Changes not in the Library yet keep the item open too: the start screen offers to continue it.
+    if (!views.includes(from) || views.includes(to) || !openId(kind) || makers[kind]?.busy?.() || makers[kind]?.edited?.()) continue;
     makers[kind].close("left");
     changed = true;
   }
@@ -167,6 +169,16 @@ export async function closeMaking(kind) {
   const m = makers[kind];
   if (!m || busyNow(kind)) return false;
   const id = openId(kind);
+  if (id && m.edited?.()) {
+    const ok = await confirmDialog({
+      title: `Close this ${KIND_NAME[kind]}?`,
+      body: kind === "unit"
+        ? "You changed the words or the exercises after these sheets were made. The sheets in your Library don’t have those changes yet, so closing drops them."
+        : "You changed parts that haven’t been written again yet. The test in your Library doesn’t have those changes, so closing drops them.",
+      okLabel: "Close and drop the changes", cancelLabel: "Keep working", tone: "brand", iconName: "x",
+    });
+    if (!ok) return false;
+  }
   if (!id && m.precious?.()) {
     const ok = await confirmDialog({
       title: `Close this ${KIND_NAME[kind]}?`,

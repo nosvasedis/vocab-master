@@ -12,7 +12,7 @@ import {
 import { $, $$, esc, icon, plural, toast, confirmDialog, closeTopDialog, hasOpenDialog, setNavProgress } from "./ui.js";
 import {
   state, prefs, savePrefs, soundPrefs, emit, on, loadDraft, flushDraft, resetState, applyForm, filledWords,
-  bookTitle, unitNumber, pageRange, isCpp, LEVEL_COLORS, BOOK_COLORS, coursebookQuery, pickFromQuery,
+  bookTitle, unitNumber, pageRange, isCpp, LEVEL_COLORS, BOOK_COLORS, coursebookQuery, pickFromQuery, buildForm,
 } from "./state.js";
 import { actions } from "./actions.js";
 import { closeWordFinder } from "./word-finder.js";
@@ -207,6 +207,19 @@ function renderWsNavProgress(view) {
 /* ── Worksheets start screen (js/maker-start.js): what "Worksheets" opens on ── */
 const wsDraftPrecious = () => !state.data && (filledWords().length > 0 || !!state.freeform.trim());
 
+/** The open unit's words, class, book or exercises differ from what its saved sheets were made from: Step 2 and 3
+ *  edits are kept on screen only (the Library entry changes when the sheets are made again), so Close must ask. */
+function wsUnitEdited() {
+  if (!state.data || !state.sessionId) return false;
+  const saved = getSavedSession(state.sessionId);
+  if (!saved) return false;
+  const formKey = (f = {}) => JSON.stringify([f.classProfile || "", f.bookTitle || "", String(f.unit ?? ""), String(f.pageRange || ""), f.inputMode || "structured",
+    String(f.freeform || "").trim(), (f.vocabRows || []).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "fieldToggles").map(([k, v]) => [k, String(v ?? "").trim()])))]);
+  const planKey = (p) => JSON.stringify(p ? [p.exerciseMode || "", p.dictationTypes || [], p.lingoTypes || [], p.dictationExerciseCount || 0, p.lingoPracticeCount || 0] : null);
+  // The plan is compared only when the teacher set one on screen (a class change clears a random plan until Step 3).
+  return formKey(buildForm()) !== formKey(saved.form) || (!!saved.plan && !!state.plan && planKey(state.plan) !== planKey(saved.plan));
+}
+
 function renderSheetsStart() {
   const root = $("wsStartRoot");
   if (!root) return;
@@ -215,7 +228,7 @@ function renderSheetsStart() {
   const unit = bookTitle() ? `${isCpp() ? `Primary Path ${state.cpp.bookId.slice(-1)}` : bookTitle()}${unitNumber() ? ` · Unit ${unitNumber()}` : ""}` : "";
   const words = state.inputMode === "freeform" ? "from a description" : plural(filledWords().length, "word");
   const draft = open
-    ? { saved: true, title: getSavedSession(state.sessionId)?.label || unit || "Your worksheet unit", sub: [p?.label, words].filter(Boolean).join(" · "), step: 3, levelId: state.profileId }
+    ? { saved: !wsUnitEdited(), title: getSavedSession(state.sessionId)?.label || unit || "Your worksheet unit", sub: [p?.label, words, wsUnitEdited() ? "changed since the sheets were made" : ""].filter(Boolean).join(" · "), step: wsUnitEdited() ? Math.max(1, FLOW.indexOf(lastFlow)) : 3, levelId: state.profileId }
     : wsDraftPrecious() ? { title: unit || "Your word list", sub: [p?.label, words].filter(Boolean).join(" · "), step: FLOW.indexOf(lastFlow), levelId: state.profileId } : null;
   const recent = (getAllSavedSessions() || []).filter((s) => s.id !== state.sessionId).map((s) => ({
     id: s.id, levelId: s.profileId, title: s.label || "Worksheet unit",
@@ -247,7 +260,7 @@ async function startUnit(levelId) {
 function wireSheetsStart() {
   wireStart($("wsStartRoot"), {
     onNew: (levelId) => startUnit(levelId),
-    onContinue: () => go(state.data ? "preview" : lastFlow, { force: !!state.data }),
+    onContinue: () => go(state.data && !wsUnitEdited() ? "preview" : lastFlow, { force: !!state.data }),
     onDiscard: () => closeMaking("unit"),
     onOpen: (id) => openMade("unit", id),
     onLibrary: () => go("library"),
@@ -413,6 +426,7 @@ function registerWorksheets() {
     },
     // A word list not yet made into worksheets is saved nowhere.
     precious: () => wsDraftPrecious(),
+    edited: () => wsUnitEdited(),
     // The header's Close: the draft goes (the class and book stay) and Worksheets shows its start screen.
     discard() {
       const view = state.view;

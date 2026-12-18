@@ -86,6 +86,8 @@ export function initTests() {
     enter(keep) { setStage(keep ? "make" : "start"); },
     // Parts tuned in Step 2 or a title typed in Step 3 are saved nowhere until the test is written.
     precious: () => !ts.doc && (draftMark("test")?.step || 0) >= 1,
+    // Parts changed in Step 2 that haven't been written again: the saved test doesn't have them.
+    edited: () => !!ts.doc && ts.stale.size > 0,
     discard() { if (!built) build(); resetDraft(); setStage("start"); renderAll(); },
     // Changed on another computer: the new version, on the sheet the teacher was looking at.
     reload(id) {
