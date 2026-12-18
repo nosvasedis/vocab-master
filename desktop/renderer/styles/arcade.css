@@ -1127,9 +1127,9 @@ button.fd-slot:has(.fd-hint) { gap: 18px; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 14px color-mix(in srgb, var(--bk) 35%, transparent);
 }
 .dp-book-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.dp-book-copy b { font: 650 15.5px var(--font-ui); color: var(--ink); }
+.dp-book-copy b { font: 650 15px/1.2 var(--font-ui); color: var(--ink); text-wrap: balance; }
 .dp-book-copy span { font-size: 12px; color: var(--ink-3); }
-.dp-badge { position: absolute; top: -7px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center; border-radius: 99px; font: 700 11.5px var(--font-ui); font-style: normal; color: #052e1f; background: #34d399; box-shadow: 0 4px 12px rgba(52, 211, 153, 0.45); animation: dp-pop 320ms var(--spring) both; }
+.dp-badge { position: absolute; top: -8px; right: -6px; z-index: 1; min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center; border-radius: 99px; font: 700 11.5px var(--font-ui); font-style: normal; color: #052e1f; background: #34d399; box-shadow: 0 4px 12px rgba(52, 211, 153, 0.45); animation: dp-pop 320ms var(--spring) both; }
 @keyframes dp-pop { from { transform: scale(0.4); } to { transform: none; } }
 
 .dp-units { display: grid; grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); gap: 9px; }
@@ -1189,6 +1189,7 @@ button.fd-slot:has(.fd-hint) { gap: 18px; }
   backdrop-filter: blur(18px);
   border-left: 1px solid var(--line);
 }
+.dp-cart > * { flex-shrink: 0; }
 .dp-cart-top { display: flex; flex-direction: column; gap: 4px; }
 .dp-count { display: flex; align-items: baseline; gap: 10px; }
 .dp-count b { font: 700 54px/1 var(--font-display); color: #5eead4; font-variant-numeric: tabular-nums; }
@@ -1220,7 +1221,11 @@ button.fd-slot:has(.fd-hint) { gap: 18px; }
 .dp-ready li { font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 99px; color: var(--ink-3); background: rgba(255, 255, 255, 0.05); }
 .dp-ready li.ok { color: #6ee7b7; background: rgba(52, 211, 153, 0.14); }
 .dp-ready li small { opacity: 0.8; }
-.dp-go { height: 54px; font-size: 16.5px; border-radius: 15px; margin-top: auto; position: sticky; bottom: 0; }
+.dp-go {
+  height: 54px; font-size: 16.5px; border-radius: 15px; margin-top: auto; position: sticky; bottom: 0; z-index: 2;
+  /* a soft dark collar so the sticky button never sits on top of the chips it scrolls over */
+  box-shadow: 0 -18px 22px 6px rgba(11, 15, 24, 0.82), 0 4px 0 rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
 .dp-tip { color: var(--ink-3); font-size: 12px; }
 @media (max-width: 1000px) {
   .hub-stage { grid-template-columns: 1fr; }

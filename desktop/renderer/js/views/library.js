@@ -25,12 +25,6 @@ export function initLibrary() {
   $("libLevel").addEventListener("change", renderLibrary);
   $("libSort")?.addEventListener("change", renderLibrary);
   $("btnLibNew")?.addEventListener("click", () => actions.go("setup"));
-  $("libMetrics")?.addEventListener("click", (e) => {
-    const m = e.target.closest("[data-lib-kind]");
-    if (!m) return;
-    kind = kind === m.dataset.libKind ? "all" : m.dataset.libKind;
-    renderLibrary();
-  });
   $("libViewSeg")?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-lib-view]");
     if (!b) return;
@@ -110,13 +104,16 @@ export function updateLibraryCount() {
 function cardHtml(it, i) {
   const p = CLASS_PROFILES[it.level];
   const base = `class="lib-card" data-id="${esc(it.id)}" data-type="${it.type}" style="--lvl:${LEVEL_COLORS[it.level] || "var(--brand)"};animation-delay:${Math.min(i, 12) * 35}ms"`;
-  const kindChip = { unit: [icon("file", "i-xs"), "Worksheets"], test: [icon("clipboard", "i-xs"), "Test"], dictation: [icon("mic", "i-xs"), "Dictation"] }[it.type];
+  const kindChip = { unit: [icon("file", "i-xs"), "Worksheet unit"], test: [icon("clipboard", "i-xs"), "Test"], dictation: [icon("mic", "i-xs"), "Dictation"] }[it.type];
   const top = `<div class="lib-top">
-      <span class="lc-letter">${esc((p?.label || "?").charAt(0))}</span>
-      <div class="lib-title"><strong title="${esc(it.title)}">${esc(it.title)}</strong><span>${esc(it.sub)}</span></div>
-      <span class="lib-kind ${it.type}">${kindChip[0]}${kindChip[1]}</span>
+      <span class="lc-letter" title="${esc(p?.label || "")}">${esc((p?.label || "?").charAt(0))}</span>
+      <div class="lib-title">
+        <span class="lib-kind ${it.type}">${kindChip[0]}${kindChip[1]}</span>
+        <strong title="${esc(it.title)}">${esc(it.title)}</strong>
+        <span class="lib-sub">${esc(it.sub)}</span>
+      </div>
     </div>`;
-  const words = it.words.length ? `<div class="lib-words">${it.words.slice(0, 7).map((w) => `<span>${esc(w)}</span>`).join("")}${it.words.length > 7 ? `<span>+${it.words.length - 7}</span>` : ""}</div>` : "";
+  const words = it.words.length ? `<div class="lib-words">${it.words.slice(0, 7).map((w) => `<span>${esc(w)}</span>`).join("")}${it.words.length > 7 ? `<span data-more>+${it.words.length - 7}</span>` : ""}</div>` : "";
   let meta;
   if (it.type === "unit") {
     meta = `<span>${plural(it.words.length, "word")}</span>`;
@@ -129,11 +126,11 @@ function cardHtml(it, i) {
     meta = `<span>${plural(sec.sentences?.length || 0, "sentence")}</span>`;
   }
   const actionsHtml = it.type === "unit"
-    ? `<button type="button" class="btn btn-primary btn-sm" data-act="open">${icon("eye", "i-sm")}Open</button><button type="button" class="btn btn-secondary btn-sm" data-act="words">${icon("list", "i-sm")}Edit words</button>`
+    ? `<button type="button" class="btn btn-primary btn-sm" data-act="open">${icon("eye", "i-sm")}Open</button><button type="button" class="btn btn-ghost btn-sm" data-act="words" data-tip="Edit the word list">${icon("list", "i-sm")}Words</button>`
     : `<button type="button" class="btn btn-primary btn-sm" data-act="open">${icon("eye", "i-sm")}Open</button>`;
   return `<article ${base}>${top}${words}
-      <div class="lib-meta">${meta}<span>·</span><span>${esc(timeAgo(it.savedAt))}</span></div>
-      <div class="lib-actions">${actionsHtml}<button type="button" class="icon-btn" data-act="project" data-tip="Show it on the projector" aria-label="Show on the projector">${icon("monitor", "i-sm")}</button><button type="button" class="icon-btn danger" data-act="delete" data-tip="Delete" aria-label="Delete">${icon("trash", "i-sm")}</button></div>
+      <div class="lib-meta">${meta}<span class="lib-when">${icon("clock", "i-xs")}${esc(timeAgo(it.savedAt))}</span></div>
+      <div class="lib-actions">${actionsHtml}<span class="spacer"></span><button type="button" class="icon-btn" data-act="project" data-tip="Show it on the projector" aria-label="Show on the projector">${icon("monitor", "i-sm")}</button><button type="button" class="icon-btn danger" data-act="delete" data-tip="Delete" aria-label="Delete">${icon("trash", "i-sm")}</button></div>
     </article>`;
 }
 
@@ -153,18 +150,9 @@ export function renderLibrary() {
         count("test") && plural(count("test"), "test"),
         count("dictation") && plural(count("dictation"), "read-aloud dictation"),
       ].filter(Boolean);
-      summary.textContent = `${parts.join(" · ")} saved on this computer — search, open, project or back up anytime.`;
+      const last = all[0]?.savedAt ? ` · last saved ${timeAgo(all[0].savedAt)}` : "";
+      summary.textContent = `${parts.join(", ")} on this computer${last}.`;
     }
-  }
-  const metrics = $("libMetrics");
-  if (metrics) {
-    metrics.innerHTML = [
-      ["unit", "Worksheets", "file", count("unit")],
-      ["test", "Tests", "clipboard", count("test")],
-      ["dictation", "Dictations", "mic", count("dictation")],
-    ].map(([k, label, ico, n]) => `<button type="button" class="lib-metric m-${k}${kind === k ? " on" : ""}" data-lib-kind="${k}" aria-pressed="${kind === k}">
-      <span class="lm-ico">${icon(ico, "i-xs")}</span><b>${n}</b><span>${label}</span>
-    </button>`).join("");
   }
   $("libTabs").innerHTML = KINDS.map(([k, label, ico]) => `<button type="button" class="lib-tab${kind === k ? " active" : ""}" data-lib-kind="${k}" aria-pressed="${kind === k}">${icon(ico, "i-sm")}${label}<small>${count(k)}</small></button>`).join("");
   $("libraryGrid").classList.toggle("is-list", layout === "list");

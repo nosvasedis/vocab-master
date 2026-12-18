@@ -798,16 +798,13 @@
         <section class="view view-wide" data-view="library">
           <div class="view-inner lib-page">
             <header class="lib-hero">
-              <div class="lib-hero-bg" aria-hidden="true"><i></i><i></i></div>
               <div class="lib-hero-copy">
-                <span class="lib-kicker"><svg class="i i-xs"><use href="#i-library"/></svg>Teaching archive</span>
                 <h2>Your library</h2>
                 <p id="libSummary">Every worksheet unit, test and read-aloud dictation you make is saved here automatically.</p>
-                <div class="lib-metrics" id="libMetrics"></div>
               </div>
               <div class="lib-hero-actions">
-                <button type="button" class="btn btn-secondary btn-sm" id="btnBackup"><svg class="i i-sm"><use href="#i-download"/></svg>Back up</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="btnRestore"><svg class="i i-sm"><use href="#i-upload"/></svg>Restore</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnBackup" data-tip="Save everything to one file"><svg class="i i-sm"><use href="#i-download"/></svg>Back up</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnRestore" data-tip="Bring back a backup file"><svg class="i i-sm"><use href="#i-upload"/></svg>Restore</button>
                 <button type="button" class="btn btn-primary btn-sm" id="btnLibNew"><svg class="i i-sm"><use href="#i-plus"/></svg>New unit</button>
                 <input type="file" id="restoreInput" accept=".json,application/json" class="hidden" />
               </div>
