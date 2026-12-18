@@ -3,7 +3,7 @@
  * "<level>:group" for the active group), saved only when the dialog's Save is pressed. */
 import { BANDS, OPTIONS, groupFor, classKey, TEACHING_KEY, teachingFor, cleanPreferences, readTeaching } from "../studio/teaching.js";
 import { esc } from "./ui.js";
-import { classArt } from "./class-art.js";
+import { art, classArtFile } from "./teacher-art.js";
 
 const LEVELS = Object.keys(BANDS);
 const STANDARD = cleanPreferences();
@@ -53,12 +53,12 @@ const fieldHead = (field) => `<div class="tc-field-head"><span class="tc-label" 
 
 export function teachingHtml() {
   return `<section class="settings-section tc" id="teachingStudio">
-    <div class="set-pane-head"><h4>My classes</h4>
-      <p class="hint">Set each class once. Lingo uses these defaults for every new test, worksheet and dictation; anything you ask for in a single task wins.</p></div>
+    <div class="set-pane-head tc-pane-head">${art("feature-preferences", { size: 36 })}<div><h4>My classes</h4>
+      <p class="hint">Set each class once. Lingo uses these defaults for every new test, worksheet and dictation; anything you ask for in a single task wins.</p></div></div>
 
     <div class="tc-classes" role="radiogroup" aria-label="Class">${LEVELS.map((id) => `
       <button type="button" role="radio" class="tc-class" data-teach="${id}" aria-checked="false" tabindex="-1" style="--lvl:var(--lvl-${id[0].toLowerCase()})">
-        <span class="tc-class-art">${classArt(id)}</span>
+        <span class="tc-class-art">${art(classArtFile(id), { size: 48 })}</span>
         <span class="tc-class-name"><b>${id[0]}</b> Senior</span>
         <span class="tc-class-band">${esc(BANDS[id][0])}</span>
         <span class="tc-class-state" data-class-state="${id}"></span>
@@ -178,7 +178,7 @@ export function mountTeaching(root, initial) {
       el.textContent = lg > 1 ? `Group ${lg}` : custom ? "Customised" : "";
       el.dataset.tone = lg > 1 ? "group" : custom ? "custom" : "";
     }
-    $p("teachArt").innerHTML = classArt(id);
+    $p("teachArt").innerHTML = art(classArtFile(id), { size: 54 });
     $p("teachTitle").textContent = `${id[0]} Senior · Group ${g}`;
     $p("teachAim").textContent = BANDS[id][1];
     $p("teachStatus").textContent = diff.length ? `Your settings · ${diff.length} change${diff.length > 1 ? "s" : ""}` : "Standard settings";

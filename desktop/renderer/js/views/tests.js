@@ -3,6 +3,7 @@
  * lesson stories); any part can be rewritten alone. Version B, a teacher's pack, listening read by the app's
  * voices, click-to-edit items, and print / PDF / Word. */
 import { testAdvice } from "../../studio/sentence-coach.js";
+import { qualityHtml } from "../quality-ui.js";
 import { classMemoryOn } from "./studio-common.js";
 import { groupFor } from "../../studio/teaching.js";
 import { CLASS_PROFILES, CPP_BOOKS, downloadBlob, resolveCoursebookId } from "../../app.js";
@@ -1101,7 +1102,7 @@ async function generate(btn) {
   // The test is written on its own page; a failed first try goes back to Final touches.
   ts.writing = true;
   wiz.show(RESULT);
-  const stopBusy = busyOverlay($("tsStage"), { title: "Lingo is writing your test…", note: "Usually 20–40 seconds — a full 4-skills test can take a minute", steps: [[0, "Reading the unit: words, stories and the Big Question"], [4, `Writing ${plural(spec.parts.length, "part")} for ${levelLabel(spec.levelId)}`], [14, "Writing the listening and reading texts"], [26, "Checking every answer and mixing the answer key"], [45, "Almost there…"]] });
+  const stopBusy = busyOverlay($("tsStage"), { art: "lingo-writing", title: "Lingo is writing your test…", note: "Usually 20–40 seconds — a full 4-skills test can take a minute", steps: [[0, "Reading the unit: words, stories and the Big Question"], [4, `Writing ${plural(spec.parts.length, "part")} for ${levelLabel(spec.levelId)}`], [14, "Writing the listening and reading texts"], [26, "Checking every answer and mixing the answer key"], [45, "Almost there…"]] });
   await withBusy(btn, async () => {
     try {
       const ctx = await contextFor(sel);
@@ -1557,9 +1558,13 @@ function renderPaper() {
   editor?.decorate();
   fitPaper($("tsStage"), $("tsPaper"));
   const byPart = ts.doc.sections.filter((s) => s.problems?.length);
-  $("tsProblems").innerHTML = byPart.length ? `<div class="callout warning st-problems">${icon("alert")}<div><b>Worth a quick look before printing</b>${byPart.map((s) => `<div class="prob-row"><span>Part ${ts.doc.sections.indexOf(s) + 1} · ${esc(TASKS[s.task]?.label || "")}: ${esc(s.problems.slice(0, 2).map(friendlyProblem).join("; "))}</span>${fixButton(s)}</div>`).join("")}</div></div>` : "";
-  const advice=testAdvice(ts.doc,classMemoryOn()?recentDocs("test").slice(0,12):[]);
-  if(advice.length) $("tsProblems").insertAdjacentHTML("beforeend",`<details class="hint"><summary>Language suggestions (${advice.length})</summary>${advice.map(note=>`<p>${esc(note)}</p>`).join("")}</details>`);
+  const advice = testAdvice(ts.doc, classMemoryOn() ? recentDocs("test").slice(0, 12) : []);
+  // Real problems (keys, answers) need a fix; language suggestions stay optional and never block.
+  $("tsProblems").innerHTML = qualityHtml({
+    what: "test",
+    fix: byPart.map((s) => ({ html: `<span class="prob-row"><span><b>Part ${ts.doc.sections.indexOf(s) + 1} · ${esc(TASKS[s.task]?.label || "")}</b> ${esc(s.problems.slice(0, 2).map(friendlyProblem).join("; "))}</span>${fixButton(s)}</span>` })),
+    optional: advice,
+  });
   renderListen();
 }
 

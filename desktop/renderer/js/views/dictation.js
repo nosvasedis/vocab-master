@@ -2,6 +2,7 @@
  * class and the sentences, then who writes them and how they are read; the last step is the paper with the
  * read-aloud player, print / PDF / Word for the student sheet, the teacher copy and the wall strips. */
 import { recentSentences } from "../../studio/sentence-coach.js";
+import { qualityHtml } from "../quality-ui.js";
 import { schoolYearStart } from "../../studio/class-memory.js";
 import { groupFor } from "../../studio/teaching.js";
 import { CLASS_PROFILES, lookupCoursebookWord, downloadBlob } from "../../app.js";
@@ -444,7 +445,7 @@ function renderOutline() {
     </div>
     <ol class="mk-outline-parts">${(sec.sentences || []).map((x, i) => `<li><div class="mk-op-row"><span class="mk-op-ico">${i + 1}</span><span class="mk-op-t"><b>${dc.sheet === "teacher" ? esc(x.text || "") : "Sentence " + (i + 1)}</b></span><span></span></div></li>`).join("")}</ol>
     <div class="mk-outline-acts">
-      ${classMemoryOn() ? `<div><small>Sentence difficulty · tap again to clear</small><div class="kind-chips">${[["hard","Too hard"],["right","Just right"]].map(([value,label])=>`<button type="button" data-sentence-feedback="${value}" class="chip${d.meta?.sentenceFeedback===value?" active":""}" aria-pressed="${d.meta?.sentenceFeedback===value}">${label}</button>`).join("")}</div></div>` : ""}
+      ${classMemoryOn() ? `<div class="dc-feedback" role="group" aria-label="How did these sentences suit the class?"><small>How did it suit the class? <span>Tap again to clear · helps the next dictations for this group</span></small><div class="dc-feedback-row">${[["hard","Too hard"],["right","Just right"]].map(([value,label])=>`<button type="button" data-sentence-feedback="${value}" class="chip${d.meta?.sentenceFeedback===value?" active":""}" aria-pressed="${d.meta?.sentenceFeedback===value}">${value === "right" ? icon("check", "i-xs") : icon("alert", "i-xs")}${label}</button>`).join("")}</div></div>` : ""}
       <button type="button" class="btn btn-secondary btn-sm" data-again>${icon("refresh", "i-sm")}Make it again</button>
       <button type="button" class="btn btn-ghost btn-sm" data-mk-go="1">${icon("layers", "i-sm")}Another style</button>
     </div>`;
@@ -518,7 +519,7 @@ async function generate(btn) {
   stopReading();
   dc.writing = true;
   wiz.show(RESULT);
-  const stopBusy = s.source === "ai" ? busyOverlay($("dcStage"), { title: "Lingo is writing your dictation…", note: "Usually 5–15 seconds", steps: [[0, "Reading your words"], [2, `Writing sentences for ${levelLabel(s.levelId)}`], [6, "Checking that every sentence uses your words"], [14, "Almost there…"]] }) : () => {};
+  const stopBusy = s.source === "ai" ? busyOverlay($("dcStage"), { art: "lingo-listening", title: "Lingo is writing your dictation…", note: "Usually 5–15 seconds", steps: [[0, "Reading your words"], [2, `Writing sentences for ${levelLabel(s.levelId)}`], [6, "Checking that every sentence uses your words"], [14, "Almost there…"]] }) : () => {};
   await withBusy(btn, async () => {
     try {
       let raw;
@@ -671,7 +672,12 @@ function renderPaper() {
   paper.render(safePaperHtml(() => sheetHtml(), "dictation"));
   fitPaper($("dcStage"), $("dcPaper"));
   const probs = dc.doc.sections[0].problems || [];
-  $("dcProblems").innerHTML = probs.length ? `<div class="callout warning">${icon("alert")}<span><b>Worth a quick look before printing:</b> ${esc(probs.slice(0, 4).join(" · "))}${probs.length > 4 ? " …" : ""}</span></div>` : "";
+  const advice = dc.doc.sections[0].advice || [];
+  $("dcProblems").innerHTML = qualityHtml({
+    what: "dictation",
+    fix: probs.filter((p) => !advice.includes(p)).map((p) => ({ html: esc(p) })),
+    optional: probs.filter((p) => advice.includes(p)),
+  });
 }
 
 function toggleRead() {

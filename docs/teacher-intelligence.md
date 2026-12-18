@@ -8,6 +8,9 @@ Reviewed on 18 December 2026.
 4. Return to a fresh assistant conversation to reuse the format for Unit 6. The shortcut keeps the structure but leaves behind the specific words, title, notes and grammar. After Unit 9 it offers to repeat the format in place.
 5. Turn on review when appropriate. With permission, the app uses saved work from the school year as an indication of exposure. A prepared worksheet is not evidence that a pupil has mastered a word. Review intervals are heuristics. Check earlier words and answer keys before teaching.
 
+6. **Today's teaching** (Home or the assistant): choose the class card, book and unit, then one of seven shortcuts. Each opens an editable plan; only **Create it now** writes with the AI. With class memory on, a "Suggested for this group" card can offer your usual test and says which saved tests it is based on.
+7. After a test or dictation is made, **Lingo's check** sorts what it found: *Ready to use*, *Optional improvements* (language advice you may ignore) and *Needs a fix* (answers or keys to correct, with a Fix button).
+
 ## Design basis
 
 The app's A–E mapping and word limits are local teaching choices. The [Council of Europe's CEFR Companion Volume](https://book.coe.int/en/education-and-modern-languages/8150-common-european-framework-of-reference-for-languages-learning-teaching-assessment-companion-volume.html) informs the progression from familiar actions to explaining choices and relaying information.

@@ -11,6 +11,7 @@ import {
 import { $, esc, icon, plural, toast, segmented, confirmDialog, withBusy } from "../ui.js";
 import { state, emit, on, buildForm, filledWords, bookTitle, unitNumber, pageRange, worksheetFreshness, detachWorksheet, prefs } from "../state.js";
 import { getApiKey, isAiReady, getProvider, chatgptUsageLimited, manageChatGPTUsage } from "../bridge.js";
+import { art as teacherArt } from "../teacher-art.js";
 import { actions } from "../actions.js";
 import { groupFor } from "../../studio/teaching.js";
 import { stepperHtml, classMemoryBrief } from "./studio-common.js";
@@ -889,6 +890,8 @@ function setBusy(on, title = "") {
   emit("busy");
   if (!on) { renderGenerateCard(); return; }
   $("genBusyTitle").textContent = title;
+  const orb = document.querySelector("#genBusy .gen-orb");
+  if (orb && !orb.querySelector("img")) { orb.innerHTML = teacherArt("motion-writing", { size: 74 }); orb.classList.add("is-art"); }
   const started = Date.now();
   let lastStage = "";
   const tick = () => {

@@ -4,6 +4,7 @@ import { CPP_BOOKS, CLASS_PROFILES, lookupCoursebookWord } from "../../app.js";
 import { state, emit, LEVEL_COLORS, targetText, makeWord, coursebookEntryToWord, SMART_PICK } from "../state.js";
 import { isAiReady, readJSON, writeJSON, getProvider, PROVIDERS } from "../bridge.js";
 import { classArt } from "../class-art.js";
+import { art, classArtFile } from "../teacher-art.js";
 import { actions } from "../actions.js";
 import { segmented } from "../ui.js";
 import { $, esc, icon, plural, toast, askAi, aiErrorToast, segHtml, switchHtml, stepperHtml, owl, owlHead, loadLessonJson, pageTag, askClassMemory, classMemoryFor } from "./studio-common.js";
@@ -207,6 +208,7 @@ function bubble(m) {
 }
 
 const KIND_ICON = { test: "clipboard", quiz: "zap", dictation: "mic", worksheet: "file" };
+const STARTER_ART = { test: "feature-test", quiz: "feature-vocabulary", dictation: "feature-dictation", worksheet: "feature-worksheet" };
 
 function greeting() {
   const h = new Date().getHours();
@@ -231,7 +233,7 @@ function thinkingHtml() {
   const known = (t.understood || []).length
     ? `<li class="done">${icon("check", "i-xs")}<span>Understood: <b>${t.understood.map(esc).join(" · ")}</b></span></li>`
     : `<li class="done">${icon("check", "i-xs")}<span>Read your request</span></li>`;
-  return `<div class="as-msg assistant as-thinking" role="status" aria-live="polite"><span class="as-avatar is-busy"><img src="assets/teacher/motion-thinking.svg" width="34" height="34" alt=""></span>
+  return `<div class="as-msg assistant as-thinking" role="status" aria-live="polite"><span class="as-avatar is-busy">${art("motion-thinking", { size: 34 })}</span>
     <div class="as-bubble"><span class="as-name">Lingo</span><ol class="as-steps">${known}
       <li class="now"><span class="as-spin" aria-hidden="true"></span><span>Asking ${esc(t.provider || "the AI")} to fill in the rest of the plan…</span></li>
       <li><span class="as-step-dot" aria-hidden="true"></span><span>Show you the plan to check</span></li></ol></div></div>`;
@@ -248,7 +250,7 @@ function repeatCards() {
     const units = saved.source.units.join(", ");
     const label = `${kind} for ${CLASS_PROFILES[level].label} · Group ${groupFor(level)} · ${next ? `same format for Unit ${next.source.units[0]}` : `repeat the format for Unit ${units}`}`;
     return `<button type="button" class="as-repeat as-lvl-scope" data-repeat="${level}" data-next="${!!next}" data-label="${esc(label)}" style="--lvl:${LEVEL_COLORS[level]}">
-      <span class="as-repeat-art">${classArt(level)}</span>
+      <span class="as-repeat-art">${art(classArtFile(level), { size: 44 })}</span>
       <span class="as-repeat-text"><small>${esc(CLASS_PROFILES[level].label)} · Group ${groupFor(level)}</small><b>${esc(kind)}</b><span>${esc(book)} · Unit ${esc(units)}${next ? ` <i aria-hidden="true">→</i> Unit ${next.source.units[0]}` : ""}</span></span>
       <span class="as-repeat-go">${next ? `Same format, Unit ${next.source.units[0]}` : "Repeat format"}${icon("arrow-right", "i-xs")}</span>
     </button>`;
@@ -265,13 +267,13 @@ function renderMessages() {
   const repeats = intro ? repeatCards() : "";
   const hero = intro
     ? `<div class="as-hero">
-        <div class="as-hero-id"><span class="as-mark">${owlHead()}</span><span><small>Lingo · Teacher assistant</small><b>${greeting()}.</b></span></div>
+        <div class="as-hero-id"><span class="as-mark">${art("lingo-welcome", { size: 64 })}</span><span><small>Lingo · Teacher assistant</small><b>${greeting()}.</b></span></div>
         <h2>What shall we prepare today?</h2>
         <p class="as-hero-ctx">${lastLine}</p>
-        <button type="button" class="as-daily" data-open-daily><img src="assets/teacher/feature-revision.svg" width="44" height="44" alt=""><span><small>Today’s teaching</small><b>Seven ready shortcuts</b><span>Lesson plan, 10-minute revision, continue, easier, A/B test, homework, difficult words</span></span>${icon("arrow-right", "i-sm")}</button>
+        <button type="button" class="as-daily" data-open-daily>${art("feature-revision", { size: 44 })}<span><small>Today’s teaching</small><b>Seven ready shortcuts</b><span>Lesson plan, 10-minute revision, continue, easier, A/B test, homework, difficult words</span></span>${icon("arrow-right", "i-sm")}</button>
         ${repeats ? `<section class="as-block" aria-label="Pick up where you left off"><h3 class="as-block-h">${icon("undo", "i-xs")}Pick up where you left off</h3><div class="as-repeats">${repeats}</div></section>` : ""}
         <section class="as-block" aria-label="Ideas"><h3 class="as-block-h">${icon("sparkles", "i-xs")}${repeats ? "Or start something new" : "Start with an idea"}</h3>
-        <div class="as-starters">${suggestions().map(([text, kind, title], i) => `<button type="button" class="as-starter" data-suggest="${esc(text)}" data-kind="${kind}" style="--i:${i}"><span class="as-starter-ico">${icon(KIND_ICON[kind], "i-sm")}</span><span class="as-starter-text"><small>${esc(title)}</small>${esc(text)}</span>${icon("arrow-right", "i-sm as-starter-go")}</button>`).join("")}</div></section>
+        <div class="as-starters">${suggestions().slice(0, repeats ? 4 : 6).map(([text, kind, title], i) => `<button type="button" class="as-starter" data-suggest="${esc(text)}" data-kind="${kind}" style="--i:${i}"><span class="as-starter-ico">${art(title === "Skills test" ? "feature-listening" : STARTER_ART[kind], { size: 30 })}</span><span class="as-starter-text"><small>${esc(title)}</small>${esc(text)}</span>${icon("arrow-right", "i-sm as-starter-go")}</button>`).join("")}</div></section>
       </div>`
     : "";
   $("asMessages").innerHTML = hero + as.messages.map(bubble).join("") + (as.thinking ? thinkingHtml() : "");
@@ -302,7 +304,7 @@ function renderPlan() {
     <div class="as-plan-body">
     <div class="st-row col"><span class="st-lbl">What shall I make?</span><div class="as-kinds">${Object.entries(KINDS).map(([k, v]) => `<button type="button" class="as-kind${p.kind === k ? " active" : ""}" data-kind="${k}">${icon(KIND_ICON[k], "i-sm")}<span>${esc(kindLabel[k] || v.label)}</span></button>`).join("")}</div></div>
     <div class="st-row col"><span class="st-lbl">For which class?</span><div class="as-levels" role="group" aria-label="Class">${LEVEL_IDS.map((id) => `<button type="button" aria-pressed="${p.levelId === id}" class="as-level as-lvl-scope${p.levelId === id ? " active" : ""}" data-level="${id}" style="--lvl:${LEVEL_COLORS[id]}" title="${esc(CLASS_PROFILES[id].label)} · ${esc(CLASS_PROFILES[id].cefr)}"><span class="as-level-art">${classArt(id)}</span><b>${esc(CLASS_PROFILES[id].label[0])}</b></button>`).join("")}</div>
-    ${p.levelId ? `<button type="button" class="as-profile as-lvl-scope" data-teach-edit style="--lvl:${LEVEL_COLORS[p.levelId]}" title="Change this class's defaults in Settings → My classes"><span class="as-profile-k">Class defaults · Group ${groupFor(p.levelId)}</span><span class="as-profile-v">${esc(OPTIONS.support[teachingFor(p.levelId).support])} · ${esc(OPTIONS.goal[teachingFor(p.levelId).goal])} · ${esc(OPTIONS.focus[teachingFor(p.levelId).focus])}</span><span class="as-profile-edit">${icon("sliders", "i-xs")}Edit</span></button>` : ""}</div>
+    ${p.levelId ? `<button type="button" class="as-profile as-lvl-scope" data-teach-edit style="--lvl:${LEVEL_COLORS[p.levelId]}" title="Change this class's defaults in Settings → My classes">${art("feature-preferences", { size: 28, cls: "as-profile-art" })}<span class="as-profile-k">Class defaults · Group ${groupFor(p.levelId)}</span><span class="as-profile-v">${esc(OPTIONS.support[teachingFor(p.levelId).support])} · ${esc(OPTIONS.goal[teachingFor(p.levelId).goal])} · ${esc(OPTIONS.focus[teachingFor(p.levelId).focus])}</span><span class="as-profile-edit">${icon("sliders", "i-xs")}Edit</span></button>` : ""}</div>
     <div class="st-row col"><span class="st-lbl">Based on</span>
       <div class="kind-chips">
         <button type="button" class="chip${src.kind === "unit" ? " active" : ""}" data-src="unit">${icon("book", "i-xs")}A coursebook unit</button>
@@ -421,7 +423,7 @@ function wordsBlock(p) {
     return picking
       ? `<button type="button" class="as-wchip${on ? " on" : ""}${isKey ? " key" : ""}" data-wtoggle="${esc(w.english)}">${esc(w.english)}${pageTag(w)}</button>`
       : `<span class="as-wchip${isKey ? " key" : ""}">${esc(w.english)}${pageTag(w)}<button type="button" data-wout="${esc(w.english)}" aria-label="Leave out ${esc(w.english)}" title="Leave it out">${icon("x", "i-xs")}</button></span>`;
-  }).join("") || `<small class="st-hint">${loadingKeys ? "Loading the unit’s key words…" : "No words — choose another option or more parts of the unit."}</small>`}</div>
+  }).join("") || (loadingKeys ? `<small class="st-hint as-loading">${art("motion-book", { size: 22 })}Loading the unit’s key words…</small>` : `<small class="st-hint">No words — choose another option or more parts of the unit.</small>`)}</div>
       ${c.except.length ? `<div class="as-wout">Left out: ${c.except.map((w) => `<button type="button" class="chip" data-win="${esc(w)}" title="Put it back">${esc(w)} ${icon("undo", "i-xs")}</button>`).join("")}</div>` : ""}
       ${res.missing.length ? `<p class="st-hint">${icon("info", "i-xs")} Not in this unit, added as your own: ${esc(res.missing.join(", "))}</p>` : ""}
       ${ownBox("Add your own words…", "Words from another unit or book, or your own — mixed in.")}
@@ -585,8 +587,8 @@ async function withReview(p, pk) {
   const have = [...(pk.own || []), ...(pk.picked || []).map((english) => ({ english }))];
   const current = p.source?.kind === "unit" ? { bookId: p.source.bookId, unit: Math.min(...p.source.units) } : null;
   const add = reviewWords(mem, { current, exclude: have, n: p.kind === "dictation" ? 4 : 6 });
-  if (!add.length) { toast(mem.items ? "No earlier words are due for review yet for this class." : "Nothing saved for this class yet, so there are no earlier words to review.", "info", { ms: 3200 }); return pk; }
-  toast(`Review words added: ${add.map((w) => w.english).join(", ")}.`, "ok", { ms: 3200 });
+  if (!add.length) { toast(mem.items ? "No earlier words are due for review yet for this group — the plan uses this unit only." : "Nothing saved for this group yet, so there are no earlier words to review. Save a few pieces of work first.", "info", { ms: 4200 }); return pk; }
+  toast(`${add.length} earlier ${add.length === 1 ? "word" : "words"} added for review — met before by this group and due again: ${add.map((w) => w.english).join(", ")}. Remove any in the next step.`, "ok", { ms: 5200 });
   return { ...pk, own: [...(pk.own || []), ...add.map((w) => ({ english: w.english, greek: w.greek || "" }))] };
 }
 

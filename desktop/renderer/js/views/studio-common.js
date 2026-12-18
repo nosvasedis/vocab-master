@@ -24,6 +24,7 @@ import { segmented as segmentedCtl } from "../ui.js";
 import { TEXT_SIZES, SPACINGS, textSizeKey } from "../../studio/text-size.js";
 import { recentDocs } from "../made.js";
 import { lingoSVG, lingoBadge } from "../../lesson/lingo-art.js";
+import { art as teacherArt, ART_DIR } from "../teacher-art.js";
 import { smartPick, hasRelations, suggestRelations, PICK_SIZE } from "../../studio/word-pool.js";
 import { barHtml, groupsHtml, groupWords, legendHtml, relIdeasHtml } from "../word-pool-ui.js";
 
@@ -36,7 +37,7 @@ export const owlHead = (cls = "") => lingoBadge(`lingo-badge studio-owl-head ${c
  * steps: [[seconds, "text"], …] — each step is ticked off as the next one starts; the last one stays until done.
  * (Its classes are "busy-*": "sb-*" belongs to the sidebar.)
  */
-export function busyOverlay(stage, { title, steps = [], note = "" }) {
+export function busyOverlay(stage, { title, steps = [], note = "", art: artName = "lingo-writing" }) {
   stage.querySelector(".studio-busy")?.remove();
   const box = document.createElement("div");
   box.className = "studio-busy";
@@ -46,7 +47,7 @@ export function busyOverlay(stage, { title, steps = [], note = "" }) {
   // The last step's start time is the usual length; past twice that, say so calmly.
   const usual = Math.max(20, (steps.at(-1)?.[0] || 15) * 2);
   box.innerHTML = `<div class="busy-card">
-      <div class="busy-owl">${owl("busy-owl-art")}</div>
+      <div class="busy-owl busy-art">${teacherArt(artName, { size: 96 })}</div>
       <h3>${esc(title)}</h3>
       <p class="busy-meta"><span class="busy-prov">${icon("sparkles", "i-xs")}${esc(provider)}</span><span class="busy-time" aria-label="Elapsed time">0:00</span></p>
       <ol class="busy-steps">${steps.map(([, text], i) => `<li data-i="${i}"><span class="busy-dot" aria-hidden="true">${icon("check", "i-xs")}</span><span>${esc(text)}</span></li>`).join("")}</ol>
@@ -68,6 +69,9 @@ export function busyOverlay(stage, { title, steps = [], note = "" }) {
     const offline = typeof navigator !== "undefined" && navigator.onLine === false;
     const slow = sec > usual;
     flag.hidden = !offline && !slow;
+    const pic = box.querySelector(".busy-art img");
+    const want = `${ART_DIR}${offline ? "lingo-offline" : artName}.svg`;
+    if (pic && !pic.src.endsWith(want)) pic.src = want;
     flag.dataset.tone = offline ? "warn" : "info";
     flag.textContent = offline
       ? "This computer seems to be offline. Lingo will stop with a message if the connection doesn’t come back."

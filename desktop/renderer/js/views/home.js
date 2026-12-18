@@ -9,6 +9,7 @@ import { $, esc, icon, plural } from "../ui.js";
 import { recentDocs } from "./studio-common.js";
 import { askAssistant, dailyAssistant } from "./assistant.js";
 import { openMade } from "../made.js";
+import { art } from "../teacher-art.js";
 import { projectorHasContent } from "./projector.js";
 
 let built = false;
@@ -211,7 +212,7 @@ export function renderHome() {
         </form>
       </div>
 
-      <div class="hm-ideas"><button type="button" class="hm-idea" data-hm="daily"><img src="assets/teacher/feature-adaptive.svg" width="21" height="21" alt="">Today’s teaching</button>${ideas().slice(0,2).map((it) => `<button type="button" class="hm-idea" data-hm="idea" data-text="${esc(it.full)}">${icon(it.ico, "i-xs")}<span>${esc(it.label)}</span></button>`).join("")}</div>
+      <div class="hm-ideas"><button type="button" class="hm-idea" data-hm="daily">${art("feature-adaptive", { size: 21 })}Today’s teaching</button>${ideas().slice(0,2).map((it) => `<button type="button" class="hm-idea" data-hm="idea" data-text="${esc(it.full)}">${icon(it.ico, "i-xs")}<span>${esc(it.label)}</span></button>`).join("")}</div>
     </div>
   </section>
 

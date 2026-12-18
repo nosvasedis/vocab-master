@@ -4,27 +4,40 @@ import { groupFor, teachingFor, BANDS } from "../../studio/teaching.js";
 import { unitWords } from "../../studio/unit-context.js";
 import { latestMaterial, routine, priorityWords, dailyPlan, gameEvidence, lessonSteps } from "../../studio/daily-teaching.js";
 import { listResults } from "../../arcade/results.js";
-import { esc, openDialog, toast } from "../ui.js";
+import { esc, icon, openDialog, toast } from "../ui.js";
+import { art, classArtFile } from "../teacher-art.js";
+import { LEVEL_COLORS } from "../state.js";
 import { classMemoryFor, classMemoryOn, askClassMemory, recentDocs, loadLessonJson, setClassMemory } from "./studio-common.js";
 
 const choices = (entries,value) => entries.map(([k,label])=>`<option value="${esc(k)}" ${String(k)===String(value)?"selected":""}>${esc(label)}</option>`).join("");
+// [action, label, asset, what it gives, time hint]. Times are estimates; nothing is generated until Create.
 const buttons = [
-  ["lesson","Prepare today’s lesson","feature-worksheet"],["revision","10-minute revision","feature-revision"],
-  ["continue","Continue where we stopped","feature-memory"],["easier","Make this easier","feature-adaptive"],
-  ["parallel","Parallel test · A/B","feature-test"],["homework","Prepare homework","feature-sentence"],
-  ["difficult","Review difficult words","feature-quality"]
+  ["lesson","Prepare today’s lesson","feature-worksheet","Recall, model, pair work, exit check","20 min plan · no AI"],
+  ["revision","10-minute revision","feature-revision","A short quiz on this unit and due words","~10 min"],
+  ["continue","Continue where we stopped","feature-memory","Opens this group’s latest saved work","Saved work"],
+  ["easier","Make this easier","feature-adaptive","A gentler quiz: vocabulary and reading","Gentler"],
+  ["parallel","Parallel test · A/B","feature-test","Two equal versions for neighbours","Full test"],
+  ["homework","Prepare homework","feature-sentence","Five vocabulary and grammar items","Take-home"],
+  ["difficult","Review difficult words","feature-quality","You choose which words come back","You pick"],
 ];
 
 export function openDaily(context, accept, resume) {
   const selector=(id,label,options)=>`<label class="field"><span class="label">${label}</span><select class="select" data-daily-field="${id}">${options}</select></label>`;
   openDialog({title:"Today’s teaching",subtitle:"Choose a starting point. You can edit the plan before generation.",iconName:"sparkles",
-    body:`<div class="teaching-fields">
-    ${selector("level","Class and active group",choices(Object.keys(BANDS).map(id=>[id,id[0]+" Senior · Group "+groupFor(id)]),context.level))}
-    ${selector("book","Book",choices(Object.keys(CPP_BOOKS).map(id=>[id,"Primary Path "+id.slice(-1)]),context.bookId))}
-    ${selector("unit","Starting unit",choices(Array.from({length:9},(_,i)=>[i+1,"Unit "+(i+1)]),context.unit))}
-    </div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(182px,1fr));gap:8px;margin-top:16px">
-    ${buttons.map(([id,label,asset])=>`<button class="btn btn-secondary btn-sm" type="button" style="justify-content:flex-start;white-space:normal;height:auto;padding:8px" data-daily="${id}"><img width="34" height="34" alt="" src="assets/teacher/${asset}.svg">${label}</button>`).join("")}</div>
-    <div data-routine></div><p class="hint" data-explain></p><button class="btn btn-ghost btn-sm" type="button" data-memory></button>`,
+    size:"daily",
+    body:`<div class="dt">
+    <div class="dt-classes" role="radiogroup" aria-label="Class">${Object.keys(BANDS).map(id=>`<button type="button" role="radio" class="dt-class" data-dt-level="${id}" aria-checked="false" style="--lvl:${LEVEL_COLORS[id]}">${art(classArtFile(id),{size:40})}<b>${id[0]} Senior</b><small>Group ${groupFor(id)}</small></button>`).join("")}</div>
+    <div class="dt-where">
+      <span class="dt-hidden">${selector("level","Class and active group",choices(Object.keys(BANDS).map(id=>[id,id[0]+" Senior · Group "+groupFor(id)]),context.level || "A_SENIOR"))}</span>
+      ${selector("book","Book",choices(Object.keys(CPP_BOOKS).map(id=>[id,"Primary Path "+id.slice(-1)]),context.bookId))}
+      ${selector("unit","Unit",choices(Array.from({length:9},(_,i)=>[i+1,"Unit "+(i+1)]),context.unit))}
+      <p class="dt-group-note">Change the active group in <b>Settings → My classes</b>.</p>
+    </div>
+    <div data-routine></div>
+    <div class="dt-actions">${buttons.map(([id,label,asset,what,time])=>`<button class="dt-act" type="button" data-daily="${id}">${art(asset,{size:40})}<span class="dt-act-t"><b>${esc(label)}</b><small>${esc(what)}</small></span><span class="dt-time">${esc(time)}</span></button>`).join("")}</div>
+    <div class="dt-memory">${art("feature-memory",{size:28})}<span class="dt-memory-t"><b data-memory-state></b><small data-explain></small></span><button class="btn btn-secondary btn-sm" type="button" data-memory></button></div>
+    <p class="dt-fine">Every shortcut opens an editable plan first. Nothing is written by the AI until you press <b>Create it now</b>.</p>
+    </div>`,
     onMount(root,close){
       const read=k=>root.querySelector('[data-daily-field="'+k+'"]').value;
       let habit;
@@ -35,17 +48,28 @@ export function openDaily(context, accept, resume) {
         else await askClassMemory();
         update();
       };
+      const levelSelect=root.querySelector('[data-daily-field="level"]');
+      const cards=[...root.querySelectorAll("[data-dt-level]")];
+      const pickLevel=(id,focus)=>{levelSelect.value=id;levelSelect.dispatchEvent(new Event("change",{bubbles:true}));if(focus)cards.find(c=>c.dataset.dtLevel===id)?.focus();};
+      root.querySelector(".dt-classes").addEventListener("click",e=>{const c=e.target.closest("[data-dt-level]");if(c)pickLevel(c.dataset.dtLevel);});
+      root.querySelector(".dt-classes").addEventListener("keydown",e=>{
+        const d={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key]; if(!d) return; e.preventDefault();
+        const f=cards.indexOf(document.activeElement); const i=f>=0?f:cards.findIndex(c=>c.dataset.dtLevel===read("level")); pickLevel(cards[(i+d+cards.length)%cards.length].dataset.dtLevel,true);
+      });
       const update=()=>{
-        memoryButton.textContent=classMemoryOn()?"Turn off class memory":"Turn on class memory";
+        memoryButton.textContent=classMemoryOn()?"Turn off":"Turn on";
+        root.querySelector("[data-memory-state]").textContent=classMemoryOn()?"Class memory is on":"Class memory is off";
         const level=read("level");
+        for(const c of cards){const on=c.dataset.dtLevel===level;c.setAttribute("aria-checked",String(on));c.tabIndex=on?0:-1;}
         habit=classMemoryOn()?routine(recentDocs(),level,groupFor(level)):null;
         const last=resume(level);
         const resumeButton=root.querySelector("[data-daily=continue]");
         const saved=latest(level);
         resumeButton.disabled=!last && !saved;
         resumeButton.title=saved?"Open latest saved "+saved.kind:last?"Last assistant plan · PP"+last.source.bookId.slice(-1)+" Unit "+last.source.units.join(", "):"Use the assistant to prepare a unit first.";
-        root.querySelector("[data-routine]").innerHTML=habit?`<button class="btn btn-primary btn-sm" type="button" data-daily="usual">Use my usual test · ${habit.tasks.length} parts${habit.minutes?" · ~"+habit.minutes+" min":""}</button>`:"";
-        root.querySelector("[data-explain]").textContent=habit?"Based on "+habit.samples+" saved tests for this group. Your current plan stays editable.":"When class memory is on, a recurring format appears after at least three similar saved tests.";
+        resumeButton.querySelector("small").textContent=saved?"Opens your latest saved "+saved.kind+" for this group":last?"Reuses your last plan · PP"+last.source.bookId.slice(-1)+" Unit "+last.source.units.join(", "):"Nothing saved for this group yet";
+        root.querySelector("[data-routine]").innerHTML=habit?`<div class="dt-usual">${art("lingo-suggesting",{size:56})}<span class="dt-usual-t"><small>Suggested for this group</small><b>Your usual test · ${habit.tasks.length} parts${habit.minutes?" · ~"+habit.minutes+" min":""}</b><span>Why: your last ${habit.samples} saved tests used this format. You can change everything.</span></span><button class="btn btn-primary btn-sm" type="button" data-daily="usual">Use it${icon("arrow-right","i-xs")}</button></div>`:"";
+        root.querySelector("[data-explain]").textContent=classMemoryOn()?"Uses only your saved work for this group to suggest review words and your usual format.":"Turn it on to get review words and your usual test format. Only your own saved work is read.";
       };
       root.addEventListener("change",update); update();
       root.addEventListener("click",async e=>{
@@ -70,8 +94,8 @@ export function openDaily(context, accept, resume) {
           const words=unitWords(bookId,unit,["BQ","A","B"]).sort((a,b)=>Number(focus.has(b.english.toLowerCase()))-Number(focus.has(a.english.toLowerCase())));
           const steps=lessonSteps(level,words,review,teachingFor(level).support);
           if(!steps.length){toast("No words found for this unit.","warn");return;}
-          openDialog({title:"20-minute lesson",subtitle:title,
-            body:steps.map(([minutes,label,task])=>`<h4>${minutes} min · ${esc(label)}</h4><p>${esc(task)}</p>`).join(""),
+          openDialog({title:"20-minute lesson",subtitle:title,size:"daily",
+            body:`<div class="dt-lesson">${art("lingo-reading",{size:72,cls:"dt-lesson-art"})}<ol class="dt-steps">${steps.map(([minutes,label,task])=>`<li><span class="dt-min">${minutes} min</span><div><b>${esc(label)}</b><p>${esc(task)}</p></div></li>`).join("")}</ol><p class="dt-fine">Times are estimates. Planned locally from the unit’s focus words; no AI was used.</p></div>`,
             foot:'<button class="btn btn-secondary" data-close>Back</button><button class="btn btn-primary" data-copy>Copy lesson</button>',
             onMount(panel){panel.querySelector("[data-copy]").onclick=async()=>{
               try{await navigator.clipboard.writeText([title,...steps.map(s=>s.join(" · "))].join("\n"));toast("Lesson copied.","ok");}
@@ -87,7 +111,7 @@ export function openDaily(context, accept, resume) {
         }
         const plan=dailyPlan(action,source,level,habit);
         if (action==="revision" && !classMemoryOn() && !await askClassMemory()) plan.review=false;
-        close();accept(plan,b.textContent.trim());
+        close();accept(plan,action==="usual"?"Use my usual test":(b.querySelector("b")||b).textContent.trim());
       });
     }
   });
@@ -98,8 +122,8 @@ function reviewDialog(memory,level,source,title,accept){
   const games=listResults().filter(r=>Date.parse(r.date)>=memory.since && gameEvidence(r,memory).length);
   const tests=recentDocs("test").filter(d=>d.meta?.classProfile===level && (d.meta.teachingGroup||1)===groupFor(level) && Date.parse(d.savedAt)>=memory.since);
   const labels=[["","Due words only"],...games.map((r,i)=>["g"+i,"Game · "+new Date(r.date).toLocaleString()]),...tests.map((d,i)=>["t"+i,"Test · "+new Date(d.savedAt).toLocaleString()])];
-  openDialog({title:"Review difficult words",subtitle:title,body:`<p class="hint">Only link a game that belongs to this group. For a test, tick words the class missed. Only the selected words go into your plan.</p>
-    <select class="select" aria-label="Review source" data-evidence>${choices(labels,"")}</select><div data-candidates></div>`,
+  openDialog({title:"Review difficult words",subtitle:title,size:"daily",body:`<div class="dt-review-head">${art("lingo-remembering",{size:64})}<p>Choose where the words come from. Link a game only if it was played by <b>this group</b>. For a test, tick the words the class missed. Only the words you select go into the plan — no names or scores leave this computer.</p></div>
+    <label class="field"><span class="label">Words from</span><select class="select" aria-label="Review source" data-evidence>${choices(labels,"")}</select></label><div class="dt-words" data-candidates></div>`,
     foot:'<button class="btn btn-secondary" data-close>Back</button><button class="btn btn-primary" data-apply>Use selected words</button>',
     onMount(panel,close){
       const select=panel.querySelector("[data-evidence]"), list=panel.querySelector("[data-candidates]");
@@ -108,7 +132,7 @@ function reviewDialog(memory,level,source,title,accept){
         const id=select.value, i=Number(id.slice(1)), test=id.startsWith("t");
         const evidence=id.startsWith("g")?gameEvidence(games[i],memory):[];
         words=test?(tests[i].focusWords||[]).filter(w=>w.english).map(w=>({...w,why:"On the test word list"})):priorityWords(memory,{evidence,limit:20});
-        list.innerHTML=words.map((w,j)=>`<label style="display:block;margin:10px 0"><input type="checkbox" value="${j}" ${!test&&j<8?"checked":""}> <b>${esc(w.english)}</b> · ${esc(w.why)}</label>`).join("") || '<p class="hint">No words due. You can select a saved test above.</p>';
+        list.innerHTML=words.map((w,j)=>`<label class="dt-word"><input type="checkbox" value="${j}" ${!test&&j<8?"checked":""}><span><b>${esc(w.english)}</b><small>${esc(w.why)}</small></span></label>`).join("") || `<div class="dt-empty">${art("feature-revision",{size:40})}<p>No words are due for this group yet. Pick a saved test or game above, or come back after more lessons.</p></div>`;
       };
       select.onchange=draw;draw();
       panel.querySelector("[data-apply]").onclick=()=>{

@@ -8,6 +8,7 @@ import {
   enableKeySync, resetKeySync, disableKeySync, downloadBackup, parseBackup, importBackup,
 } from "./index.js";
 import { cancelGoogle } from "./google.js";
+import { art } from "../teacher-art.js";
 
 const GOOGLE_G = `<svg class="i i-sm" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.2-13.5-10l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>`;
 
@@ -23,7 +24,7 @@ const PHASES = {
 
 export function accountSectionHtml() {
   return `<section class="settings-section" id="syncSection">
-    <h4>Account &amp; sync</h4>
+    <div class="set-pane-head tc-pane-head">${art("feature-sync", { size: 36 })}<div><h4>Account &amp; sync</h4><p class="hint">Your classes and saved work, on every computer you use.</p></div></div>
     <div id="syncBody" class="acct"></div>
   </section>`;
 }
@@ -111,7 +112,7 @@ function keysBlock(s, open) {
 
 /** Two accounts, two jobs: said once, before anyone signs in. */
 function twoAccounts() {
-  return `<div class="acct-two">
+  return `<div class="acct-two">${art("lingo-helping", { size: 72, cls: "acct-two-art" })}
     <div class="acct-two-item is-main">${icon("users", "i-sm")}<span><b>Vocab Master account</b><small>Your classes, saved work and settings, on every computer you sign in to.</small></span></div>
     <div class="acct-two-item">${icon("sparkles", "i-sm")}<span><b>ChatGPT (optional)</b><small>Only writes the material. Connect it on each computer in AI &amp; Models.</small></span></div>
   </div>`;
@@ -120,7 +121,7 @@ function twoAccounts() {
 /** Changing computers, in three steps, with the teacher's own sign-in. */
 function movingGuide(p) {
   const how = p.provider === "google" ? "Continue with Google" : `sign in as ${esc(p.email || "you")}`;
-  return `<div class="acct-move"><h5>${icon("monitor", "i-sm")}Using another computer?</h5>
+  return `<div class="acct-move">${art("lingo-syncing", { size: 64, cls: "acct-move-art" })}<h5>${icon("monitor", "i-sm")}Using another computer?</h5>
     <ol><li>Install Vocab Master and open <b>Settings → Account &amp; Sync</b>.</li><li>${how[0].toUpperCase() + how.slice(1)} — your classes and saved work arrive by themselves.</li><li>Connect your AI service there too (keys follow only if “Sync my AI keys” is on).</li></ol>
     <small>Everything you have saved is up to date. Unsaved drafts stay on this computer.</small></div>`;
 }
@@ -149,7 +150,7 @@ function render(body, ui) {
     html += `<div class="acct-card acct-card-id" data-tone="${tone}">
       <span class="acct-avatar">${initial(p)}</span>
       <span class="acct-who"><small class="acct-kicker">Signed in as</small><strong>${who(p)}</strong><small>${esc(p.email || "")}${p.provider === "google" ? " · Google" : ""}</small></span>
-      <span class="badge ${tone}" role="status"><span class="dot"></span>${label}</span>
+      <span class="badge ${tone}" role="status">${s.phase === "syncing" || (s.phase === "synced" && s.pending) ? art("motion-sync", { size: 16 }) : `<span class="dot"></span>`}${label}</span>
     </div>`;
     if (s.phase === "restoring") {
       html += `<p class="hint">You can keep working while we check your account.</p>`;
