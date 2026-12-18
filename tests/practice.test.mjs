@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { TYPES, TYPE_IDS, PRESETS, presetTypes, smartTypes, findWord, gapSentence, orderSentence, fit, key } from "../desktop/renderer/studio/practice/catalog.js";
 import { buildRound, seeded, scramble, misspell, hideLetters, distractors, unplayable, acceptedOrders } from "../desktop/renderer/studio/practice/build.js";
-import { practicePrompt, mergeAi, aiNeeds } from "../desktop/renderer/studio/practice/ai.js";
+import { practicePrompt, mergeAi, aiNeeds, aiPlan, aiCost, aiWordsFor, joinAi, AI_MAX_WORDS, AI_CHUNK } from "../desktop/renderer/studio/practice/ai.js";
 import { pointsFor, starsFor, checkTyped, xpFor, levelOf, applyRound, weakWords, placings, TROPHIES, cleanRecord } from "../desktop/renderer/studio/practice/score.js";
 
 const W = (english, greek, type, extra = {}) => ({ english, greek, type, emojis: "", example: "", ...extra });
@@ -212,4 +212,36 @@ test("Greek distractors skip words sharing a secondary Greek synonym", () => {
   const d = distractors(pool[0], pool, 2, seeded(1), "greek");
   assert.ok(!d.includes("ξεκινάω"));
   assert.deepEqual(new Set(d), new Set(["τελειώνω", "σταματάω"]));
+});
+
+test("a long list goes to Lingo in small parts, capped at what a round can use, with an honest cost", () => {
+  const many = Array.from({ length: 150 }, (_, i) => ({ english: `word${String.fromCharCode(97 + (i % 26))}${Math.floor(i / 26)}`, greek: "λέξη" }));
+  const chosen = aiWordsFor(many, { focus: [{ english: many[149].english }] });
+  assert.equal(chosen.length, AI_MAX_WORDS);
+  assert.equal(chosen[0].english, many[149].english, "the class's tricky words go first");
+  assert.equal(new Set(chosen.map((w) => w.english)).size, AI_MAX_WORDS, "no word twice");
+  assert.ok(chosen.some((w) => w === many[148]) || chosen.at(-1) !== many[AI_MAX_WORDS - 1], "spread over the whole list, not just its start");
+  const plan = aiPlan(many, ["gap", "riddle", "odd"]);
+  assert.equal(plan.parts.filter((p) => p.sets === false).length, AI_MAX_WORDS / AI_CHUNK);
+  assert.ok(plan.parts.every((p) => p.sets === "only" || p.words.length <= AI_CHUNK));
+  assert.equal(plan.parts.filter((p) => p.sets === "only").length, 1, "the groups get one request of their own");
+  const groupsOnly = practicePrompt(plan.words, ["gap", "odd"], { sets: "only" });
+  assert.match(groupsOnly.user, /"odd"/);
+  assert.doesNotMatch(groupsOnly.user, /"gap"/);
+  assert.doesNotMatch(practicePrompt(plan.words, ["gap", "odd"], { sets: false }).user, /"odd"/);
+  const c = aiCost(many, ["gap", "riddle", "odd"]);
+  assert.deepEqual([c.about, c.most, c.words], [plan.parts.length, plan.parts.length * 2, AI_MAX_WORDS]);
+  // A short list is still one request, with the groups in it.
+  const small = aiPlan(deck, ["gap", "odd"]);
+  assert.equal(small.parts.length, 1);
+  assert.equal(small.parts[0].sets, true);
+  assert.equal(aiCost(deck, ["meaning"]).about, 0);
+  const joined = joinAi([{ byWord: { a: { gap: "x" } }, sets: { odd: [1], sort: [] }, kept: 1, dropped: 0 }, null, { byWord: { b: { gap: "y" } }, sets: { odd: [], sort: [2] }, kept: 1, dropped: 2 }]);
+  assert.deepEqual([Object.keys(joined.byWord), joined.sets.odd.length, joined.sets.sort.length, joined.kept, joined.dropped], [["a", "b"], 1, 1, 2, 2]);
+});
+
+test("words Lingo wrote for are asked first in the kinds that use its sentences", () => {
+  const ai = { [deck[3].english.toLowerCase()]: { gap: `We saw the ${deck[3].english} today at school.` } };
+  const round = buildRound(deck, { types: ["gap"], count: 1, seed: 5, ai });
+  assert.equal(round[0].words[0], deck[3].english);
 });

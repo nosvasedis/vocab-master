@@ -52,6 +52,7 @@ export function busyOverlay(stage, { title, steps = [], note = "", art: artName 
       <p class="busy-meta"><span class="busy-prov">${icon("sparkles", "i-xs")}${esc(provider)}</span><span class="busy-time" aria-label="Elapsed time">0:00</span></p>
       <ol class="busy-steps">${steps.map(([, text], i) => `<li data-i="${i}"><span class="busy-dot" aria-hidden="true">${icon("check", "i-xs")}</span><span>${esc(text)}</span></li>`).join("")}</ol>
       <div class="busy-bar is-indeterminate" aria-hidden="true"><i></i></div>
+      <p class="busy-progress" hidden></p>
       <p class="busy-flag" hidden></p>
       ${note ? `<small>${esc(note)}</small>` : ""}
     </div>`;
@@ -79,7 +80,17 @@ export function busyOverlay(stage, { title, steps = [], note = "", art: artName 
   };
   tick();
   const timer = setInterval(tick, 400);
-  return () => { clearInterval(timer); box.classList.add("out"); setTimeout(() => box.remove(), 250); };
+  const stop = () => { clearInterval(timer); box.classList.add("out"); setTimeout(() => box.remove(), 250); };
+  /** Work in parts: show how far it is ("12 of 40 words ready") and fill the bar. */
+  stop.progress = (text, share) => {
+    const line = box.querySelector(".busy-progress");
+    line.hidden = !text;
+    line.textContent = text || "";
+    const bar = box.querySelector(".busy-bar");
+    bar.classList.toggle("is-indeterminate", !(share > 0));
+    bar.querySelector("i").style.width = share > 0 ? `${Math.round(Math.min(1, share) * 100)}%` : "";
+  };
+  return stop;
 }
 
 /* ── Pictures and lessons ─────────────────────────────────────────── */
@@ -102,16 +113,21 @@ export async function askAi(system, user, { retryHint = "" } = {}) {
     toast("Connect an AI service in Settings first — or use the free book sentences.", "warn", { actions: [{ label: "Open settings", run: () => actions.openSettings() }] });
     throw Object.assign(new Error("AI is not connected."), { quiet: true });
   }
+  // Several requests can run at once (Practice sends a long list in parts): "working" until the last one is back.
+  inflight++;
   actions.setAiState("busy");
   try {
     const json = await callAi(getApiKey(), system, user, retryHint);
-    actions.setAiState("on");
+    if (inflight === 1) actions.setAiState("on");
     return json;
   } catch (e) {
     actions.setAiState("error", e.message);
     throw e;
+  } finally {
+    inflight--;
   }
 }
+let inflight = 0;
 export function aiErrorToast(e) {
   if (e?.quiet) return;
   toast(e?.message || String(e), "error", { actions: chatgptUsageLimited(e) ? [{ label: "Manage usage", run: () => manageChatGPTUsage().catch(() => actions.openSettings()) }] : [] });

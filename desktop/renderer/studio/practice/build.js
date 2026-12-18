@@ -1,7 +1,7 @@
 /* Practice — turns a set's words (and Lingo's content, when it wrote some) into questions (pure; tested in Node).
  * Each play builds a fresh round, so a saved set can be played again and again without repeating itself.
  * Item: { id, type, kind, words: [english…] (what it practises), …what its screen needs }. */
-import { TYPES, key, hasPic, clearPic, hasGreek, findWord, gapSentence, orderSentence, levelIdx, supportRules } from "./catalog.js";
+import { TYPES, AI_FIELDS, key, hasPic, clearPic, hasGreek, findWord, gapSentence, orderSentence, levelIdx, supportRules } from "./catalog.js";
 
 /** A small seeded random (tests and "play the same round again"). */
 export function seeded(seed = 1) {
@@ -378,7 +378,10 @@ export function buildRound(words, o = {}) {
     const t = TYPES[type];
     const ok = order.filter((w) => t.needs(w, ctx));
     if (ok.length < Math.min(n, n === 1 ? 1 : 3)) return null;
-    const ranked = [...ok].sort((a, b) => used.get(key(a)) - used.get(key(b)) || (key(a) === last) - (key(b) === last));
+    // Lingo wrote for only some words of a long list: among the words asked equally often, those come first.
+    const field = AI_FIELDS[type];
+    const noAi = (w) => (field && ctx.ai ? (ctx.ai[key(w)]?.[field] ? 0 : 1) : 0);
+    const ranked = [...ok].sort((a, b) => used.get(key(a)) - used.get(key(b)) || noAi(a) - noAi(b) || (key(a) === last) - (key(b) === last));
     return ranked.slice(0, Math.min(n, ranked.length));
   };
   const items = [];

@@ -161,6 +161,7 @@
 @keyframes busy-pulse { 50% { box-shadow: 0 0 0 7px transparent; } }
 .busy-bar { align-self: stretch; height: 6px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
 .busy-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--brand-grad); transition: width 500ms var(--ease); }
+.busy-progress { margin: -4px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .busy-card small { display: block; margin-top: 10px; font-size: 12px; color: var(--text-3); }
 .mk-dictation .busy-bar i { background: linear-gradient(90deg, var(--mk), var(--mk-2)); }
 .mk-dictation .busy-steps li.now .busy-dot { border-color: var(--mk); box-shadow: 0 0 0 4px var(--mk-soft); }

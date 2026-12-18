@@ -1,5 +1,6 @@
 /* Practice — what Lingo is asked to write for a set, and how its reply is checked (pure; tested in Node).
- * One request writes fresh content for every word at once: a sentence that uses the word (the app makes the gap
+ * Lingo writes fresh content for up to AI_MAX_WORDS words (a round never asks more questions than that), in parts of
+ * AI_CHUNK words sent at the same time, so a long list is as quick as a short one and no reply is cut off: a sentence that uses the word (the app makes the gap
  * itself, so the answer is always right), a true-or-false statement, a riddle, a sentence to put in order, a sentence
  * with one wrong word, and groups for "Odd one out" and "Sort them". Anything that fails a check is dropped and the
  * question falls back to the coursebook's own data — nothing is asked again. */
@@ -32,8 +33,11 @@ const SET_RULES = {
  * o: { levelId, levelBlock (the class's profile), teaching (teachingBrief), memory (classMemoryBrief), theme }.
  */
 export function practicePrompt(words, types, o = {}) {
-  const need = aiNeeds(types);
-  if (!need) return null;
+  const all = aiNeeds(types);
+  if (!all) return null;
+  // A part of a long list writes only the per-word content (perWord) or only the groups (sets).
+  const need = { fields: o.sets === "only" ? [] : all.fields, sets: o.sets === false ? [] : all.sets };
+  if (!need.fields.length && !need.sets.length) return null;
   const rules = levelRules(o.levelId);
   const list = words.map((w) => `- ${w.english}${w.type ? ` (${w.type})` : ""}${w.greek ? ` = ${w.greek}` : ""}`).join("\n");
   const system = [
@@ -45,7 +49,7 @@ export function practicePrompt(words, types, o = {}) {
     "Use each word in the sense its Greek meaning gives. Never invent facts that are false in a 'true' statement.",
   ].filter(Boolean).join("\n\n");
   const fieldLines = need.fields.map((f) => FIELD_RULES[f].replace("MAX", String(rules.maxOrder)));
-  const shape = `{ "words": [ { "english": "the word as listed"${need.fields.map((f) => `, "${f}": …`).join("")} } ]${need.sets.map((s) => `, "${s}": [ … ]`).join("")} }`;
+  const shape = `{ ${need.fields.length ? `"words": [ { "english": "the word as listed"${need.fields.map((f) => `, "${f}": …`).join("")} } ]` : ""}${need.fields.length && need.sets.length ? ", " : ""}${need.sets.map((s) => `"${s}": [ … ]`).join(", ")} }`;
   const user = [
     `Words (${words.length}):\n${list}`,
     need.fields.length ? `For EVERY word write:\n${fieldLines.map((l) => `• ${l}`).join("\n")}` : "",
@@ -103,5 +107,57 @@ export function mergeAi(json, words, { levelId } = {}) {
   return { byWord, sets, kept, dropped };
 }
 
-/** The cost line: one request; the app tries a second model only when the first reply fails. */
-export const AI_COST = { requests: 1, upTo: 2 };
+/* ── Splitting the work ──
+ * A round asks at most 40 questions, so Lingo writes for at most AI_MAX_WORDS words: the focus words first, then an
+ * even spread of the rest (every unit of a long list gets some). Those words are sent in parts of AI_CHUNK, all at once
+ * (AI_PARALLEL at a time), and the groups for Odd one out / Sort them go in a small request of their own. */
+export const AI_MAX_WORDS = 40;
+export const AI_CHUNK = 10;
+export const AI_PARALLEL = 5;
+
+/** The words Lingo writes for: all of them when there are few, else focus words first and an even spread. */
+export function aiWordsFor(words, { focus = [], max = AI_MAX_WORDS } = {}) {
+  const list = (words || []).filter((w) => w?.english);
+  if (list.length <= max) return list;
+  const want = new Set((focus || []).map((w) => key(w)));
+  const first = list.filter((w) => want.has(key(w))).slice(0, max);
+  const rest = list.filter((w) => !want.has(key(w)));
+  const room = max - first.length;
+  const step = rest.length / Math.max(1, room);
+  const spread = Array.from({ length: room }, (_, i) => rest[Math.floor(i * step)]).filter(Boolean);
+  return [...first, ...spread];
+}
+
+/** The parts to send: { words (the chosen ones), parts: [{ words, sets }] }. Null when no chosen type needs Lingo. */
+export function aiPlan(words, types, o = {}) {
+  const need = aiNeeds(types);
+  if (!need) return null;
+  const chosen = aiWordsFor(words, o);
+  const parts = [];
+  if (need.fields.length) for (let i = 0; i < chosen.length; i += AI_CHUNK) parts.push({ words: chosen.slice(i, i + AI_CHUNK), sets: false });
+  // One request does it all when it is small; otherwise the groups (which need the whole list) go on their own.
+  if (need.sets.length) {
+    if (parts.length === 1) parts[0].sets = true;
+    else parts.push({ words: chosen, sets: "only" });
+  }
+  return { words: chosen, parts };
+}
+
+/** The cost line's numbers: about one request a part; a failed reply is tried once more on another model. */
+export function aiCost(words, types, o) {
+  const plan = aiPlan(words, types, o);
+  const about = plan ? plan.parts.length : 0;
+  return { about, most: about * 2, words: plan ? plan.words.length : 0 };
+}
+/** Several parts' merged replies → one result. */
+export function joinAi(results) {
+  const out = { byWord: {}, sets: { odd: [], sort: [] }, kept: 0, dropped: 0 };
+  for (const r of results) {
+    if (!r) continue;
+    Object.assign(out.byWord, r.byWord);
+    out.sets.odd.push(...(r.sets?.odd || []));
+    out.sets.sort.push(...(r.sets?.sort || []));
+    out.kept += r.kept; out.dropped += r.dropped;
+  }
+  return out;
+}
