@@ -12,7 +12,8 @@ import { $, esc, icon, plural, toast, segmented, confirmDialog, withBusy } from 
 import { state, emit, on, buildForm, filledWords, bookTitle, unitNumber, pageRange, worksheetFreshness, detachWorksheet, prefs } from "../state.js";
 import { getApiKey, isAiReady, getProvider, chatgptUsageLimited, manageChatGPTUsage } from "../bridge.js";
 import { actions } from "../actions.js";
-import { stepperHtml } from "./studio-common.js";
+import { groupFor } from "../../studio/teaching.js";
+import { stepperHtml, classMemoryBrief } from "./studio-common.js";
 import { patchChecks } from "./check-list.js";
 import { persistSession } from "./preview.js";
 import { WS_HELP, helpModes, defaultHelp } from "../../studio/ws-paper.js";
@@ -118,7 +119,7 @@ const features = () => analyzeVocabFeatures(buildForm());
 /** Any exercise in the plan, on either sheet (a unit may hold only one of the two sheets). */
 const hasExercises = (plan) => !!(plan?.dictationTypes?.length || plan?.lingoTypes?.length);
 const SHEET_SHORT = { dictation: "Dictation", lingo: "Lingo practice" };
-const levelName = () => CLASS_PROFILES[state.profileId]?.label || "";
+const levelName = () => CLASS_PROFILES[state.profileId] ? `${CLASS_PROFILES[state.profileId].label} · Group ${groupFor(state.profileId)}` : "";
 
 /* ── The plan: state.plan is the one source (types, counts, each exercise's settings, the fine-tuning) ── */
 function commit(sheet, list) {
@@ -952,7 +953,10 @@ export async function runGenerate(mode = "full") {
   // worksheet for another unit becomes a new library entry instead of overwriting the old unit's.
   const fr = worksheetFreshness();
   if (fr?.wordsChanged) mode = "full";
-  const updateId = fr?.unitChanged ? null : state.sessionId;
+  const group = groupFor(form.classProfile);
+  const changedClass = state.data && (state.data.meta?.classProfile !== form.classProfile || (state.data.meta?.teachingGroup || 1) !== group);
+  if (changedClass) mode = "full";
+  const updateId = fr?.unitChanged || changedClass ? null : state.sessionId;
   const title = mode === "dictation" ? "Rewriting the Dictation…" : mode === "lingo" ? "Rewriting the Lingo practice…" : "Writing your worksheets…";
   setBusy(true, title);
   actions.setAiState("busy");
@@ -960,7 +964,7 @@ export async function runGenerate(mode = "full") {
     let result;
     if (mode === "dictation" && state.data) result = await regenerateDictationOnly(form, apiKey, state.data, { plan, tune: state.ex.tune });
     else if (mode === "lingo" && state.data) result = await regenerateLingoPracticeOnly(form, apiKey, state.data, { plan, tune: state.ex.tune });
-    else result = await generateWorksheets(form, apiKey, { plan });
+    else result = await generateWorksheets(form, apiKey, { plan, memory: classMemoryBrief(form.classProfile, form.vocabRows) });
     const keepTheme = state.data?.meta?.paperTheme;
     state.data = normalizeWorksheetExercises(result.data);
     // The unit keeps its paper design; a new unit starts with the teacher's last choice (Step 4 → Paper design).
@@ -970,12 +974,13 @@ export async function runGenerate(mode = "full") {
     try {
       state.sessionId = saveWorksheetSession(form, state.data, state.plan, { updateId });
     } catch (saveErr) {
+      state.sessionId = null;
       toast(`Generated, but saving to the library failed: ${saveErr.message}`, "error");
     }
     actions.setAiState("on");
     setBusy(false);
     emit("data", "library");
-    toast("Worksheets ready and saved to your library.", "ok");
+    if (state.sessionId) toast("Worksheets ready and saved to your library.", "ok");
     actions.go("preview");
   } catch (e) {
     setBusy(false);

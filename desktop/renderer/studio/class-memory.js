@@ -38,7 +38,7 @@ export function schoolYearStart(now = Date.now()) {
  * Returns { levelId, since, words: Map(key → entry), items, encounters: [...], older }
  *   entry: { english, greek, met, firstAt, lastAt, testedAt, sources: [{ type, title, at }], hits: [{ at, type, bookId, unit }] }
  */
-export function buildClassMemory({ units = [], docs = [], levelId = "", since, now = Date.now() } = {}) {
+export function buildClassMemory({ units = [], docs = [], levelId = "", group = 1, since, now = Date.now() } = {}) {
   const from = since ?? schoolYearStart(now);
   const encounters = [];
   let older = 0;
@@ -51,6 +51,7 @@ export function buildClassMemory({ units = [], docs = [], levelId = "", since, n
   const byUnit = new Map();
   for (const s of units) {
     if (levelId && s?.profileId !== levelId) continue;
+    if ((s?.data?.meta?.teachingGroup || 1) !== group) continue;
     const list = s?.data?.lingoLauncher?.vocabulary || [];
     if (!list.length) continue;
     const bookTitle = s.form?.bookTitle || s.data?.meta?.bookTitle || "";
@@ -69,10 +70,16 @@ export function buildClassMemory({ units = [], docs = [], levelId = "", since, n
   for (const d of docs) {
     if (!d || (d.kind !== "test" && d.kind !== "dictation")) continue;
     if (levelId && d.meta?.classProfile !== levelId) continue;
+    if ((d.meta?.teachingGroup || 1) !== group) continue;
     const bookTitle = d.meta?.bookTitle || "";
+    // Dictations store the source pool in words. Only the targets actually read count.
+    const targets = new Set((d.sections || []).flatMap(s => (s.sentences || []).flatMap(line => line.targets || [])).map(key));
+    const words = d.kind === "dictation" && d.words?.length
+      ? d.words.filter(w => targets.has(key(w.english)))
+      : d.focusWords || [];
     push({
       type: d.kind, title: d.meta?.title || (d.kind === "test" ? "Test" : "Dictation"), at: when(d.savedAt || d.createdAt),
-      bookId: resolveCoursebookId(bookTitle) || key(bookTitle), unit: firstUnit(d.meta?.unit), units: unitList(d.meta?.unit), words: d.focusWords || [],
+      bookId: resolveCoursebookId(bookTitle) || key(bookTitle), unit: firstUnit(d.meta?.unit), units: unitList(d.meta?.unit), words,
     });
   }
 
@@ -202,9 +209,9 @@ export function memoryBrief(memory, review = [], { now = Date.now() } = {}) {
   const recent = all.filter((e) => now - e.lastAt < 14 * DAY).slice(0, 25).map((e) => e.english);
   const since = Math.min(...all.map((e) => e.firstAt).filter(Boolean));
   return [
-    `CLASS MEMORY (from the teacher's saved worksheets, dictations and tests${since ? ` since ${new Date(since).toISOString().slice(0, 10)}` : ""}): the class has met ${all.length} words.`,
+    `CLASS MEMORY (from the teacher's saved worksheets, dictations and tests${Number.isFinite(since) ? ` since ${new Date(since).toISOString().slice(0, 10)}` : ""}): saved material contains ${all.length} words. This indicates exposure, not mastery.`,
     recent.length ? `Met in the last two weeks: ${recent.join(", ")}.` : "",
     review.length ? `Due for review (spaced repetition): ${review.map((r) => r.english).join(", ")} — the teacher added them; recycle them naturally in texts and items next to the new words.` : "",
-    "Texts and scripts may freely use words the class has met; do not teach them again.",
+    "Use familiar background language where appropriate. Keep the requested scope and support learners who may still need help.",
   ].filter(Boolean).join(" ");
 }

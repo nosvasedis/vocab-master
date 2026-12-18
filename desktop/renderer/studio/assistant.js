@@ -3,8 +3,9 @@
  * "dictation, 8 sentences, past simple") into an editable plan, and asks at most two clarifying
  * questions. Clear requests are understood locally (free, instant); fuzzy ones go to a small AI call
  * that returns the same plan shape. The plan is handed to the Unit test, Dictation or worksheet makers. */
+import { greekDefault } from "./teaching.js";
 import { CPP_BOOKS } from "../coursebook-data.js";
-import { parseLevel, GRAMMAR_MENU, LEVEL_IDS, BOOK_LEVEL, grammarLabel } from "./levels.js";
+import { DIFFICULTY, parseLevel, GRAMMAR_MENU, LEVEL_IDS, BOOK_LEVEL, grammarLabel } from "./levels.js";
 import { SKILLS, DICTATION_STYLES } from "./tasks.js";
 import { parseOwnWords } from "./own-words.js";
 import { findWordChoice, normalizeChoice, describeChoice, cutList, WORD_MODES, SECTION_KEYS } from "./word-choice.js";
@@ -207,7 +208,7 @@ export function completePlan(partial = {}, context = {}) {
   }
   if (plan.kind === "quiz") plan.length ||= "quiz";
   if (plan.kind === "test") plan.length ||= plan.skills?.length ? "custom" : "standard";
-  if (plan.greek === undefined && plan.levelId) plan.greek = ["A_SENIOR", "B_SENIOR", "C_SENIOR"].includes(plan.levelId);
+  if (plan.greek === undefined && plan.levelId) plan.greek = greekDefault(plan.levelId);
   // Skills left out ("no listening") come off the usual set for the length.
   if (plan.dropSkills?.length && (plan.kind === "test" || plan.kind === "quiz")) {
     const base = plan.skills?.length ? plan.skills : [...new Set((LENGTHS[plan.length] || LENGTHS.standard).skills)];
@@ -343,6 +344,25 @@ export function mergeAiPlan(plan, ai = {}) {
     else p.source = { ...p.source, bookId: plan.source.bookId || p.source.bookId, units: plan.source.units?.length ? plan.source.units : p.source.units };
   }
   return p;
+}
+
+/** A reusable format deliberately omits the old unit's words, grammar, names, notes and title. */
+export function reusableFormat(plan, next = false) {
+  const src = plan?.source;
+  if (!LEVEL_IDS.includes(plan?.levelId) || !Object.hasOwn(KINDS, plan.kind) ||
+      src?.kind !== "unit" || !Object.hasOwn(CPP_BOOKS, src.bookId) || !Array.isArray(src.units)) return null;
+  let units = src.units.filter(u => Number.isInteger(u) && u >= 1 && u <= 9);
+  if (!units.length || (next && Math.max(...units) >= 9)) return null;
+  if (next) units = [Math.max(...units) + 1];
+  const result = { levelId: plan.levelId, kind: plan.kind, source: { kind: "unit", bookId: src.bookId, units } };
+  const enums = { difficulty: Object.keys(DIFFICULTY), length: ["standard", "full", "quiz", "custom"], style: Object.keys(DICTATION_STYLES), writer: ["ai", "book"] };
+  for (const [k, list] of Object.entries(enums)) if (list.includes(plan[k])) result[k] = plan[k];
+  for (const [k, max] of [["versions", 2], ["items", 12], ["count", 15]]) {
+    if (Number.isInteger(plan[k]) && plan[k] > 0 && plan[k] <= max) result[k] = plan[k];
+  }
+  for (const k of ["pictures", "greek"]) if (typeof plan[k] === "boolean") result[k] = plan[k];
+  if (Array.isArray(plan.skills)) result.skills = plan.skills.filter(s => Object.hasOwn(SKILLS, s) && s !== "dictation").slice(0, 12);
+  return result;
 }
 
 /** Does the local reading need the AI? (No kind, or a long request the rules only partly understood.) */

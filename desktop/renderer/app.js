@@ -1,4 +1,5 @@
 /* Vocab Master — core worksheet engine */
+import { teachingBrief, greekDefault, groupFor } from "./studio/teaching.js";
 import {
   CPP_BOOKS,
   CPP_WORDBANK,
@@ -405,17 +406,18 @@ const CLASS_PROFILES = {
   },
 };
 
-function getProfilePromptBlock(profileId, tune) {
+function getProfilePromptBlock(profileId, tune, kind = "worksheet") {
   const p = tunedProfile(profileId, tune);
   if (!p) return "";
   return `CLASS PROFILE: ${p.label} (${p.greekGrades})
 CEFR: ${p.cefr} | Age: ${p.ageRange}
 Max sentence length: ${p.maxSentenceWords} words
 Topics: ${p.topics}
+${teachingBrief(profileId, kind)}${kind === "worksheet" ? `
 Emojis per vocab item: ${p.minEmojis ? "prefer 1 meaningful emoji, up to 2 if needed" : "optional, omit for abstract words"}
 Greek translations required in Lingo Launcher only — NEVER in dictation prompts
 Definitions in dictation: ${p.allowDefinitionsInDictation === true ? "allowed" : p.allowDefinitionsInDictation === false ? "FORBIDDEN" : p.allowDefinitionsInDictation + " only"}
-Items per exercise: ~${p.itemsPerExercise}`;
+Items per exercise: ~${p.itemsPerExercise}` : ""}`;
 }
 
 function resolveProfileId(profileIdOrLabel) {
@@ -507,7 +509,7 @@ WORD BOXES (${[...new Set(types)].join(", ")}) — mandatory:
 - Leave "instruction" empty for these exercises: the app writes the task line${extras ? " and says how many extra words there are" : ""}`;
 }
 
-function buildWorksheetMeta(form, profileId, aiMeta = {}) {
+function buildWorksheetMeta(form, profileId, aiMeta = {}, group = groupFor(profileId)) {
   const id = resolveProfileId(profileId)
     || resolveProfileId(aiMeta?.classProfile)
     || resolveProfileId(form?.classProfile);
@@ -521,6 +523,7 @@ function buildWorksheetMeta(form, profileId, aiMeta = {}) {
     unit: Number(form.unit ?? aiMeta.unit ?? 0),
     pageRange: form.pageRange || aiMeta.pageRange || "",
     classProfile: id,
+    teachingGroup: group,
     classLabel: profile.label,
     greekGrades: profile.greekGrades,
     cefr: profile.cefr,
@@ -2875,7 +2878,7 @@ function resolveWorksheetLayout(sheet, meta = {}, options = {}) {
   // What the header shows (paper-header.js): the same switches for all three sheets.
   layout.header = { ...(saved.header || {}), ...(options.layout?.header || {}) };
   // Greek help under each task line: on by default for the younger classes (A–C Senior).
-  if (typeof layout.greekHelp !== "boolean") layout.greekHelp = ["A_SENIOR", "B_SENIOR", "C_SENIOR"].includes(meta.classProfile);
+  if (typeof layout.greekHelp !== "boolean") layout.greekHelp = greekDefault(meta.classProfile);
   return layout;
 }
 
@@ -3818,6 +3821,7 @@ function ensureWorksheetShape(data) {
 async function callDeepSeekWithValidation({ apiKey, systemPrompt, userPrompt, prepareData, maxAttempts = 3 }) {
   let data;
   let lastValidation;
+  let best;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const hint = attempt > 0 ? buildValidationRetryHint(lastValidation) : "";
     data = ensureWorksheetShape(await callDeepSeek(apiKey, systemPrompt, userPrompt, hint));
@@ -3830,21 +3834,33 @@ async function callDeepSeekWithValidation({ apiKey, systemPrompt, userPrompt, pr
     normalizeWorksheetExercises(data);
     lastValidation = validateWorksheet(data);
     data.coverageReport = lastValidation.coverage;
+    // A retry can lose a planned part or introduce new errors. Keep the best complete draft.
+    const rank = worksheetRank(lastValidation);
+    if (!best || rank < best.rank) best = { data, validation: lastValidation, rank };
     // A missing planned exercise is worth another try; the other notes are guidelines, never a reason to rewrite.
     if (lastValidation.valid && !lastValidation.planMismatch) break;
     // A lopsided key or a stray answer is a few lines to rewrite, not a reason to write everything again.
     if (!lastValidation.planMismatch && lastValidation.issues.every(isLineRepairIssue)) break;
   }
+  if (best) { data = best.data; lastValidation = best.validation; }
   const keyIssues = (lastValidation?.issues || []).filter(isLineRepairIssue);
   if (keyIssues.length && data?.meta?.classProfile) {
     try {
       const fixed = await fixWorksheetValidationIssues({}, apiKey, data, { ...lastValidation, issues: keyIssues }, { maxAttempts: 2 });
-      data = fixed.data;
-      lastValidation = validateWorksheet(data);
-      data.coverageReport = lastValidation.coverage;
+      const checked = validateWorksheet(fixed.data);
+      if (worksheetRank(checked) < worksheetRank(lastValidation)) {
+        data = fixed.data;
+        lastValidation = checked;
+        data.coverageReport = checked.coverage;
+      }
     } catch { /* keep the worksheet as written */ }
   }
   return { data, validation: lastValidation };
+}
+
+export function worksheetRank(validation) {
+  const issues = validation.issues || [];
+  return (validation.planMismatch ? 10000 : 0) + issues.reduce((sum, issue) => sum + (isLineRepairIssue(issue) ? 1 : 5), 0);
 }
 
 async function generateWorksheets(form, apiKey, options = {}) {
@@ -3853,8 +3869,10 @@ async function generateWorksheets(form, apiKey, options = {}) {
     ...options.planOptions,
     vocabFeatures: options.vocabFeatures || analyzeVocabFeatures(form),
   });
+  const group = groupFor(profileId);
   const systemPrompt = buildSystemPrompt(profileId, plan);
-  const userPrompt = buildUserPrompt(form, plan, form.teacherHints);
+  const userPrompt = buildUserPrompt(form, plan, form.teacherHints) + (options.memory
+    ? "\n\n" + options.memory + "\nUse this only for background language. Never expand the word list or change the allowed answers." : "");
 
   const { data, validation: lastValidation } = await callDeepSeekWithValidation({
     apiKey,
@@ -3862,7 +3880,7 @@ async function generateWorksheets(form, apiKey, options = {}) {
     userPrompt,
     prepareData: (data) => {
       data.generationPlan = plan;
-      data.meta = buildWorksheetMeta(form, profileId, data.meta);
+      data.meta = buildWorksheetMeta(form, profileId, data.meta, group);
       if (data.lingoLauncher?.vocabulary) {
         data.lingoLauncher.vocabulary = normalizeVocabulary(data.lingoLauncher.vocabulary);
       }
@@ -3932,7 +3950,7 @@ async function regenerateDictationOnly(form, apiKey, existingData, options = {})
     prepareData: (data) => {
       data.generationPlan = plan;
       data.lingoLauncher = { ...existingData.lingoLauncher, vocabulary: vocab };
-      data.meta = buildWorksheetMeta(form, profileId, { ...existingData.meta, ...data.meta });
+      data.meta = buildWorksheetMeta(form, profileId, { ...existingData.meta, ...data.meta }, existingData.meta?.teachingGroup || 1);
       enforceTeacherVocabulary(data, form);
       return null;
     },
@@ -3979,7 +3997,7 @@ async function regenerateLingoPracticeOnly(form, apiKey, existingData, options =
         vocabulary: existingData.lingoLauncher.vocabulary,
       };
       data.dictation = existingData.dictation;
-      data.meta = buildWorksheetMeta(form, profileId, { ...existingData.meta, ...data.meta });
+      data.meta = buildWorksheetMeta(form, profileId, { ...existingData.meta, ...data.meta }, existingData.meta?.teachingGroup || 1);
       enforceTeacherVocabulary(data, form);
       return null;
     },
@@ -5195,7 +5213,7 @@ async function autofillBatch(apiKey, profileId, requests, { strict = false, take
 
   const systemPrompt = `You enrich English vocabulary rows for Greek ESL teachers. Return valid json only.
 
-${getProfilePromptBlock(profileId)}
+${getProfilePromptBlock(profileId, undefined, "vocabulary")}
 ${VOCAB_SENSE_DISAMBIGUATION_RULES}
 
 Schema: { "items": [ { "english": string, "sense": string, "picture": string, ${schemaFields}, "none": string[] } ] }
@@ -5248,6 +5266,7 @@ async function reviewBatch(apiKey, profileId, rows) {
   const profile = CLASS_PROFILES[profileId];
   const limits = vocabFieldLimits(profile);
   const systemPrompt = `You are a strict English teacher for Greek ${profile.label} students (${profile.cefr}) checking AI-written vocabulary cards. Return valid json only.
+${teachingBrief(profileId, "vocabulary")}
 
 Schema: { "items": [ { "english": string, "shows"?: string, "emojis"?: string, "derivatives"?: string, "synonyms"?: string, "antonyms"?: string } ] }
 

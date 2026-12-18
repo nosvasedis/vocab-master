@@ -2,6 +2,7 @@
  * A test is a list of parts (skill + task + items + points) the teacher can change; one AI call writes
  * all parts (or one part again). The coursebook unit's whole context goes into the prompt in compact
  * form (studio/unit-context.js). Listening scripts are read by the app's voices (studio/tts.js). */
+import { greekDefault, groupFor } from "./teaching.js";
 import { TASKS, SKILLS, defaultTask, secondTask, tfLabels, partOpts, levelIndex, taskFit, tasksFor } from "./tasks.js";
 import { readingText, wordCount } from "./reading-texts.js";
 import { TEST_DEFAULTS, DIFFICULTY } from "./levels.js";
@@ -172,7 +173,7 @@ export function testDefaults(levelId = "B_SENIOR", length = "standard", template
     topic: "",
     title: "",
     versions: 1,
-    greek: ["A_SENIOR", "B_SENIOR", "C_SENIOR"].includes(levelId),
+    greek: greekDefault(levelId),
     pictures: true,
     studentHeader: true,
   };
@@ -903,9 +904,12 @@ function scopeProblems(section, focusWords) {
  */
 export function buildTestDoc(spec, reply, ctx = {}, previous = null) {
   const rawSections = Array.isArray(reply?.sections) ? reply.sections : [];
-  const byId = new Map(rawSections.map((s) => [String(s?.id || ""), s]));
-  const sections = spec.parts.map((p, i) => {
-    const raw = byId.get(p.id) || (!previous && rawSections[i]);
+  const ids = new Set(spec.parts.map(p => p.id));
+  const byId = new Map(rawSections.filter(s => ids.has(String(s?.id || ""))).map(s => [String(s.id), s]));
+  // Reserve identified replies for their own part, even if a different part was omitted.
+  const unassigned = rawSections.filter(s => s && !ids.has(String(s.id || "")));
+  const sections = spec.parts.map((p) => {
+    const raw = byId.get(p.id) || (!previous && unassigned.shift());
     if (!raw && previous) return previous.sections.find((s) => s.id === p.id) || null;
     const s = normalizeSection(p, raw || {}, { levelId: spec.levelId, picFor: spec.pictures !== false ? ctx.picFor : null, spareWords: spareWords(ctx.focusWords || []), greekFor: greekLookup(ctx.focusWords), vocab: ctx.focusWords || [] });
     s.problems.push(...scopeProblems(s, ctx.focusWords));
@@ -928,6 +932,7 @@ export function buildTestDoc(spec, reply, ctx = {}, previous = null) {
       bookTitle: meta.bookTitle || "",
       unit: meta.unit || "",
       classProfile: spec.levelId,
+      teachingGroup: previous ? previous.meta?.teachingGroup || 1 : groupFor(spec.levelId),
       classLabel: meta.classLabel || "",
       minutes: estimateMinutes(spec),
       version: spec.versions > 1 ? "A" : "",

@@ -979,6 +979,7 @@
 .as-level { height: 38px; border-radius: 12px; border: 1.5px solid var(--border); background: color-mix(in srgb, var(--lvl) 10%, var(--surface)); color: var(--lvl); font: 800 15px/1 var(--font-display); cursor: pointer; transition: all var(--dur-fast) var(--ease); }
 .as-level:hover { transform: translateY(-2px); border-color: var(--lvl); }
 .as-level.active { color: #fff; background: var(--lvl); border-color: var(--lvl); box-shadow: 0 6px 14px color-mix(in srgb, var(--lvl) 40%, transparent); }
+.as-plan-body [data-teach-edit] { flex:none; height:auto; white-space:normal; padding:9px 10px; line-height:1.4; }
 .as-plan-body .gram-chips { max-height: 132px; overflow-y: auto; padding: 1px; }
 /* Which words (unit plans): how many, which parts, the words themselves, own words */
 .as-sec { display: flex; flex-direction: column; gap: 9px; padding: 13px; border-radius: 15px; border: 1px solid var(--border); background: var(--surface-2); }

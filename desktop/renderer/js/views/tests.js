@@ -2,6 +2,7 @@
  * items, points). One AI request writes the test from the whole unit (words by section, Big Question, readings,
  * lesson stories); any part can be rewritten alone. Version B, a teacher's pack, listening read by the app's
  * voices, click-to-edit items, and print / PDF / Word. */
+import { groupFor } from "../../studio/teaching.js";
 import { CLASS_PROFILES, CPP_BOOKS, downloadBlob, resolveCoursebookId } from "../../app.js";
 import { state, prefs, LEVEL_COLORS, on } from "../state.js";
 import { readJSON, writeJSON } from "../bridge.js";
@@ -1085,7 +1086,7 @@ function renderPlanNote() {
   const { pictureWords, hasUnit } = sourceInfo(sel);
   const probs = planProblems(spec, { pictureWords, focusWords: sel.focus, hasUnit });
   const notes = planNotes(spec, { focusWords: sel.focus });
-  $("tsSummary").textContent = `${sourceLabel(sel, spec)} · ${levelLabel(ts.spec.levelId)}`;
+  $("tsSummary").textContent = `${sourceLabel(sel, spec)} · ${levelLabel(ts.spec.levelId)} · Group ${groupFor(ts.spec.levelId)}`;
   $("tsPlanNote").innerHTML = probs.length
     ? `<div class="callout warning">${icon("alert")}<span>${esc(probs.join(" "))}</span></div>`
     : notes.length ? `<div class="callout info">${icon("info")}<span>${esc(notes.join(" "))}</span></div>` : "";

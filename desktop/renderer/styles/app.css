@@ -1387,6 +1387,13 @@ button.cov-chip[data-cov-find]:hover, button.cov-chip[data-cov-find]:focus-visib
 .set-content { padding: 22px 26px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
 .set-pane { display: flex; flex-direction: column; gap: 16px; animation: set-pane-in 250ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes set-pane-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+.teaching-levels { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; }
+.teaching-levels .btn { flex-direction:column; height:auto; gap:4px; padding:10px 2px; white-space:normal; }
+.teaching-levels small { font-weight:500; }
+.teaching-levels [aria-pressed="true"] { background:var(--brand-soft); color:var(--brand-ink); border-color:currentColor; }
+.teaching-aim { background:var(--surface-3); padding:12px 14px; border-radius:12px; line-height:1.5; margin:0; }
+.teaching-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr)); gap:14px; }
+.teaching-fields .field:last-child { grid-column:1/-1; }
 .set-pane-head h4 { font: 800 16px/1.25 var(--font-display); margin: 0; }
 .set-pane-head p { margin: 4px 0 0; }
 .set-switch-card { padding: 12px 14px; border-radius: 13px; border: 1px solid var(--border); background: var(--surface-2); }

@@ -6,15 +6,16 @@ import { isAiReady, readJSON, writeJSON } from "../bridge.js";
 import { actions } from "../actions.js";
 import { segmented } from "../ui.js";
 import { $, esc, icon, plural, toast, askAi, aiErrorToast, segHtml, switchHtml, stepperHtml, owl, owlHead, loadLessonJson, pageTag, askClassMemory, classMemoryFor } from "./studio-common.js";
+import { greekDefault, OPTIONS, teachingFor, groupFor, classKey } from "../../studio/teaching.js";
 import { reviewWords } from "../../studio/class-memory.js";
 import { unitWords, SECTION_LABEL } from "../../studio/unit-context.js";
 import { chooseUnitWords, normalizeChoice, WORD_MODES, SECTION_KEYS } from "../../studio/word-choice.js";
 import { addOwnWords } from "../../studio/own-words.js";
 import { CPP_WORDBANK } from "../../coursebook-data.js";
 import {
-  KINDS, parseRequest, completePlan, clarifyingQuestions, answerQuestion, planSummary, assistantPrompt, mergeAiPlan, needsAi,
+  KINDS, reusableFormat, parseRequest, completePlan, clarifyingQuestions, answerQuestion, planSummary, assistantPrompt, mergeAiPlan, needsAi,
 } from "../../studio/assistant.js";
-import { GRAMMAR_MENU, LEVEL_IDS, DIFFICULTY } from "../../studio/levels.js";
+import { parseLevel, GRAMMAR_MENU, LEVEL_IDS, DIFFICULTY } from "../../studio/levels.js";
 import { SKILLS, DICTATION_STYLES, defaultTask } from "../../studio/tasks.js";
 import { testDefaults, makePart, presetParts, LENGTHS } from "../../studio/test-builder.js";
 import { dictationDefaults } from "../../studio/dictation.js";
@@ -26,22 +27,42 @@ import { runGenerate } from "./exercises.js";
 let built = false;
 const as = { messages: [], plan: null, questions: [], thinking: false, keyWords: [], keyFor: "", wordsOpen: false };
 
-export function initAssistant() {}
+export function initAssistant() {
+  window.addEventListener("teaching-saved", () => {
+    if (!built) return;
+    renderMessages();
+    renderPlan();
+  });
+}
 
 /** The assistant's own memory: the class, book and unit of the last plan it made (never another screen's choice). */
+const FORMATS = "vm_assistant_formats_v1";
+function savedFormat(level, next = false) {
+  const saved = readJSON(FORMATS, {})?.[classKey(level)];
+  return saved?.levelId === level ? reusableFormat(saved, next) : null;
+}
 const LAST_KEY = "vm_assistant_last_v1";
 const context = () => {
   const last = readJSON(LAST_KEY, null) || {};
+  if (last.level && (last.group || 1) !== groupFor(last.level)) {
+    const src = savedFormat(last.level)?.source;
+    return { level: last.level, bookId: src?.bookId || "", unit: src?.units[0] || 0 };
+  }
   return { bookId: CPP_BOOKS[last.bookId] ? last.bookId : "", unit: Number(last.unit) || 0, level: CLASS_PROFILES[last.level] ? last.level : "" };
 };
 function rememberPlan(p) {
   const src = p.source?.kind === "unit" ? p.source : null;
-  writeJSON(LAST_KEY, { level: p.levelId || "", bookId: src?.bookId || context().bookId, unit: src?.units?.[0] || context().unit });
+  const format = reusableFormat(p);
+  if (format) writeJSON(FORMATS, { ...readJSON(FORMATS, {}), [classKey(p.levelId)]: format });
+  const previous = savedFormat(p.levelId)?.source;
+  writeJSON(LAST_KEY, { level: p.levelId, group: groupFor(p.levelId), bookId: src?.bookId || previous?.bookId || "", unit: src?.units?.[0] || previous?.units[0] || 0 });
 }
 
 /** Starter ideas: [what the teacher would type, kind, short title]. */
 function suggestions() {
-  const c = context();
+  const source = as.plan?.source;
+  const c = source?.kind === "unit" && source.bookId && source.units?.length
+    ? { bookId: source.bookId, unit: Math.max(...source.units) } : context();
   const unit = c.bookId && c.unit ? `Unit ${c.unit}` : "Unit 4";
   const book = c.bookId ? `Primary Path ${c.bookId.slice(-1)} ` : "";
   return [
@@ -71,7 +92,7 @@ function build() {
           <div class="as-suggest" id="asSuggest"></div>
           <form class="as-composer" id="asForm">
             <span class="as-composer-ico">${icon("sparkles")}</span>
-            <textarea id="asText" rows="1" aria-label="Message to Lingo" placeholder="Tell me what you need… e.g. “a test for Unit 4 with listening, a bit easier”"></textarea>
+            <textarea id="asText" rows="1" aria-label="Message to Lingo" placeholder="Try “Τεστ για PP2 ενότητα 4”"></textarea>
             <button type="submit" class="as-send" id="asSend" aria-label="Send">${icon("arrow-right")}</button>
           </form>
           <p class="as-foot-note">English or <span lang="el">Ελληνικά</span> · <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line · you can change everything before it’s written</p>
@@ -83,7 +104,18 @@ function build() {
   $("asForm").addEventListener("submit", (e) => { e.preventDefault(); send($("asText").value); });
   $("asText").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send($("asText").value); } });
   $("asText").addEventListener("input", (e) => { autoGrow(e.target); $("asForm").classList.toggle("ready", !!e.target.value.trim()); });
-  $("asMessages").addEventListener("click", (e) => { const b = e.target.closest("[data-suggest]"); if (b) send(b.dataset.suggest); });
+  $("asMessages").addEventListener("click", (e) => {
+    const repeat = e.target.closest("[data-repeat]");
+    if (repeat && !as.thinking) {
+      const plan = savedFormat(repeat.dataset.repeat, repeat.dataset.next === "true");
+      if (!plan) return;
+      as.plan = completePlan(plan);
+      as.messages.push({ role: "teacher", text: repeat.textContent.trim() });
+      respond();
+      refreshKeyWords();
+      return;
+    }
+    const b = e.target.closest("[data-suggest]"); if (b) send(b.dataset.suggest); });
   $("asSuggest").addEventListener("click", (e) => { const b = e.target.closest("[data-suggest]"); if (b) send(b.dataset.suggest); });
   $("asMessages").addEventListener("click", (e) => {
     const b = e.target.closest("[data-answer]");
@@ -119,7 +151,11 @@ async function send(text) {
   autoGrow($("asText"));
   $("asForm").classList.remove("ready");
   as.messages.push({ role: "teacher", text });
-  const partial = parseRequest(text, context());
+  const last = context();
+  const named = parseLevel(text);
+  const known = named && named !== last.level ? savedFormat(named)?.source : null;
+  const here = named && named !== last.level ? { level: named, bookId: known?.bookId || "", unit: known?.units[0] || 0 } : last;
+  const partial = parseRequest(text, here);
   // A new kind of thing (or a dictation of either kind) starts a new plan; anything else refines the current one.
   const base = partial.kind || partial.dictationChoice || !as.plan ? {} : as.plan;
   let plan = { ...base, ...partial, ...(partial.grammar && base.grammar ? { grammar: [...new Set([...base.grammar, ...partial.grammar])] } : {}) };
@@ -127,14 +163,14 @@ async function send(text) {
     as.thinking = true;
     renderMessages();
     try {
-      const { system, user } = assistantPrompt(text, context(), plan);
+      const { system, user } = assistantPrompt(text, here, plan);
       const ai = await askAi(system, user);
       plan = mergeAiPlan(plan, ai);
       if (ai.reply) as.aiReply = String(ai.reply);
     } catch (e) { aiErrorToast(e); }
     as.thinking = false;
   }
-  as.plan = completePlan(plan, context());
+  as.plan = completePlan(plan, here);
   respond();
   refreshKeyWords();
 }
@@ -146,7 +182,7 @@ function respond() {
   if (as.questions.length) {
     as.messages.push({ role: "assistant", text: `${lead}${as.plan.kind ? `Here’s what I have so far: ${planSummary(as.plan)}` : "Happy to help!"}`, question: as.questions[0] });
   } else {
-    as.messages.push({ role: "assistant", text: `${lead}${esc(`Here’s my plan: ${planSummary(as.plan)}`)} Change anything you like on the right, then press <b>Create it now</b>.`, html: true });
+    as.messages.push({ role: "assistant", text: `${esc(lead)}${esc(`Here’s my plan: ${planSummary(as.plan)}`)} Change anything you like on the right, then press <b>Create it now</b>.`, html: true });
   }
   renderMessages();
   renderPlan();
@@ -177,6 +213,13 @@ function renderMessages() {
         <h2>${greeting()}! <span class="as-grad">What shall we make today?</span></h2>
         <p>Ask Lingo for a <b>test</b>, a <b>dictation</b>, a <b>quick quiz</b> or <b>worksheets</b> — for any Primary Path unit or grammar point. If something is missing it asks, then shows you a plan to change before anything is written.</p>
         <div class="as-starters">${suggestions().map(([text, kind, title], i) => `<button type="button" class="as-starter" data-suggest="${esc(text)}" data-kind="${kind}" style="--i:${i}"><span class="as-starter-ico">${icon(KIND_ICON[kind], "i-sm")}</span><span class="as-starter-text"><small>${esc(title)}</small>${esc(text)}</span>${icon("arrow-right", "i-sm as-starter-go")}</button>`).join("")}</div>
+        <div class="kind-chips">${LEVEL_IDS.map(level => {
+          const saved = savedFormat(level);
+          if (!saved) return "";
+          const next = savedFormat(level, true);
+          const title = level[0] + " · Group " + groupFor(level) + " · " + KINDS[saved.kind].label;
+          return `<button type="button" class="chip" data-repeat="${level}" data-next="${!!next}">${esc(title)} · ${next ? "Same format for Unit " + next.source.units[0] : "Repeat format"}</button>`;
+        }).join("")}</div>
         <p class="as-hero-el" lang="el">Γράψτε μου στα αγγλικά ή στα ελληνικά.</p>
       </div>`
     : "";
@@ -206,6 +249,7 @@ function renderPlan() {
     <div class="as-plan-body">
     <div class="st-row col"><span class="st-lbl">What shall I make?</span><div class="as-kinds">${Object.entries(KINDS).map(([k, v]) => `<button type="button" class="as-kind${p.kind === k ? " active" : ""}" data-kind="${k}">${icon(KIND_ICON[k], "i-sm")}<span>${esc(kindLabel[k] || v.label)}</span></button>`).join("")}</div></div>
     <div class="st-row col"><span class="st-lbl">For which class?</span><div class="as-levels">${LEVEL_IDS.map((id) => `<button type="button" class="as-level${p.levelId === id ? " active" : ""}" data-level="${id}" style="--lvl:${LEVEL_COLORS[id]}" title="${esc(CLASS_PROFILES[id].label)} · ${esc(CLASS_PROFILES[id].cefr)}">${esc(CLASS_PROFILES[id].label[0])}</button>`).join("")}</div></div>
+    ${p.levelId ? `<button type="button" class="btn btn-secondary btn-sm" data-teach-edit>${icon("sparkles", "i-sm")}Group ${groupFor(p.levelId)} · ${OPTIONS.support[teachingFor(p.levelId).support]} · ${OPTIONS.goal[teachingFor(p.levelId).goal]} · Edit</button>` : ""}
     <div class="st-row col"><span class="st-lbl">Based on</span>
       <div class="kind-chips">
         <button type="button" class="chip${src.kind === "unit" ? " active" : ""}" data-src="unit">${icon("book", "i-xs")}A coursebook unit</button>
@@ -220,6 +264,7 @@ function renderPlan() {
     ${p.kind === "dictation" ? `<div class="st-row col"><span class="st-lbl">Dictation style</span><div class="kind-chips">${Object.entries(DICTATION_STYLES).map(([k, v]) => `<button type="button" class="chip${(p.style || "classic") === k ? " active" : ""}" data-style="${k}">${esc(v.label)}</button>`).join("")}</div></div>
       <div class="st-row"><span class="st-lbl">How many sentences</span>${stepperHtml("count", p.count || dictationDefaults(p.levelId || "B_SENIOR").count, 3, 15)}</div>` : ""}
     ${wordsBlock(p)}
+    ${p.kind && p.kind !== "worksheet" && src.kind === "unit" ? `<div class="st-switches">${switchHtml("review", "Review earlier words", "Mix in due words from this group's saved material", !!p.review)}</div>` : ""}
     ${isTest ? `<div class="st-row"><span class="st-lbl">Questions in each part</span>${stepperHtml("items", p.items || 0, 0, 12).replace(/<b>0<\/b>/, "<b>Auto</b>")}</div>` : ""}
     <div class="st-row col"><span class="st-lbl">Grammar <small>(optional)</small></span><div class="gram-chips">${[...extraGrammar, ...grammar].map((g) => `<button type="button" class="chip${p.grammar?.includes(g) ? " active" : ""}" data-grammar="${esc(g)}">${esc(g)}</button>`).join("")}</div></div>
     <div class="st-row"><span class="st-lbl">Difficulty</span>${segHtml("difficulty", Object.entries(DIFFICULTY).map(([k, v]) => [k, v.label.replace("Right for the class", "Just right")]), p.difficulty || "level")}</div>
@@ -350,8 +395,9 @@ function onPlanClick(e) {
   if (!p) return;
   const b = e.target.closest("button");
   if (!b) return;
+  if (b.hasAttribute("data-teach-edit")) { actions.openSettings({ tab: "teaching", levelId: p.levelId }); return; }
   if (b.dataset.kind) p.kind = b.dataset.kind;
-  if (b.dataset.level) { p.levelId = b.dataset.level; p.greek = ["A_SENIOR", "B_SENIOR", "C_SENIOR"].includes(p.levelId); }
+  if (b.dataset.level) { p.levelId = b.dataset.level; p.greek = greekDefault(p.levelId); }
   if (b.dataset.src) p.source = b.dataset.src === "unit" ? { kind: "unit", bookId: p.source?.bookId || context().bookId || "CPP1", units: p.source?.units?.length ? p.source.units : [context().unit || 1] } : { kind: "topic", topic: p.grammar?.join(", ") || "" };
   if (b.dataset.book) p.source = { ...p.source, bookId: b.dataset.book };
   if (b.dataset.unit) {
@@ -471,7 +517,8 @@ async function withReview(p, pk) {
   pk = pk || { keep: true, own: [] };
   const mem = classMemoryFor(p.levelId);
   const have = [...(pk.own || []), ...(pk.picked || []).map((english) => ({ english }))];
-  const add = reviewWords(mem, { exclude: have, n: p.kind === "dictation" ? 4 : 6 });
+  const current = p.source?.kind === "unit" ? { bookId: p.source.bookId, unit: Math.min(...p.source.units) } : null;
+  const add = reviewWords(mem, { current, exclude: have, n: p.kind === "dictation" ? 4 : 6 });
   if (!add.length) { toast(mem.items ? "No earlier words are due for review yet for this class." : "Nothing saved for this class yet, so there are no earlier words to review.", "info", { ms: 3200 }); return pk; }
   toast(`Review words added: ${add.map((w) => w.english).join(", ")}.`, "ok", { ms: 3200 });
   return { ...pk, own: [...(pk.own || []), ...add.map((w) => ({ english: w.english, greek: w.greek || "" }))] };
@@ -504,6 +551,8 @@ async function make(generate) {
 /** Worksheets: a coursebook unit loads its words into Steps 1–2; a topic becomes a freeform brief. */
 async function makeWorksheets(p, generate) {
   state.profileId = p.levelId;
+  state.ex.tune = { ...state.ex.tune, level: p.difficulty === "level" ? "class" : p.difficulty || "class" };
+  if (state.plan) state.plan = { ...state.plan, tune: { ...state.ex.tune } };
   if (p.source?.kind === "unit") {
     state.source = "cpp";
     state.inputMode = "structured";
