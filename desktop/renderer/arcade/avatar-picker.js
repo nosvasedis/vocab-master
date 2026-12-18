@@ -1,6 +1,7 @@
 /* Lingo Arcade — the avatar picker (a child's character and colour) and the crest picker (a team's mascot, colour,
    badge shape and name). Both save straight into the class (onChange → the arcade stores vm_classes). The avatar
-   picker steps through the class with ‹ › so a teacher can dress everyone in one go. */
+   picker steps through the class with ‹ › so a teacher can dress everyone in one go. Used by Settings → Students &
+   teams (js/roster-ui.js): onClosed when it has gone; ownEscape: Esc closes the picker, not what is under it. */
 import { AVATARS, SHELVES, onShelf, COLORS, TEAM_MASCOTS, CREST_SHAPES, playerLook, teamCrest, setTeamCrest, takenAvatars, avatarDisc, crestBadge } from "./avatars.js";
 import { sparks, pop } from "./showtime.js";
 
@@ -86,14 +87,15 @@ export function openAvatarPicker(o) {
   function close() {
     window.removeEventListener("keydown", onKey, true);
     el.classList.add("out");
-    setTimeout(() => el.remove(), 180);
+    setTimeout(() => { el.remove(); o.onClosed?.(); }, 180);
   }
 
   const onKey = (e) => {
     if (!el.isConnected) { window.removeEventListener("keydown", onKey, true); return; }
     if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
     else if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
-    else if (e.key === "Enter") { e.preventDefault(); close(); }
+    else if (e.key === "Enter" && e.target?.tagName !== "INPUT") { e.preventDefault(); close(); }
+    else if (e.key === "Escape" && o.ownEscape) { e.preventDefault(); e.stopImmediatePropagation(); close(); }
   };
   window.addEventListener("keydown", onKey, true);
   el.addEventListener("arc-close", () => window.removeEventListener("keydown", onKey, true));
@@ -170,11 +172,12 @@ export function openCrestPicker(o) {
   function close() {
     window.removeEventListener("keydown", onKey, true);
     el.classList.add("out");
-    setTimeout(() => el.remove(), 180);
+    setTimeout(() => { el.remove(); o.onClosed?.(); }, 180);
   }
   const onKey = (e) => {
     if (!el.isConnected) { window.removeEventListener("keydown", onKey, true); return; }
     if (e.key === "Enter") { e.preventDefault(); close(); }
+    else if (e.key === "Escape" && o.ownEscape) { e.preventDefault(); e.stopImmediatePropagation(); close(); }
   };
   window.addEventListener("keydown", onKey, true);
   el.addEventListener("arc-close", () => window.removeEventListener("keydown", onKey, true));

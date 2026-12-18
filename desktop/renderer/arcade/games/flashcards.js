@@ -8,6 +8,8 @@ export default {
   description: "Flip giant cards, say the word, then sort them into “know it” and “still learning”.",
   tags: ["Whole class", "Speaking", "Warm-up"],
   minWords: 1,
+  scored: false, // the class sorts the cards; nobody scores points
+  modes: ["class"],
   create(ctx) {
     const { stage, esc, svg, sfx, speak, pic, fx } = ctx;
     let deck = ctx.deck;

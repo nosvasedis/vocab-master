@@ -241,6 +241,12 @@ const TABOO_STOPWORDS = new Set([
   "the", "and", "for", "with", "you", "your", "are", "was", "his", "her", "its", "our", "their", "from", "into",
   "onto", "about", "this", "that", "these", "those", "some", "any", "have", "has", "had", "can", "will", "very",
   "not", "but", "out", "off", "all", "too", "one", "get", "got", "make", "made", "take", "took", "something",
+  // Small words that are no help to forbid (2026-12-18: "in common" forbade "lot" and "other").
+  "lot", "lots", "other", "others", "what", "when", "where", "which", "who", "how", "there", "here", "they", "them",
+  "then", "than", "she", "him", "has", "does", "did", "let", "lets", "let's", "yes", "now", "just", "also", "like",
+  "look", "use", "very", "much", "many", "more", "most", "well", "good", "nice", "big", "small", "little", "today",
+  "people", "thing", "things", "want", "wants", "say", "says", "said", "tell", "please", "isn't", "don't", "it's",
+  "i'm", "can't", "are", "were", "been", "being", "is",
 ]);
 
 /** Forbidden words for Taboo: the word family first, then collocation partners, then other deck words. */
@@ -252,6 +258,9 @@ export function buildTabooCard(target, deck = [], count = 3) {
     const clean = String(token || "").toLowerCase().replace(/[^a-z' -]/g, "").trim();
     if (!clean || clean.length < 3 || TABOO_STOPWORDS.has(clean)) return;
     if (clean === t || clean.startsWith(stem) || t.includes(clean)) return;
+    // One of a family is enough ("family", not "family" and "families").
+    const root = (w) => w.slice(0, Math.max(4, Math.min(w.length, 6) - 1));
+    if ([...words].some((w) => root(w) === root(clean) || w.startsWith(clean) || clean.startsWith(w))) return;
     words.add(clean);
   };
   englishParts(target.synonyms).forEach(add);

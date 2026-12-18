@@ -1,7 +1,7 @@
 /* ══════════════════════════════════════════════════════════════════
    Lingo Arcade — Velvet Atelier Smartboard Stage
    ══════════════════════════════════════════════════════════════════ */
-.arcade {
+.arcade, .arcade-skin {
   --ink: #f4f6fb;
   --ink-2: #b4bfd6;
   --ink-3: #7c89a6;
@@ -17,6 +17,9 @@
   --bad: #fb7185;
   --gold: #fbbf24;
   --teal: #14b8a6;
+}
+.arcade-skin { color: var(--ink); font-family: var(--font-ui); }
+.arcade {
   position: fixed; inset: 0; z-index: 320;
   display: flex; flex-direction: column;
   color: var(--ink);
@@ -1639,3 +1642,147 @@ button.fd-slot:has(.fd-hint) { gap: 18px; }
 }
 
 .dp-pg { align-self: flex-start; margin-top: 4px; font: 700 9.5px/1 var(--font-ui); opacity: .55; font-variant-numeric: tabular-nums; }
+
+/* ══════════════════════════════════════════════════════════════════
+   v6 (2026-12-18) — one colour system for every button, label and ribbon.
+   Buttons say what they do by colour, the same everywhere:
+     primary  teal   — the one next step on a screen (Play, Start, Next)
+     know     green  — "right / we know it"        miss  rose  — "not quite"
+     learn    amber  — "still learning"            ghost glass — everything else (Skip, Hint, Pause…)
+   Game colours stay on the game's own art (card stripe, emblem, title screen), never on its buttons.
+   Labels are quiet text, not yellow pills.
+   ══════════════════════════════════════════════════════════════════ */
+.arcade, .arcade-skin {
+  --c-primary-1: #5eead4; --c-primary-2: #14b8a6; --c-primary-3: #0f766e; --c-primary-ink: #042f2e;
+  --c-know-1: #6ee7b7; --c-know-2: #10b981; --c-know-3: #047857; --c-know-ink: #052e1f;
+  --c-learn-1: #fde68a; --c-learn-2: #f59e0b; --c-learn-3: #b45309; --c-learn-ink: #3a2100;
+  --c-miss-1: #fda4af; --c-miss-2: #f43f5e; --c-miss-3: #be123c; --c-miss-ink: #3f0613;
+  --c-ghost: rgba(255, 255, 255, 0.075); --c-ghost-hover: rgba(255, 255, 255, 0.13); --c-ghost-line: rgba(255, 255, 255, 0.16);
+}
+.arc-btn { color: var(--ink); background: var(--c-ghost); border: 1px solid var(--c-ghost-line); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+.arc-btn:hover:not(:disabled) { background: var(--c-ghost-hover); border-color: rgba(255, 255, 255, 0.26); box-shadow: 0 5px 0 rgba(0, 0, 0, 0.34), 0 10px 22px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+.arc-btn.ghost { background: var(--c-ghost); }
+.arc-btn kbd { font: 700 11px var(--font-ui); padding: 1px 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.18); border: 1px solid rgba(0, 0, 0, 0.12); color: inherit; opacity: 0.8; }
+.arc-btn.ghost kbd, .arc-btn:not(.primary):not(.know):not(.learn):not(.miss) kbd { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.16); }
+.arc-btn.primary, .arc-btn.know, .arc-btn.learn, .arc-btn.miss { border-color: rgba(255, 255, 255, 0.32); }
+.arc-btn.primary { --b1: var(--c-primary-1); --b2: var(--c-primary-2); --b3: var(--c-primary-3); color: var(--c-primary-ink); }
+.arc-btn.know { --b1: var(--c-know-1); --b2: var(--c-know-2); --b3: var(--c-know-3); color: var(--c-know-ink); }
+.arc-btn.learn { --b1: var(--c-learn-1); --b2: var(--c-learn-2); --b3: var(--c-learn-3); color: var(--c-learn-ink); }
+.arc-btn.miss { --b1: var(--c-miss-1); --b2: var(--c-miss-2); --b3: var(--c-miss-3); color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25); }
+.arc-btn:is(.primary, .know, .learn, .miss) {
+  background: linear-gradient(180deg, var(--b1) 0%, var(--b2) 62%);
+  box-shadow: 0 5px 0 var(--b3), 0 12px 26px color-mix(in srgb, var(--b2) 34%, transparent), inset 0 1.5px 0 rgba(255, 255, 255, 0.5);
+}
+.arc-btn:is(.primary, .know, .learn, .miss):hover:not(:disabled) {
+  background: linear-gradient(180deg, var(--b1) 0%, var(--b2) 62%); filter: brightness(1.06);
+  box-shadow: 0 7px 0 var(--b3), 0 16px 34px color-mix(in srgb, var(--b2) 44%, transparent), inset 0 1.5px 0 rgba(255, 255, 255, 0.55);
+}
+.arc-btn:is(.primary, .know, .learn, .miss):active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 var(--b3), 0 6px 14px color-mix(in srgb, var(--b2) 30%, transparent); }
+.arc-btn.sm:is(.primary, .know, .learn, .miss) { box-shadow: 0 3px 0 var(--b3), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+.arc-btn.danger { color: #ffe4e6; background: rgba(244, 63, 94, 0.16); border-color: rgba(251, 113, 133, 0.55); }
+
+/* Segmented controls (modes, round length, tiles…) and the hub's filter bar share one look. */
+.arc-seg button.on, .hub-fbtn.on {
+  color: #0b0f18; background: linear-gradient(180deg, #fffdf8, #ebe6da); border-color: transparent;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32), inset 0 1px 0 #fff;
+}
+.hub-fbtn { height: 36px; }
+
+/* Quiet labels instead of yellow pills. */
+.hub-kicker, .hp-pill, .gc-badge {
+  height: auto; padding: 0; border: 0; background: none; border-radius: 0;
+  font: 750 11.5px var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase;
+}
+.hub-kicker { color: #5eead4; }
+.hp-pill { color: #fcd34d; }
+.gc-badge { color: #fda4af; gap: 8px; }
+.gc-best {
+  display: inline-flex; flex-direction: column; align-items: flex-end; gap: 1px; padding: 0; border: 0; background: none; border-radius: 0;
+  font: 650 12.5px/1.25 var(--font-ui); text-align: right; color: color-mix(in srgb, var(--g1) 45%, #fff);
+}
+.gc-best small { font: 700 10px var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+
+/* Every Play button is the same teal primary; the game's colour stays on its stripe and emblem. */
+.gc-play, .game-card.featured .gc-play {
+  color: var(--c-primary-ink);
+  background: linear-gradient(180deg, var(--c-primary-1), var(--c-primary-2) 62%);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow: 0 4px 0 var(--c-primary-3), 0 8px 20px rgba(20, 184, 166, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.game-card.featured .gc-play { height: 50px; padding: 0 24px; }
+.game-card.locked .gc-play { color: var(--ink-3); background: var(--panel-2); border-color: var(--line); box-shadow: none; }
+.game-card::before { height: 3px; opacity: 1; }
+.game-card.featured::before { background: linear-gradient(90deg, #6366f1, #f43f5e); }
+.hub-group h2 { color: var(--ink) !important; }
+.hg-num { color: var(--ink-3); }
+
+/* The deck's pictures: a calm row instead of a scrolling ribbon. */
+.hhd-pics { display: flex; flex-wrap: wrap; gap: 6px; }
+.hhd-pics span { flex: none; width: 40px; height: 40px; display: grid; place-items: center; font-size: 24px; border-radius: 11px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.07); }
+.hhd-pics img.vpic { width: 30px; height: 30px; vertical-align: 0; }
+.hhd-pics .hhd-more { width: auto; padding: 0 10px; font: 700 13px var(--font-ui); color: var(--ink-2); }
+
+/* Turn banners: one dark pill with the team's colour as its edge (no chip-in-a-tinted-chip). */
+.turn-banner {
+  background: rgba(11, 15, 24, 0.66); border: 1.5px solid color-mix(in srgb, var(--team) 75%, transparent);
+  box-shadow: 0 6px 22px color-mix(in srgb, var(--team) 24%, transparent), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  color: var(--ink); padding: 6px 16px 6px 8px;
+}
+.turn-banner > span:not(.who-chip):not(.who-team):not(.who-for) { color: var(--ink-2); font-size: 0.92em; }
+.who-chip { background: color-mix(in srgb, var(--team) 30%, #121826); border-color: color-mix(in srgb, var(--team) 70%, transparent); }
+
+/* Who's playing (the hub): today's class, who's away, the teams. Editing lives in Settings → Students & teams. */
+.ht-class { gap: 10px; }
+.ht-chip {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 4px; border-radius: 99px;
+  color: var(--ink); font: 650 14px var(--font-ui); cursor: pointer;
+  background: color-mix(in srgb, var(--team) 16%, rgba(255, 255, 255, 0.03)); border: 1.5px solid color-mix(in srgb, var(--team) 42%, transparent);
+  transition: transform 150ms var(--spring), background 150ms, opacity 150ms, filter 150ms;
+}
+.ht-chip:hover { transform: translateY(-1px); background: color-mix(in srgb, var(--team) 26%, rgba(255, 255, 255, 0.04)); }
+.ht-chip b { font-weight: 650; }
+.ht-chip.away { opacity: 0.55; filter: grayscale(0.85); border-style: dashed; }
+.ht-chip.away b { text-decoration: line-through; text-decoration-thickness: 2px; }
+.hc-tag { font: 700 10px var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); color: var(--ink-2); }
+.ht-teambar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ht-avtip { color: var(--ink-3); font-size: 12.5px; margin-right: auto; }
+.ht-cols { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 980px) { .ht-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ht-col { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 18px; background: color-mix(in srgb, var(--team) 8%, rgba(255, 255, 255, 0.02)); border: 1px solid color-mix(in srgb, var(--team) 32%, transparent); }
+.ht-col .ht-name { display: flex; align-items: center; gap: 10px; height: auto; padding: 0; border: 0; background: none; }
+.ht-col .ht-name b { font: 700 19px var(--font-play); color: color-mix(in srgb, var(--team) 35%, #fff); }
+.ht-col .ht-count { margin-left: auto; color: var(--ink-3); font: 600 12.5px var(--font-ui); }
+.ht-start { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; color: var(--ink-2); font-size: 14px; }
+.ht-link { color: #5eead4; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.ht-sel select { height: 38px; min-width: 220px; border-radius: 11px; border: 1px solid var(--line-strong); background: rgba(0, 0, 0, 0.28); color: var(--ink); font: 650 14px var(--font-ui); padding: 0 12px; }
+.ht-sel select option { color: #1b1640; }
+
+/* Title screens: the start button is warm paper on every game's colour, so it always reads. */
+.sx-go { color: #14112e; background: linear-gradient(180deg, #fffdf8, #f1ebdd); box-shadow: 0 7px 0 rgba(0, 0, 0, 0.35), 0 18px 48px rgba(0, 0, 0, 0.35), inset 0 1.5px 0 #fff; animation: sx-step 600ms 1550ms var(--spring) both; }
+.sx-go:active { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.3); }
+.sx-go kbd { color: #14112e; background: rgba(20, 17, 46, 0.08); border-color: rgba(20, 17, 46, 0.14); }
+
+/* Hot Seat: forbidden words read as a warning, not as crossed-out words. */
+.ts-no { text-decoration: none !important; }
+
+/* Announcement band ("Time's up!", "Double points!"): a level, solid band with crisp text, no skew or moving stripes. */
+.sx-band {
+  left: 0; right: 0; height: min(52%, 360px); transform: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 82%, #0b0f18) 0%, color-mix(in srgb, var(--c) 58%, #0b0f18) 100%);
+  border-block: 2px solid color-mix(in srgb, var(--c) 45%, #fff);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.5), 0 0 120px color-mix(in srgb, var(--c) 40%, transparent);
+  animation: sx-band-open 460ms var(--ease-out) both;
+}
+.sx-band::after { background: radial-gradient(60% 120% at 50% 0%, rgba(255, 255, 255, 0.16), transparent 70%); animation: none; }
+.sx-ann.out .sx-band { animation: sx-band-close 380ms var(--ease) both; }
+@keyframes sx-band-open { from { transform: scaleY(0); opacity: 0.4; } to { transform: none; opacity: 1; } }
+@keyframes sx-band-close { to { transform: scaleY(0); opacity: 0; } }
+.sx-ann-kick { color: #fff; opacity: 0.9; }
+.sx-ann-title { text-shadow: 0 5px 0 rgba(0, 0, 0, 0.3); }
+
+/* Podium: the place sits on the bar's top edge; the bar shows only the points. */
+.fin2 .pod-bar { justify-content: center; padding-top: 12px; }
+.fin2 .pod-place { position: absolute; top: 0; left: 50%; translate: -50% -50%; width: 30px; height: 30px; font-size: 15px; background: #1b2233; color: var(--ink); border: 2px solid color-mix(in srgb, var(--team) 60%, #fff); }
+.fin2 .pod.first .pod-place { border-color: #fff3b0; }
+.fin2 .pod-name { margin-bottom: 12px; }
+.ht-col .ht-name .ht-count { align-self: center; margin-top: 0; position: static; display: inline; }

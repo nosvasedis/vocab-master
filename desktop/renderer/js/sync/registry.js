@@ -7,6 +7,7 @@
 export const SYNCED = {
   lingo_maker_saves: { kind: "list", id: "id", label: "Saved worksheets", newestFirst: "savedAt" },
   vm_classes: { kind: "list", id: "id", label: "Classes" },
+  vm_turns_v1: { kind: "object", label: "Fair turns in games, by class" },
   vm_studio_docs_v1: { kind: "list", id: "id", label: "Tests and dictations", newestFirst: "savedAt" },
   vm_arcade_decks: { kind: "list", id: "id", label: "Saved word decks", newestFirst: "at" },
   vm_arcade_played: { kind: "object", label: "Words played recently" },
