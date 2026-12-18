@@ -138,14 +138,19 @@ let irCache = null;
 function impulse(c) {
   const sr = c.sampleRate;
   if (irCache?.sampleRate === sr) return irCache;
-  const len = Math.floor(sr * 0.9);
+  const len = Math.floor(sr * 0.92);
   const ir = c.createBuffer(1, len, sr);
   const d = ir.getChannelData(0);
   let seed = 98765;
+  let lp = 0;
   for (let i = 0; i < len; i++) {
     seed = (seed * 1103515245 + 12345) & 0x7fffffff;
     const n = seed / 0x3fffffff - 1;
-    d[i] = n * (1 - i / len) ** 3.2 * (i < sr * 0.012 ? i / (sr * 0.012) : 1);
+    // Gentle progressive high-frequency damping so the room tail sounds like warm wood, not bright hiss.
+    const damp = 0.22 + 0.55 * (1 - i / len);
+    lp = lp + damp * (n - lp);
+    const attack = i < sr * 0.014 ? i / (sr * 0.014) : 1;
+    d[i] = lp * (1 - i / len) ** 3.1 * attack;
   }
   irCache = ir;
   return ir;
@@ -301,36 +306,36 @@ export function soundStats() {
 /** Interface sounds for the app shell (Settings → "Interface sounds"). */
 export const ui = new Proxy({}, { get: (_, name) => (opts) => play(String(name), opts) });
 
-/** Game and lesson effects (Settings / toolbar → "Sound effects"). */
+/** Game and lesson effects (Settings / toolbar → "Sound effects"). Accepts optional { gain, rate }. */
 export const sfx = {
-  tap: () => play("tap"),
-  hover: () => play("hover"),
-  flip: () => play("flip"),
-  pop: () => play("pop"),
-  wordPop: () => play("wordPop"),
-  correct: () => play("correct"),
-  wrong: () => play("wrong"),
-  match: () => play("match"),
-  tick: () => play("tick"),
-  urgent: () => play("urgent"),
-  whoosh: () => play("whoosh"),
-  back: () => play("back"),
-  buzzer: () => play("buzzer"),
-  win: () => play("win"),
-  points: () => play("points"),
-  pointsDown: () => play("pointsDown"),
-  star: () => play("star"),
-  enter: () => play("enter"),
-  exit: () => play("exit"),
-  intro: () => play("intro"),
-  swoosh: () => play("swoosh"),
-  count: () => play("count"),
-  go: () => play("go"),
-  turn: () => play("turn"),
-  drumroll: () => play("drumroll"),
-  fanfare: () => play("fanfare"),
-  reveal: () => play("reveal"),
-  sparkle: () => play("sparkle"),
+  tap: (o) => play("tap", o),
+  hover: (o) => play("hover", o),
+  flip: (o) => play("flip", o),
+  pop: (o) => play("pop", o),
+  wordPop: (o) => play("wordPop", o),
+  correct: (o) => play("correct", o),
+  wrong: (o) => play("wrong", o),
+  match: (o) => play("match", o),
+  tick: (o) => play("tick", o),
+  urgent: (o) => play("urgent", o),
+  whoosh: (o) => play("whoosh", o),
+  back: (o) => play("back", o),
+  buzzer: (o) => play("buzzer", o),
+  win: (o) => play("win", o),
+  points: (o) => play("points", o),
+  pointsDown: (o) => play("pointsDown", o),
+  star: (o) => play("star", o),
+  enter: (o) => play("enter", o),
+  exit: (o) => play("exit", o),
+  intro: (o) => play("intro", o),
+  swoosh: (o) => play("swoosh", o),
+  count: (o) => play("count", o),
+  go: (o) => play("go", o),
+  turn: (o) => play("turn", o),
+  drumroll: (o) => play("drumroll", o),
+  fanfare: (o) => play("fanfare", o),
+  reveal: (o) => play("reveal", o),
+  sparkle: (o) => play("sparkle", o),
 };
 
 /* ── Text-to-speech (system voice) ───────────────────────────────── */

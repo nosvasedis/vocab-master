@@ -15,13 +15,27 @@ const KINDS = [
   ["all", "Everything", "library"],
   ["unit", "Worksheets", "file"],
   ["test", "Tests", "clipboard"],
-  ["dictation", "Read-aloud dictations", "mic"],
+  ["dictation", "Dictations", "mic"],
 ];
 let kind = "all";
+let layout = "grid";
 
 export function initLibrary() {
   $("libSearch").addEventListener("input", renderLibrary);
   $("libLevel").addEventListener("change", renderLibrary);
+  $("libSort")?.addEventListener("change", renderLibrary);
+  $("btnLibNew")?.addEventListener("click", () => actions.go("setup"));
+  $("libViewSeg")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-lib-view]");
+    if (!b) return;
+    layout = b.dataset.libView;
+    $("libViewSeg").querySelectorAll("[data-lib-view]").forEach((el) => {
+      const on = el.dataset.libView === layout;
+      el.classList.toggle("on", on);
+      el.setAttribute("aria-pressed", String(on));
+    });
+    $("libraryGrid").classList.toggle("is-list", layout === "list");
+  });
   $("libTabs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-lib-kind]");
     if (!b) return;
@@ -36,6 +50,14 @@ export function initLibrary() {
     e.target.value = "";
   });
   $("libraryGrid").addEventListener("click", (e) => {
+    if (e.target.closest("[data-lib-reset]")) {
+      kind = "all";
+      $("libSearch").value = "";
+      $("libLevel").value = "";
+      if ($("libSort")) $("libSort").value = "newest";
+      renderLibrary();
+      return;
+    }
     const card = e.target.closest("[data-id]");
     const btn = e.target.closest("[data-act]");
     if (!card || !btn) return;
@@ -82,13 +104,16 @@ export function updateLibraryCount() {
 function cardHtml(it, i) {
   const p = CLASS_PROFILES[it.level];
   const base = `class="lib-card" data-id="${esc(it.id)}" data-type="${it.type}" style="--lvl:${LEVEL_COLORS[it.level] || "var(--brand)"};animation-delay:${Math.min(i, 12) * 35}ms"`;
-  const kindChip = { unit: [icon("file", "i-xs"), "Worksheets"], test: [icon("clipboard", "i-xs"), "Test"], dictation: [icon("mic", "i-xs"), "Dictation"] }[it.type];
+  const kindChip = { unit: [icon("file", "i-xs"), "Worksheet unit"], test: [icon("clipboard", "i-xs"), "Test"], dictation: [icon("mic", "i-xs"), "Dictation"] }[it.type];
   const top = `<div class="lib-top">
-      <span class="lc-letter">${esc((p?.label || "?").charAt(0))}</span>
-      <div class="lib-title"><strong title="${esc(it.title)}">${esc(it.title)}</strong><span>${esc(it.sub)}</span></div>
-      <span class="lib-kind ${it.type}">${kindChip[0]}${kindChip[1]}</span>
+      <span class="lc-letter" title="${esc(p?.label || "")}">${esc((p?.label || "?").charAt(0))}</span>
+      <div class="lib-title">
+        <span class="lib-kind ${it.type}">${kindChip[0]}${kindChip[1]}</span>
+        <strong title="${esc(it.title)}">${esc(it.title)}</strong>
+        <span class="lib-sub">${esc(it.sub)}</span>
+      </div>
     </div>`;
-  const words = it.words.length ? `<div class="lib-words">${it.words.slice(0, 7).map((w) => `<span>${esc(w)}</span>`).join("")}${it.words.length > 7 ? `<span>+${it.words.length - 7}</span>` : ""}</div>` : "";
+  const words = it.words.length ? `<div class="lib-words">${it.words.slice(0, 7).map((w) => `<span>${esc(w)}</span>`).join("")}${it.words.length > 7 ? `<span data-more>+${it.words.length - 7}</span>` : ""}</div>` : "";
   let meta;
   if (it.type === "unit") {
     meta = `<span>${plural(it.words.length, "word")}</span>`;
@@ -101,11 +126,11 @@ function cardHtml(it, i) {
     meta = `<span>${plural(sec.sentences?.length || 0, "sentence")}</span>`;
   }
   const actionsHtml = it.type === "unit"
-    ? `<button type="button" class="btn btn-primary btn-sm" data-act="open">${icon("eye", "i-sm")}Open</button><button type="button" class="btn btn-secondary btn-sm" data-act="words">${icon("list", "i-sm")}Edit words</button>`
+    ? `<button type="button" class="btn btn-primary btn-sm" data-act="open">${icon("eye", "i-sm")}Open</button><button type="button" class="btn btn-ghost btn-sm" data-act="words" data-tip="Edit the word list">${icon("list", "i-sm")}Words</button>`
     : `<button type="button" class="btn btn-primary btn-sm" data-act="open">${icon("eye", "i-sm")}Open</button>`;
   return `<article ${base}>${top}${words}
-      <div class="lib-meta">${meta}<span>·</span><span>${esc(timeAgo(it.savedAt))}</span></div>
-      <div class="lib-actions">${actionsHtml}<button type="button" class="icon-btn" data-act="project" data-tip="Show it on the projector" aria-label="Show on the projector">${icon("monitor", "i-sm")}</button><button type="button" class="icon-btn danger" data-act="delete" data-tip="Delete" aria-label="Delete">${icon("trash", "i-sm")}</button></div>
+      <div class="lib-meta">${meta}<span class="lib-when">${icon("clock", "i-xs")}${esc(timeAgo(it.savedAt))}</span></div>
+      <div class="lib-actions">${actionsHtml}<span class="spacer"></span><button type="button" class="icon-btn" data-act="project" data-tip="Show it on the projector" aria-label="Show on the projector">${icon("monitor", "i-sm")}</button><button type="button" class="icon-btn danger" data-act="delete" data-tip="Delete" aria-label="Delete">${icon("trash", "i-sm")}</button></div>
     </article>`;
 }
 
@@ -113,14 +138,32 @@ export function renderLibrary() {
   const all = allItems();
   const q = $("libSearch").value.trim().toLowerCase();
   const lvl = $("libLevel").value;
+  const sort = $("libSort")?.value || "newest";
   const count = (k) => (k === "all" ? all.length : all.filter((x) => x.type === k).length);
+  const summary = $("libSummary");
+  if (summary) {
+    if (!all.length) {
+      summary.textContent = "Every worksheet unit, test and read-aloud dictation you make is saved here automatically.";
+    } else {
+      const parts = [
+        count("unit") && plural(count("unit"), "worksheet unit"),
+        count("test") && plural(count("test"), "test"),
+        count("dictation") && plural(count("dictation"), "read-aloud dictation"),
+      ].filter(Boolean);
+      const last = all[0]?.savedAt ? ` · last saved ${timeAgo(all[0].savedAt)}` : "";
+      summary.textContent = `${parts.join(", ")} on this computer${last}.`;
+    }
+  }
   $("libTabs").innerHTML = KINDS.map(([k, label, ico]) => `<button type="button" class="lib-tab${kind === k ? " active" : ""}" data-lib-kind="${k}" aria-pressed="${kind === k}">${icon(ico, "i-sm")}${label}<small>${count(k)}</small></button>`).join("");
+  $("libraryGrid").classList.toggle("is-list", layout === "list");
   const list = all.filter((it) => {
     if (kind !== "all" && it.type !== kind) return false;
     if (lvl && it.level !== lvl) return false;
     if (!q) return true;
     return `${it.title} ${it.sub} ${it.words.join(" ")}`.toLowerCase().includes(q);
   });
+  if (sort === "oldest") list.sort((a, b) => new Date(a.savedAt || 0) - new Date(b.savedAt || 0));
+  else if (sort === "az") list.sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" }));
   const grid = $("libraryGrid");
   if (!all.length) {
     grid.innerHTML = `<div class="empty" style="grid-column:1/-1">
@@ -133,7 +176,7 @@ export function renderLibrary() {
     return;
   }
   if (!list.length) {
-    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="empty-art">${icon("search")}</div><h3>Nothing matches</h3><p>Try another search, class or tab.</p></div>`;
+    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="empty-art">${icon("search")}</div><h3>Nothing matches</h3><p>Try another search, class or tab.</p><button type="button" class="btn btn-secondary btn-sm" data-lib-reset>${icon("rotate", "i-sm")}Reset filters</button></div>`;
     return;
   }
   grid.innerHTML = list.map(cardHtml).join("");

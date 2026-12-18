@@ -104,17 +104,18 @@ const BASS_STEPS = new Set([0, 3, 6, 8, 11, 14]);           // syncopated groove
 
 /* Patterns are 16 steps per bar. */
 const SONGS = {
-  // Bright, bouncy lobby loop: C – Am – F – G.
+  // Bright, warm D Major / Lydian lobby groove: D – Bm – G – A (matches Paper & Tine).
   lobby: {
-    bpm: 104,
-    bars: [[48, 52, 55], [45, 48, 52], [41, 45, 48], [43, 47, 50]],
+    bpm: 106,
+    bars: [[50, 54, 57], [47, 50, 54], [43, 47, 50], [45, 49, 52]],
     step(b, t, s, bar) {
       const chord = this.bars[bar % 4];
-      if (s % 4 === 0) note(b, hz(chord[0] - 12), t, { dur: 0.22, type: "sine", gain: 0.2 });
-      if (s % 4 === 2) note(b, hz(chord[0]), t, { dur: 0.1, type: "triangle", gain: 0.07 });
-      if (s === 4 || s === 12) chord.forEach((m) => note(b, hz(m + 12), t, { dur: 0.16, type: "triangle", gain: 0.045 }));
-      if (!b.light && [0, 3, 6, 10, 13].includes(s)) note(b, hz(chord[(s >> 1) % 3] + 24), t, { dur: 0.09, type: "square", gain: 0.018 });
-      if (s % 2 === 0) hat(b, t, s % 4 === 2 ? 0.05 : 0.025);
+      if (s === 0 || s === 8) kick(b, t, 0.22);
+      if (s % 4 === 0) note(b, hz(chord[0] - 12), t, { dur: 0.24, type: "sine", gain: 0.21 });
+      if (s % 4 === 2) note(b, hz(chord[0]), t, { dur: 0.11, type: "triangle", gain: 0.068 });
+      if (s === 4 || s === 12) chord.forEach((m) => note(b, hz(m + 12), t, { dur: 0.18, type: "triangle", gain: 0.042 }));
+      if (!b.light && [0, 3, 6, 10, 13].includes(s)) mallet(b, hz(chord[(s >> 1) % 3] + 24), t, 0.048, 0.2);
+      if (s % 2 === 0) hat(b, t, s % 4 === 2 ? 0.042 : 0.02);
     },
   },
   // The thinking theme: layers join as the clock runs (see the header).
@@ -221,27 +222,27 @@ function oneShot(fn) {
 }
 
 export const stings = {
-  gong() { oneShot((b, t) => { [98, 147, 196.5, 293].forEach((f, i) => note(b, f, t, { dur: 1.6 - i * 0.2, type: "sine", gain: 0.16 - i * 0.03 })); hat(b, t, 0.08, 0.3); }); },
-  countdown(n) { oneShot((b, t) => note(b, n > 0 ? 660 : 990, t, { dur: n > 0 ? 0.12 : 0.35, type: "triangle", gain: 0.2 })); },
+  gong() { oneShot((b, t) => { [110, 146.8, 220, 293.7].forEach((f, i) => note(b, f, t, { dur: 1.65 - i * 0.2, type: "sine", gain: 0.16 - i * 0.03 })); hat(b, t, 0.075, 0.32); }); },
+  countdown(n) { oneShot((b, t) => { mallet(b, n > 0 ? hz(69) : hz(74), t, 0.18, n > 0 ? 0.16 : 0.42); if (n === 0) mallet(b, hz(81), t + 0.02, 0.12, 0.4); }); },
   drumroll(sec = 2) {
     oneShot((b, t) => {
       for (let k = 0; k < sec * 22; k++) {
         const at = t + k / 22;
-        note(b, 110 + Math.random() * 15, at, { dur: 0.05, type: "triangle", gain: 0.05 + 0.08 * (k / (sec * 22)) });
+        note(b, 110 + Math.random() * 14, at, { dur: 0.05, type: "triangle", gain: 0.05 + 0.08 * (k / (sec * 22)) });
         if (!b.light || k % 2 === 0) hat(b, at, 0.04 + 0.04 * (k / (sec * 22)), 0.03);
       }
     });
   },
   fanfare() {
     oneShot((b, t) => {
-      const seq = [[60, 0], [64, 0.12], [67, 0.24], [72, 0.36], [67, 0.56], [72, 0.68], [76, 0.8]];
-      seq.forEach(([m, at], i) => note(b, hz(m), t + at, { dur: i === seq.length - 1 ? 0.9 : 0.18, type: "triangle", gain: 0.16 }));
-      [48, 55, 60].forEach((m) => note(b, hz(m), t + 0.8, { dur: 1.1, type: "sine", gain: 0.1 }));
+      const seq = [[62, 0], [66, 0.11], [69, 0.22], [74, 0.34], [69, 0.54], [74, 0.66], [78, 0.78]];
+      seq.forEach(([m, at], i) => mallet(b, hz(m), t + at, 0.16, i === seq.length - 1 ? 0.95 : 0.2));
+      [50, 57, 62].forEach((m) => note(b, hz(m), t + 0.78, { dur: 1.15, type: "sine", gain: 0.1 }));
     });
   },
-  /** Everyone has answered (or time's up): a quick rising "ta-da" before the reveal. */
+  /** Everyone has answered (or time's up): a quick rising D-Lydian "ta-da" before the reveal. */
   allIn() {
-    oneShot((b, t) => [67, 71, 74, 79].forEach((m, i) => mallet(b, hz(m), t + i * 0.07, 0.11, 0.35)));
+    oneShot((b, t) => [69, 73, 74, 78].forEach((m, i) => mallet(b, hz(m), t + i * 0.065, 0.11, 0.36)));
   },
-  lock() { oneShot((b, t) => { note(b, 880, t, { dur: 0.06, type: "square", gain: 0.05 }); note(b, 1320, t + 0.05, { dur: 0.08, type: "triangle", gain: 0.08 }); }); },
+  lock() { oneShot((b, t) => { mallet(b, hz(74), t, 0.09, 0.09); mallet(b, hz(81), t + 0.045, 0.11, 0.12); }); },
 };
