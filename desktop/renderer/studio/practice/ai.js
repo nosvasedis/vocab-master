@@ -19,7 +19,7 @@ const FIELD_RULES = {
   gap: '"gap": one natural sentence that uses the word exactly once (an ending like -s/-ed/-ing is fine). It must make sense only with this word, not with the other words of the list.',
   truth: '"truth": { "statement": a short statement about the word’s meaning or use, "true": true or false, "fix": for a false one, the true version }. Mix true and false (about half each). Never a trick about spelling.',
   riddle: '"riddle": a 1–2 sentence riddle a child can solve ("I have a long neck and I eat leaves."). It must NOT contain the word or a form of it.',
-  order: '"order": one short sentence (3 to MAX words) that uses the word, with normal punctuation only at the end.',
+  order: '"order": one short sentence (3 to MAX words) that uses the word, with a single clear word order (avoid interchangeable "A and B" lists) and normal punctuation only at the end.',
   mistake: '"mistake": { "sentence": a short sentence that uses ONE word wrongly (a wrong form, a wrong word often confused with it, or a typical Greek-speaker slip), "wrong": that word exactly as written in the sentence, "right": the correct word, "why": a very short reason for a child }.',
 };
 const SET_RULES = {

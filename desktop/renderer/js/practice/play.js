@@ -14,7 +14,7 @@ import { pointsFor, starsFor, levelOf, TROPHIES } from "../../studio/practice/sc
 import { supportRules } from "../../studio/practice/catalog.js";
 import { mountScreen, OWN_TIME } from "./screens.js";
 import { recordRound, missedOf } from "./records.js";
-import { trophyBadge } from "./art.js";
+import { trophyBadge, flameIcon, heartSvg, starSvg, crownSvg } from "./art.js";
 
 let session = null;
 export const isPlayerOpen = () => !!session;
@@ -95,16 +95,19 @@ export function openPlayer(o) {
     const t = TYPES[item?.type] || {};
     const up = who.current();
     const st = who.stat();
-    const lives = opts.lives > 0 && (who.mode === "solo" || who.mode === "class") ? `<span class="px-hearts" aria-label="${s.lives} hearts left">${Array.from({ length: opts.lives }, (_, k) => `<i class="${k < s.lives ? "on" : ""}">♥</i>`).join("")}</span>` : "";
+    const streakTier = st.streak >= 10 ? 3 : st.streak >= 5 ? 2 : st.streak >= 2 ? 1 : 0;
+    const lives = opts.lives > 0 && (who.mode === "solo" || who.mode === "class") ? `<span class="px-hearts" aria-label="${s.lives} hearts left">${Array.from({ length: opts.lives }, (_, k) => `<i class="${k < s.lives ? "on" : ""}">${heartSvg()}</i>`).join("")}</span>` : "";
     $("[data-hud]").innerHTML = `
       <div class="px-up">${up.badge}<span><small>${esc(up.label)}</small><b>${esc(up.name)}</b></span></div>
       <div class="px-kind"><span class="px-kind-ico">${t.icon || "❓"}</span><span><small>${item?.retry ? "Second chance" : `Question ${Math.min(s.i + 1, s.queue.length)} of ${s.queue.length}`}</small><b>${esc(t.name || "")}</b></span></div>
       <div class="px-stats">
         ${lives}
-        <span class="px-streak${st.streak >= 2 ? " lit" : ""}" title="Right answers in a row">🔥<b>${st.streak}</b></span>
+        <span class="px-streak${streakTier ? ` lit t${streakTier}` : ""}" title="Right answers in a row">${flameIcon(streakTier)}<b>${st.streak}</b></span>
         <span class="px-score" data-score-to><small>Points</small><b data-score>${st.score}</b></span>
         <span class="px-clock" data-clock hidden><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle class="prog" cx="22" cy="22" r="19"/></svg><b data-left></b></span>
       </div>`;
+    root.dataset.combo = String(streakTier);
+    root.dataset.kind = item?.kind || "";
     drawProgress();
     drawSides();
   }
@@ -112,26 +115,46 @@ export function openPlayer(o) {
     $("[data-progress]").innerHTML = s.queue.map((q, k) => `<i class="${k < s.outcome.length ? (s.outcome[k] ? "ok" : "no") : k === s.i ? "now" : ""}${q.retry ? " retry" : ""}"></i>`).join("");
   }
   function drawSides() {
+    const host = $("[data-sides]");
     const list = who.sides();
-    $("[data-sides]").hidden = list.length < 2;
+    host.hidden = list.length < 2;
     if (list.length < 2) return;
-    $("[data-sides]").innerHTML = list.map((x) => `<div class="px-side${x.up ? " up" : ""}" style="--c:${x.color}" data-side="${esc(x.key)}">${x.badge}<span><small>${esc(x.name)}</small><b>${x.score}</b></span></div>`).join("");
+    const same = host.children.length === list.length && list.every((x, k) => host.children[k].dataset.side === x.key);
+    if (!same) {
+      host.innerHTML = list.map((x) => `<div class="px-side${x.up ? " up" : ""}" style="--c:${x.color}" data-side="${esc(x.key)}">${x.badge}<span><small>${esc(x.name)}</small><b>${x.score}</b></span></div>`).join("");
+      return;
+    }
+    list.forEach((x, k) => {
+      const el = host.children[k];
+      el.classList.toggle("up", !!x.up);
+      const b = el.querySelector("b");
+      if (b && b.textContent !== String(x.score)) {
+        b.textContent = String(x.score);
+        fx.pop?.(el, 1.07);
+      }
+    });
   }
 
   /* ── One question ── */
   async function ask() {
     const item = s.queue[s.i];
     s.waiting = false;
+    const stage = $("[data-stage]");
+    const prev = stage.firstElementChild;
+    if (prev && !reduced()) {
+      const anim = prev.animate?.([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(-22px) scale(.97)" }], { duration: 180, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" });
+      if (anim) await anim.finished.catch(() => {});
+      if (session !== s) return;
+    }
     hud();
     if (who.turns) {
       const up = who.current();
       turnToast(root, { html: `${up.badge}<b>${esc(up.name)}</b>${up.team ? `<small>${esc(up.team)}</small>` : ""}`, color: up.color, label: "Your turn" });
       sfx.turn?.();
     }
-    const stage = $("[data-stage]");
-    stage.innerHTML = `<div class="px-card" data-card></div>`;
+    stage.innerHTML = `<div class="px-card" data-card data-kind="${esc(item.kind || "")}"></div>`;
     const card = stage.firstElementChild;
-    card.animate?.([{ opacity: 0, transform: "translateY(18px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: reduced() ? 1 : 340, easing: "cubic-bezier(.16,1,.3,1)" });
+    card.animate?.([{ opacity: 0, transform: "translateX(20px) translateY(8px) scale(.975)" }, { opacity: 1, transform: "none" }], { duration: reduced() ? 1 : 340, easing: "cubic-bezier(.16,1,.3,1)" });
     drawFoot();
     s.startedAt = performance.now();
     s.screen = mountScreen(card, item, {
@@ -208,20 +231,26 @@ export function openPlayer(o) {
     // Missed words come back once at the end (single-word questions only).
     if (opts.second && !r.right && !item.retry && item.words.length === 1 && !s.retried.has(item.words[0])) {
       s.retried.add(item.words[0]);
-      s.queue.push({ ...item, id: `${item.id}r`, retry: true, options: item.options ? [...item.options].sort(() => Math.random() - 0.5) : item.options });
+      s.queue.push({
+        ...item,
+        id: `${item.id}r`,
+        retry: true,
+        options: item.options ? [...item.options].sort(() => Math.random() - 0.5) : item.options,
+        tiles: item.tiles ? [...item.tiles].sort(() => Math.random() - 0.5) : item.tiles,
+      });
     }
     const fb = $("[data-feedback]");
     const scoreEl = $("[data-score-to]");
     if (r.right) {
       sfx.correct?.();
-      fx.burst(r.el || $("[data-card]"), "#34d399", 0.9);
+      fx.burst(r.el || $("[data-card]"), { color: "#34d399", size: 0.9, count: 18 });
       if (points) fx.flyPoints(r.el || $("[data-card]"), who.sideEl(root) || scoreEl, `+${points}`, who.current().color || "#34d399", () => {
         countUp($("[data-score]"), st.score);
         drawSides();
       });
       const cheer = CHEERS[streak];
       if (cheer) setTimeout(() => { fx.cheer(cheer[0], { color: cheer[1], sub: `${streak} in a row` }); sfx.fanfare?.({ gain: 0.6 }); }, 350);
-      fb.innerHTML = `<span class="px-fb ok">${r.almost ? "Almost! Watch the spelling" : pick(["Great!", "Well done!", "Brilliant!", "Yes!", "Super!", "Spot on!"])}</span>`;
+      fb.innerHTML = `<span class="px-fb ok">${r.almost ? "Almost! Watch the spelling" : r.alt ? "Also correct!" : pick(["Great!", "Well done!", "Brilliant!", "Yes!", "Super!", "Spot on!"])}</span>`;
     } else {
       if (r.timeout) sfx.buzzer?.(); else sfx.wrong?.();
       fx.shake($("[data-card]"));
@@ -234,9 +263,13 @@ export function openPlayer(o) {
         hearts[hearts.length - 1]?.classList.replace("on", "lost");
       }
     }
-    root.querySelector(".px-streak")?.classList.toggle("lit", streak >= 2);
-    const sb = root.querySelector(".px-streak b");
-    if (sb) sb.textContent = String(streak);
+    const streakTier = streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 2 ? 1 : 0;
+    const sk = root.querySelector(".px-streak");
+    if (sk) {
+      sk.className = `px-streak${streakTier ? ` lit t${streakTier}` : ""}`;
+      sk.innerHTML = `${flameIcon(streakTier)}<b>${streak}</b>`;
+    }
+    root.dataset.combo = String(streakTier);
     drawProgress();
     s.waiting = true;
     $("[data-hint]").disabled = true;
@@ -308,7 +341,7 @@ export function openPlayer(o) {
     const troBlock = mine?.unlocked?.length ? `<div class="px-res-new"><h3>New trophies</h3><div class="px-res-trophies">${mine.unlocked.map((t, k) => `<div class="px-trophy" style="--i:${k}">${trophyBadge(t, { size: 64 })}<b>${esc(TROPHIES[t].name)}</b><small>${esc(TROPHIES[t].how)}</small></div>`).join("")}</div></div>` : "";
     $("[data-stage]").innerHTML = `<div class="px-results">
       <div class="px-res-head">
-        <div class="px-stars" aria-label="${stars} of 3 stars">${[0, 1, 2].map((k) => `<span class="${k < stars ? "on" : ""}" style="--k:${k}">★</span>`).join("")}</div>
+        <div class="px-stars" aria-label="${stars} of 3 stars">${[0, 1, 2].map((k) => `<span class="${k < stars ? "on" : ""}" style="--k:${k}">${starSvg(k < stars)}</span>`).join("")}</div>
         <h2>${esc(title)}</h2>
         <p>${right} of ${all.length} right${summary.people[0] && solo ? ` · best streak ${summary.people[0].bestStreak}` : ""}</p>
         <div class="px-res-score"><small>Points</small><b data-final>0</b></div>
@@ -355,10 +388,16 @@ export function openPlayer(o) {
   function startClockResume() {
     if (!s.total || s.left <= 0) return;
     const clock = $("[data-clock]");
-    s.timer = setInterval(() => {
-      s.left = Math.max(0, s.left - 0.25);
+    const draw = () => {
       $("[data-left]").textContent = String(Math.ceil(s.left));
       clock?.style.setProperty("--p", String(s.left / s.total));
+      clock?.classList.toggle("urgent", s.left <= 5);
+    };
+    draw();
+    s.timer = setInterval(() => {
+      s.left = Math.max(0, s.left - 0.25);
+      draw();
+      if (s.left <= 5 && s.left > 0 && Number.isInteger(s.left)) sfx.tick?.({ gain: 0.5 });
       if (s.left <= 0) { clearInterval(s.timer); s.screen?.stop(); }
     }, 250);
   }
@@ -406,7 +445,7 @@ function podiumHtml(list) {
   return `<div class="px-podium">${order.map((p) => {
     // Equal points share a place (and the taller step).
     const place = 1 + ranked.filter((x) => x.points > p.points).length;
-    return `<div class="px-pod p${place}" style="--c:${p.color || "#14b8a6"}">${p.badge}<b>${esc(p.name)}</b><span>${p.points}</span><i>${place}</i></div>`;
+    return `<div class="px-pod p${place}" style="--c:${p.color || "#14b8a6"}">${place === 1 ? crownSvg() : ""}${p.badge}<b>${esc(p.name)}</b><span>${p.points}</span><i>${place}</i></div>`;
   }).join("")}</div>`;
 }
 
