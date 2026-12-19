@@ -161,3 +161,35 @@ export function joinAi(results) {
   }
   return out;
 }
+
+/** What the vocabulary prompt means, independent of display order. */
+export function aiContext(words, levelId) {
+  return JSON.stringify([levelId, words.map((w) => JSON.stringify([key(w), key(w.greek || ""), key(w.type || "")])).sort()]);
+}
+
+/** A legacy cache has no context stamp. Anchor it to the saved set, not to today's possibly edited picker. */
+export function fromSavedAi(set, words, levelId) {
+  if (!set.ai) return null;
+  if (set.ai.context) return set.ai;
+  const keys = new Set(set.ai.words || []);
+  if (!words.length || words.length !== keys.size || !words.every((w) => keys.has(key(w)))) return null;
+  return { ...set.ai, context: aiContext(words, levelId) };
+}
+
+/** A partially accepted reply stays usable. Every selected exercise needs some actual content of its own kind. */
+export function aiCovers(ai, types, words) {
+  const need = aiNeeds(types);
+  return !!ai && !!need && need.fields.every((f) => words.some((w) => !!ai.byWord?.[key(w)]?.[f]))
+    && need.sets.every((s) => !!ai.sets?.[s]?.length);
+}
+
+/** Keep other usable kinds only within the same level and word senses. */
+export function saveAiReply(previous, reply, words, levelId) {
+  const context = aiContext(words, levelId);
+  const old = previous?.context === context ? previous : null;
+  const byWord = { ...old?.byWord };
+  for (const [k, fields] of Object.entries(reply.byWord)) byWord[k] = { ...byWord[k], ...fields };
+  const sets = { ...old?.sets };
+  for (const [k, rows] of Object.entries(reply.sets)) if (rows.length) sets[k] = rows;
+  return { byWord, sets, words: words.map(key), context, at: new Date().toISOString() };
+}

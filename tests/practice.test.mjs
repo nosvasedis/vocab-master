@@ -245,3 +245,36 @@ test("words Lingo wrote for are asked first in the kinds that use its sentences"
   const round = buildRound(deck, { types: ["gap"], count: 1, seed: 5, ai });
   assert.equal(round[0].words[0], deck[3].english);
 });
+
+test("Practice attendance distinguishes nobody from everyone, intersects the live roster and reads old sets", async () => {
+  const { attendance, presentIds, attendanceIssue } = await import("../desktop/renderer/studio/practice/attendance.js");
+  const cls = { players: [{ id: "a" }, { id: "b" }] };
+  for (const mode of ["players", "teams"]) {
+    assert.deepEqual(presentIds({ mode, ids: [] }, cls), ["a", "b"]);
+    const none = JSON.parse(JSON.stringify({ mode, ...attendance({ attendance: "picked", ids: [] }) }));
+    assert.deepEqual(presentIds(none, cls), []); assert.ok(attendanceIssue(none, cls));
+    assert.deepEqual(presentIds({ mode, ids: ["a", "gone"] }, cls), ["a"]);
+    assert.ok(attendanceIssue({ mode, ids: ["gone"] }, cls));
+    assert.ok(attendanceIssue({ mode, ids: [] }, null));
+  }
+  assert.equal(attendanceIssue({ mode: "players", ids: ["a"] }, cls), "");
+  assert.equal(attendanceIssue({ mode: "class", attendance: "picked", ids: [] }, cls), "");
+  assert.ok(attendanceIssue({ mode: "teams", ids: ["a"] }, cls));
+});
+
+test("Practice saves usable Lingo fields and groups, not a blanket promise about every exercise", async () => {
+  const { aiContext, aiCovers, fromSavedAi, saveAiReply } = await import("../desktop/renderer/studio/practice/ai.js");
+  const lvl = "A_SENIOR", ai = { words: deck.map(key), byWord: { uncle: { gap: "My uncle lives in Athens." } }, sets: {} };
+  const old = fromSavedAi({ ai }, deck, lvl);
+  assert.ok(aiCovers(old, ["typegap", "gap"], deck)); // Partial generation is useful and free to replay.
+  assert.ok(!aiCovers(old, ["gap", "riddle"], deck)); assert.ok(!aiCovers(old, ["odd"], deck));
+  const next = saveAiReply(old, { byWord: { uncle: { riddle: "He is my mother's brother." } }, sets: { odd: [{ words: deck.slice(0, 4).map(key) }], sort: [] } }, deck, lvl);
+  assert.ok(aiCovers(next, ["gap", "riddle", "odd"], deck)); assert.ok(!aiCovers(next, ["sort"], deck));
+  assert.equal(aiContext([...deck].reverse(), lvl), next.context);
+  const changed = deck.map((w, i) => i ? w : { ...w, greek: "κάτι άλλο" });
+  assert.notEqual(aiContext(changed, lvl), next.context);
+  assert.notEqual(aiContext(deck.map((w) => ({ ...w, type: "v." })), lvl), next.context);
+  assert.notEqual(aiContext(deck, "B_SENIOR"), next.context);
+  assert.ok(!aiCovers(saveAiReply(next, { byWord: { brave: { riddle: "A brand new clue." } }, sets: {} }, changed, lvl), ["gap"], changed));
+  assert.equal(fromSavedAi({ ai }, deck.slice(1), lvl), null);
+});

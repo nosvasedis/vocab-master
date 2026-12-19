@@ -26,8 +26,9 @@ import { reviewWords } from "../../studio/class-memory.js";
 import { priorityWords, gameEvidence } from "../../studio/daily-teaching.js";
 import { listResults, resultsCsv, resultsFileName } from "../../arcade/results.js";
 import { TYPES, GROUPS, PRESETS, presetTypes, fit, key, supportRules } from "../../studio/practice/catalog.js";
+import { attendance, presentIds, attendanceIssue } from "../../studio/practice/attendance.js";
 import { buildRound, unplayable } from "../../studio/practice/build.js";
-import { practicePrompt, mergeAi, aiNeeds, aiPlan, aiCost, joinAi, AI_PARALLEL } from "../../studio/practice/ai.js";
+import { practicePrompt, mergeAi, aiNeeds, aiPlan, aiCost, joinAi, aiContext, aiCovers, fromSavedAi, saveAiReply, AI_PARALLEL } from "../../studio/practice/ai.js";
 import { levelOf, TROPHIES, masteredCount, weakWords, cleanRecord } from "../../studio/practice/score.js";
 import { loadClasses, updateClass, deleteClass, createClass, addNames as addNamesTo, removePlayer, onRosterChange, setCurrentClassId, classFor, allProgress, progressOf, classRecordId, history, removeHistory, practiceSets, findSet, saveSet, loadPrefs, savePrefs, SOURCE_KEY } from "./store.js";
 import { openPlayer, isPlayerOpen } from "./play.js";
@@ -45,7 +46,7 @@ const DEFAULT_OPTS = { count: 15, timer: true, lives: 3, hints: 2, greek: null, 
 
 const ps = {
   built: false, stage: "hub", tab: "start", step: 1, levelId: "B_SENIOR", setId: null, preset: "smart", types: [], opts: { ...DEFAULT_OPTS },
-  who: { mode: "solo", classId: "", ids: [], soloId: "", teamCount: 2 }, useAi: false, ai: null, busy: false, title: "",
+  who: { mode: "solo", classId: "", attendance: "all", ids: [], soloId: "", teamCount: 2 }, useAi: false, ai: null, busy: false, title: "",
   studentClass: "", recordsClass: "", pages: "", pagesSrc: "sb",
 };
 const STEPS = [
@@ -64,7 +65,7 @@ function restore() {
   if (Array.isArray(p.types)) ps.types = p.types.filter((t) => TYPES[t]);
   if (PRESETS.some((x) => x.id === p.preset) || p.preset === "custom") ps.preset = p.preset;
   ps.opts = { ...DEFAULT_OPTS, ...(p.opts || {}) };
-  if (p.who && typeof p.who === "object") ps.who = { ...ps.who, ...p.who, ids: Array.isArray(p.who.ids) ? p.who.ids : [] };
+  if (p.who && typeof p.who === "object") ps.who = { ...ps.who, ...p.who, ...attendance(p.who) };
   ps.useAi = !!p.useAi;
   if (!ps.types.length) ps.types = presetTypes("smart", ps.levelId, teachingFor(ps.levelId));
 }
@@ -80,6 +81,7 @@ function deckOf(words) {
   return buildArcadeDeck(words.map((w) => ({ ...w, emojis: w.emojis || trustedBankEmoji(w) || "" })), lookup);
 }
 const chosenWords = () => (picker ? deckOf(picker.value().focus || []) : []);
+const cacheFor = (words) => ps.ai?.context === aiContext(words, ps.levelId) ? ps.ai : null;
 const greekOn = () => (ps.opts.greek == null ? greekDefault(ps.levelId) : !!ps.opts.greek);
 
 /* ── Class intelligence: the class's settings, its memory, its tricky words ── */
@@ -343,10 +345,7 @@ function renderStepper() {
   const mode = MODES.find((x) => x.id === ps.who.mode);
   const count = ps.opts.count || Math.max(6, words.length);
   const minutes = Math.max(2, Math.round(types.reduce((s, t) => s + (TYPES[t].seconds || 40), 0) / Math.max(1, types.length) * count / 60 * 0.8));
-  const naNow = unplayable(words, types, { greek: greekOn(), ai: ps.ai?.byWord || null });
-  const need = aiNeeds(types);
-  const aiFresh = ps.ai && words.every((w) => ps.ai.words?.includes(key(w)));
-  const na = ps.useAi && need && !aiFresh ? naNow.filter((u) => TYPES[u.type].ai !== "required") : naNow;
+  const { na } = readiness(words, types);
   const playableCount = Math.max(0, types.length - na.length);
   const subs = [
     words.length ? plural(words.length, "word") : "Pick at least 4",
@@ -354,7 +353,7 @@ function renderStepper() {
     mode ? `${mode.label}${cls && ps.who.mode !== "solo" ? ` · ${cls.name}` : ""}` : "",
     `${count} q · ~${minutes} min`,
   ];
-  const done = [words.length >= 4, types.length >= 1, !((ps.who.mode === "players" || ps.who.mode === "teams") && !(cls?.players?.length)), true];
+  const done = [words.length >= 4, types.length >= 1, !attendanceIssue(ps.who, cls), true];
   const pct = ((ps.step - 1) / (STEPS.length - 1)) * 100;
   host.innerHTML = `<div class="pr-stepper-track" aria-hidden="true"><i style="width:${pct}%"></i></div>
     ${STEPS.map((st, idx) => {
@@ -372,10 +371,8 @@ function renderWizNav() {
   const words = chosenWords();
   const types = ps.types.filter((t) => TYPES[t]);
   const cls = whoClass();
-  const need = aiNeeds(types);
-  const aiFresh = ps.ai && words.every((w) => ps.ai.words?.includes(key(w)));
-  const needWrite = ps.useAi && need && !aiFresh;
-  const blocked = words.length < 4 || !types.length || ((ps.who.mode === "players" || ps.who.mode === "teams") && !(cls?.players?.length));
+  const { writing: needWrite, na } = readiness(words, types);
+  const blocked = words.length < 4 || !types.length || na.length === types.length || attendanceIssue(ps.who, cls);
   const nextStep = STEPS[ps.step];
   host.innerHTML = `
     <div class="pr-wiz-l">${ps.step > 1 ? `<button type="button" class="btn btn-secondary" data-go-step="${ps.step - 1}">${icon("arrow-left", "i-sm")}Back</button>` : `<span class="pr-muted">Step 1 of 4</span>`}</div>
@@ -434,7 +431,7 @@ function renderTypes() {
   const host = root?.querySelector("[data-types]");
   if (!host) return;
   const words = chosenWords();
-  const na = new Map(unplayable(words, Object.keys(TYPES), { greek: greekOn(), ai: ps.ai?.byWord || null }).map((u) => [u.type, u.why]));
+  const na = new Map(unplayable(words, Object.keys(TYPES), { greek: greekOn(), ai: cacheFor(words)?.byWord || null }).map((u) => [u.type, u.why]));
   const info = classInfo();
   const presets = PRESETS.map((p) => `<button type="button" class="pr-preset${ps.preset === p.id ? " on" : ""}" data-preset="${p.id}" title="${esc(p.blurb)}"><span>${p.icon}</span><b>${esc(p.label)}</b></button>`).join("");
   const smartNote = ps.preset === "smart" ? `<p class="pr-note">${icon("sparkles", "i-xs")}Lingo’s mix for ${esc(CLASS_PROFILES[ps.levelId]?.label || "")} · Group ${info.group}: ${esc(OPTIONS.support[info.support])}${info.focus ? `, ${esc(OPTIONS.focus[info.focus])}` : ""}. <button type="button" class="link-btn" data-act="teaching">Change the class’s settings</button></p>` : "";
@@ -445,7 +442,7 @@ function renderTypes() {
       return `<div class="pr-group"><div class="pr-group-h"><h4><span>${g.icon}</span>${esc(g.label)}<small>${esc(g.blurb)}</small></h4><button type="button" class="link-btn pr-group-tgl" data-group-toggle="${g.id}">${allOn ? "Clear group" : "Select all"}</button></div><div class="pr-type-grid">${Object.entries(TYPES).filter(([, t]) => t.group === g.id).map(([id, t]) => {
       const on = ps.types.includes(id);
       const why = na.get(id);
-      const needsAi = t.ai === "required" && !ps.ai?.byWord;
+      const needsAi = t.ai === "required" && !aiCovers(cacheFor(words), [id], words);
       return `<button type="button" class="pr-type${on ? " on" : ""}${why ? " na" : ""}" data-type="${id}" aria-pressed="${on}" title="${esc(t.blurb)}${why ? ` — ${why}` : ""}">
         <span class="pr-type-ico">${t.icon === "🇬🇧" ? ukFlagSvg() : t.icon}</span><span class="pr-type-t"><b>${esc(t.name)}</b><small>${esc(t.blurb)}</small></span>
         <span class="pr-type-tags">${t.ai ? `<i class="ai${needsAi ? " need" : ""}">${t.ai === "required" ? "Needs Lingo" : "Better with Lingo"}</i>` : ""}${fit(id, ps.levelId) === "stretch" ? `<i class="st">A stretch</i>` : ""}${why && !needsAi ? `<i class="na">Not for these words</i>` : ""}</span>
@@ -474,7 +471,7 @@ function renderWho() {
     detail = `<div class="pr-kidpick" role="radiogroup" aria-label="Who is practising">${kids.map((p) => { const look = playerLook(cls, p); const lv = levelOf(progressOf(p.id).xp); return `<button type="button" role="radio" aria-checked="${ps.who.soloId === p.id}" class="pr-kidbtn${ps.who.soloId === p.id ? " on" : ""}" data-solo="${esc(p.id)}">${avatarDisc(look.emoji, look.color)}<b>${esc(p.name)}</b><small>Level ${lv.level}</small></button>`; }).join("")}
       <button type="button" role="radio" aria-checked="${!kids.some((p) => p.id === ps.who.soloId)}" class="pr-kidbtn${kids.some((p) => p.id === ps.who.soloId) ? "" : " on"}" data-solo="">${avatarDisc("🦉", "#14b8a6")}<b>Guest</b><small>No record</small></button></div>`;
   } else if (m === "players" || m === "teams") {
-    const ids = new Set(ps.who.ids.length ? ps.who.ids : (cls?.players || []).map((p) => p.id));
+    const ids = new Set(presentIds(ps.who, cls));
     const kids = cls?.players || [];
     if (!kids.length) detail = `<p class="pr-warn">${icon("alert", "i-xs")}Add the children’s names to a class first — or choose “Whole class”.</p>`;
     else if (m === "players") detail = `<p class="pr-label">Who is here today <small>(${[...ids].filter((id) => kids.some((p) => p.id === id)).length} of ${kids.length})</small></p><div class="pr-present">${kids.map((p) => { const look = playerLook(cls, p); return `<button type="button" class="pr-pchip${ids.has(p.id) ? " on" : ""}" data-present="${esc(p.id)}" aria-pressed="${ids.has(p.id)}">${avatarDisc(look.emoji, look.color)}${esc(p.name)}</button>`; }).join("")}</div>`;
@@ -543,6 +540,15 @@ function renderOpts() {
   </div>`;
 }
 
+// Both Play buttons and the step summary must agree about what works now or after writing.
+function readiness(words, types) {
+  const cache = cacheFor(words);
+  const need = aiNeeds(types);
+  const aiFresh = aiCovers(cache, types, words);
+  const writing = !!(ps.useAi && need && !aiFresh);
+  const naNow = unplayable(words, types, { greek: greekOn(), ai: cache?.byWord });
+  return { cache, need, aiFresh, writing, naNow, na: writing ? naNow.filter((u) => !TYPES[u.type].ai) : naNow };
+}
 function renderSide() {
   const host = root?.querySelector("[data-side]");
   if (!host) return;
@@ -551,25 +557,21 @@ function renderSide() {
   const count = ps.opts.count || Math.max(6, words.length);
   const minutes = Math.max(2, Math.round(types.reduce((s, t) => s + (TYPES[t].seconds || 40), 0) / Math.max(1, types.length) * count / 60 * 0.8));
   const info = classInfo();
-  const need = aiNeeds(types);
-  const aiFor = ps.ai ? Object.keys(ps.ai.byWord || {}).length : 0;
-  const aiFresh = ps.ai && words.every((w) => ps.ai.words?.includes(key(w)));
+  const { cache, need, aiFresh, writing, naNow, na } = readiness(words, types);
+  const aiFor = Object.keys(cache?.byWord || {}).length;
   const cls = whoClass();
   const mode = MODES.find((x) => x.id === ps.who.mode);
   const warn = [];
   if (words.length < 4) warn.push("Choose at least 4 words.");
   if (!types.length) warn.push("Choose at least one kind of exercise.");
-  const naNow = unplayable(words, types, { greek: greekOn(), ai: ps.ai?.byWord || null });
-  // Lingo is about to write the sentences: kinds that only need them (riddles) are not missing anything yet.
-  const writing = ps.useAi && need && !aiFresh;
-  const na = writing ? naNow.filter((u) => TYPES[u.type].ai !== "required") : naNow;
   const freeBlocked = naNow.length === types.length;
   // A ready mix just leaves out what these words can't make; the teacher's own choice is told why.
   const naText = na.length && words.length >= 4 ? `${na.map((u) => TYPES[u.type].name).join(", ")}: not for these words${na.some((u) => TYPES[u.type].ai === "required") ? " (riddles need Lingo’s sentences)" : ""}, so ${na.length === 1 ? "it is" : "they are"} left out.` : "";
   if (naText && ps.preset === "custom") warn.push(naText);
   if (words.length >= 4 && types.length && na.length === types.length) warn.push("None of the chosen exercises can be made with these words — choose another kind.");
-  if ((ps.who.mode === "players" || ps.who.mode === "teams") && !(cls?.players?.length)) warn.push("Add children to a class, or choose “Whole class”.");
-  const blocked = words.length < 4 || !types.length || na.length === types.length || ((ps.who.mode === "players" || ps.who.mode === "teams") && !(cls?.players?.length));
+  const whoWarning = attendanceIssue(ps.who, cls);
+  if (whoWarning) warn.push(whoWarning);
+  const blocked = words.length < 4 || !types.length || na.length === types.length || whoWarning;
   const playable = types.filter((t) => !na.some((u) => u.type === t));
   const sum = root.querySelector("[data-pr-sum]");
   if (sum) sum.textContent = [CLASS_PROFILES[ps.levelId]?.label, plural(words.length, "word"), plural(types.length, "exercise type")].join(" · ");
@@ -578,7 +580,7 @@ function renderSide() {
   const aiBlock = need ? `<div class="pr-ai${ps.useAi ? " on" : ""}">
       <label class="switch"><input type="checkbox" data-use-ai ${ps.useAi ? "checked" : ""} /><span class="track"></span><span class="sw-text">Fresh sentences by Lingo<small>${esc(types.filter((x) => TYPES[x].ai).map((x) => TYPES[x].name).join(", "))}</small></span></label>
       ${ps.useAi ? (aiFresh ? `<p class="pr-ok">${icon("check", "i-xs")}Lingo’s sentences are ready${aiFor && aiFor < words.length ? ` for ${aiFor} of the ${words.length} words` : ""} — saved with this set, so playing again is free.</p>`
-        : `<p class="pr-cost">${icon("sparkles", "i-xs")}${costLine(words, types)}${ps.ai ? ` Lingo wrote for ${aiFor} words before; a changed list needs it again.` : ""} Nothing is sent until you press the button.</p>`)
+        : `<p class="pr-cost">${icon("sparkles", "i-xs")}${costLine(words, types)}${ps.ai ? ` The saved material does not cover this selection.` : ""} Nothing is sent until you press the button.</p>`)
         : `<p class="pr-muted">Off: every question comes from the coursebook’s own sentences and data — free and instant.</p>`}
     </div>` : `<p class="pr-muted pr-free">${icon("check", "i-xs")}These exercises use the coursebook’s own data: free and instant.</p>`;
   const needWrite = writing;
@@ -688,7 +690,7 @@ function onChange(e) {
   }
   if (t.matches("[data-use-ai]")) { ps.useAi = t.checked; remember(); renderSide(); }
   if (t.matches("[data-level]")) { setLevel(t.value); }
-  if (t.matches("[data-who-class]")) { ps.who.classId = t.value; if (t.value) setCurrentClassId(t.value); ps.who.ids = []; ps.who.soloId = ""; remember(); renderWho(); renderQuick(); renderSide(); }
+  if (t.matches("[data-who-class]")) { ps.who.classId = t.value; if (t.value) setCurrentClassId(t.value); ps.who.attendance = "all"; ps.who.ids = []; ps.who.soloId = ""; remember(); renderWho(); renderQuick(); renderSide(); }
   if (t.matches("[data-class-level]")) { if (updateClass(ps.studentClass, (l) => { if (t.value) l.levelId = t.value; else delete l.levelId; })) render(); }
   if (t.matches("[data-class-name]")) { const name = t.value.trim().slice(0, 30); if (name && updateClass(ps.studentClass, (l) => { l.name = name; })) render(); }
   if (t.matches("[data-records-class]")) { ps.recordsClass = t.value; render(); }
@@ -722,7 +724,7 @@ function newSetup(levelId, { words = null, soloId = null, mode = null, classId =
   ps.step = 1;
   rememberOpen("practice", null);
   setLevel(levelId, { render: false });
-  if (classId) ps.who.classId = classId;
+  if (classId && classId !== ps.who.classId) Object.assign(ps.who, { classId, ids: [], attendance: "all", soloId: "" });
   if (mode) ps.who.mode = mode;
   if (soloId != null) ps.who.soloId = soloId;
   if (words?.length) picker.set({ ...picker.value(), kind: "unit", focusMode: "pick", picked: [], own: words.map((w) => ({ english: w.english || w, greek: w.greek || "" })) });
@@ -739,7 +741,7 @@ function setLevel(levelId, { render: re = true } = {}) {
   if (changed || !ps.types.length) {
     if (ps.preset !== "custom") ps.types = presetTypes(ps.preset, levelId, teachingFor(levelId));
     const c = classFor(levelId, "");
-    if (c?.levelId === levelId) { ps.who.classId = c.id; ps.who.ids = []; ps.who.soloId = ""; }
+    if (c?.levelId === levelId) { ps.who.classId = c.id; ps.who.attendance = "all"; ps.who.ids = []; ps.who.soloId = ""; }
   }
   remember();
   if (re && ps.stage === "setup") {
@@ -768,9 +770,10 @@ function toggleType(id) {
 function togglePresent(id) {
   const cls = whoClass();
   const all = (cls?.players || []).map((p) => p.id);
-  const ids = new Set(ps.who.ids.length ? ps.who.ids.filter((x) => all.includes(x)) : all);
+  const ids = new Set(presentIds(ps.who, cls));
   if (ids.has(id)) ids.delete(id); else ids.add(id);
-  ps.who.ids = ids.size === all.length ? [] : [...ids];
+  ps.who.attendance = ids.size === all.length ? "all" : "picked";
+  ps.who.ids = ps.who.attendance === "all" ? [] : [...ids];
   remember();
   renderWho();
   renderSide();
@@ -786,7 +789,7 @@ function moveMember(id) {
 function mixTeams() {
   const cls = whoClass();
   if (!cls) return;
-  const ids = ps.who.ids.length ? ps.who.ids : cls.players.map((p) => p.id);
+  const ids = presentIds(ps.who, cls);
   updateClass(cls.id, (l) => { balanceTeams(l, ids.filter((i) => l.players.some((p) => p.id === i)), Math.max(2, Math.min(4, ps.who.teamCount || 2))); });
   sfx.whoosh?.();
   renderWho();
@@ -829,7 +832,7 @@ function currentSet() {
     focusWords: words.map((w) => ({ english: w.english, greek: w.greek || "" })),
     words: words.map((w) => ({ english: w.english, greek: w.greek, type: w.type, emojis: w.emojis, example: w.example, collocation: w.collocation, synonyms: w.synonyms, antonyms: w.antonyms, derivatives: w.derivatives })),
     types: [...ps.types], preset: ps.preset, opts: { ...ps.opts }, who: { ...ps.who },
-    ai: ps.ai, plays: keep?.plays || [], best: keep?.best || 0,
+    ai: cacheFor(words), plays: keep?.plays || [], best: keep?.best || 0,
   };
 }
 function saveCurrent({ toastIt = false } = {}) {
@@ -849,8 +852,8 @@ function loadSet(set, { stage = "setup" } = {}) {
   ps.types = (set.types || []).filter((t) => TYPES[t]);
   ps.preset = set.preset || "custom";
   ps.opts = { ...DEFAULT_OPTS, ...(set.opts || {}) };
-  if (set.who) ps.who = { ...ps.who, ...set.who, ids: Array.isArray(set.who.ids) ? set.who.ids : [] };
-  ps.ai = set.ai || null;
+  if (set.who) ps.who = { ...ps.who, ...set.who, ...attendance(set.who) };
+  ps.ai = fromSavedAi(set, deckOf(set.words || []), ps.levelId);
   ps.useAi = !!set.ai;
   ps.title = set.meta?.title || "";
   if (set.source?.kind) {
@@ -873,9 +876,11 @@ async function play({ write }) {
   if (ps.busy || isPlayerOpen()) return;
   const words = chosenWords();
   if (words.length < 4) { toast("Choose at least 4 words.", "warn"); return; }
+  const whoWarning = attendanceIssue(ps.who, loadClasses().find((c) => c.id === ps.who.classId));
+  if (whoWarning) { toast(whoWarning, "warn"); return; }
   const types = ps.types.filter((t) => TYPES[t]);
   const need = aiNeeds(types);
-  const fresh = ps.ai && words.every((w) => ps.ai.words?.includes(key(w)));
+  const fresh = aiCovers(cacheFor(words), types, words);
   if (write && ps.useAi && need && !fresh) {
     const ok = await writeWithLingo(words, types);
     if (!ok) return;
@@ -932,7 +937,7 @@ async function writeWithLingo(words, types) {
     if (firstError && !results.some(Boolean)) throw firstError;
     const merged = joinAi(results);
     if (!merged.kept) throw new Error("Lingo’s sentences didn’t pass the checks — try again, or play without them.");
-    ps.ai = { byWord: { ...(ps.ai?.byWord || {}), ...merged.byWord }, sets: merged.sets, words: words.map(key), at: new Date().toISOString() };
+    ps.ai = saveAiReply(ps.ai, merged, words, base.levelId);
     const missed = results.filter((r) => !r).length;
     toast(`Lingo wrote ${plural(merged.kept, "item")}${merged.dropped ? ` (${merged.dropped} didn’t pass the checks and were left out)` : ""}${missed ? `. ${missed === 1 ? "One part" : `${missed} parts`} didn’t come back; those words use the coursebook’s sentences` : ""}.`, missed ? "info" : "ok", { ms: 4200 });
     return true;
@@ -958,8 +963,9 @@ function launch(set, words, { focus = [], title = "" } = {}) {
   if (!items.length) { toast("These words can’t make any of the chosen exercises — add some kinds or more words.", "warn"); return; }
   const who = { ...(set.who || ps.who) };
   const cls = loadClasses().find((c) => c.id === who.classId) || null;
-  if ((who.mode === "players" || who.mode === "teams") && !(cls?.players?.length)) { toast("That class has no children yet — choose “Whole class” or add names.", "warn"); return; }
-  if (who.mode === "teams" && cls) { fillTeams(cls, (who.ids.length ? who.ids : cls.players.map((p) => p.id)), Math.max(2, Math.min(4, who.teamCount || 2))); cls.teamCount = who.teamCount; updateClass(cls.id, (l) => { l.assign = { ...l.assign, ...cls.assign }; l.teamCount = cls.teamCount; }); }
+  const whoWarning = attendanceIssue(who, cls);
+  if (whoWarning) { toast(whoWarning, "warn"); return; }
+  if (who.mode === "teams" && cls) { fillTeams(cls, presentIds(who, cls), Math.max(2, Math.min(4, who.teamCount || 2))); cls.teamCount = who.teamCount; updateClass(cls.id, (l) => { l.assign = { ...l.assign, ...cls.assign }; l.teamCount = cls.teamCount; }); }
   const multi = who.mode === "players" || who.mode === "teams";
   openPlayer({
     set: { id: set.id, title: title || set.meta?.title || "Practice", levelId, units: unitsOf(set) },

@@ -12,6 +12,7 @@ import * as P from "../../arcade/players.js";
 import { fxLayer, countUp } from "../views/projector-game.js";
 import { TYPES } from "../../studio/practice/catalog.js";
 import { pointsFor, starsFor, levelOf, TROPHIES } from "../../studio/practice/score.js";
+import { presentIds, attendanceIssue } from "../../studio/practice/attendance.js";
 import { supportRules } from "../../studio/practice/catalog.js";
 import { mountScreen, OWN_TIME } from "./screens.js";
 import { recordRound, missedOf } from "./records.js";
@@ -34,7 +35,7 @@ const reduced = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").
  *   onClose?: Function, onAgain?: Function, onMissed?: Function }} o
  */
 export function openPlayer(o) {
-  if (session) return;
+  if (session || (o.who && attendanceIssue(o.who, o.who.cls))) return;
   configureAudio(o.prefs || {});
   sharedContext()?.resume?.().catch(() => {});
   setPracticeMusicEnabled(loadMusicPref());
@@ -514,7 +515,7 @@ function podiumHtml(list) {
 function buildWho(w = {}) {
   const mode = ["solo", "players", "teams", "class"].includes(w.mode) ? w.mode : "solo";
   const cls = w.cls || null;
-  const chosen = new Set(w.ids || []);
+  const chosen = new Set(presentIds(w, cls));
   let play;
   if (mode === "solo") {
     const p = cls?.players?.find((x) => x.id === w.soloId);
@@ -525,7 +526,7 @@ function buildWho(w = {}) {
   } else if (mode === "class") {
     play = P.createPlay({ mode: "class" });
   } else {
-    const absent = new Set((cls?.players || []).filter((p) => chosen.size && !chosen.has(p.id)).map((p) => p.id));
+    const absent = new Set((cls?.players || []).filter((p) => !chosen.has(p.id)).map((p) => p.id));
     // The same turn history as the Lingo Arcade: children who spoke least recently go first, and the starting team rotates.
     const fair = cls?.id ? { history: R.turnHistory(cls.id), onTurn: (id, at) => R.recordTurn(cls.id, id, at), startTeam: mode === "teams" ? R.nextStartTeam(cls.id) : 0 } : {};
     play = P.createPlay({ mode, cls, absent, teamCount: w.teamCount || cls?.teamCount || 2, teamNames: cls?.teamNames || [], ...fair });
